@@ -16,7 +16,7 @@
 
 如果只收到文字，请先检查插件是否已启用，再试全页入口。缺少内嵌界面支持时，`open_lumapane` 默认不会自动弹出 Windows 选择器，可手动运行 `LumaPane.exe`。面板中断时点 **重新连接**，它只检查状态，不会重做上一项操作。仍未连接时关闭面板再打开。松开滑块时，面板会提交尚未发送的最后一个数值。
 
-### 全局播放设置 · 0.2.3 未发布，仅限 `fix/wallpaper-audio-4k` 分支
+### 全局播放设置 · 0.2.3 未发布，源码已合入 `main`
 
 展开 **Wallpaper Engine 播放**。**音量**（0%–100%）和 **静音** 会影响整个 Wallpaper Engine，包括桌面壁纸。静音保留原音量，调至 0% 静音，调高恢复。系统主音量和其他应用不变，Windows 混音器可能保留修改。快速拖动后以最后一次调整为准，若显示等待音频确认，请先检查引擎是否在播放有声壁纸。
 
@@ -54,7 +54,7 @@ With the plugin installed and enabled, choose **客户端插件 → Codex → �
 
 If you only get a text reply, check that the plugin is enabled and try the full page. Without embedded UI support, `open_lumapane` leaves the Windows picker closed by default. You can open `LumaPane.exe` manually. If the panel disconnects, select **重新连接** (Reconnect). This checks the current state without repeating the previous action. If needed, close and reopen the panel. When you release a slider, the panel submits the final value if it is still pending.
 
-### Global playback · 0.2.3 unreleased, `fix/wallpaper-audio-4k` branch only
+### Global playback · 0.2.3 unreleased, available on `main`
 
 Expand **Wallpaper Engine 播放** (Playback). **音量** (Volume, 0–100%) and **静音** (Mute) affect all of Wallpaper Engine, including desktop wallpaper. Mute preserves the previous level. Setting 0% mutes, and raising the level restores sound. System master volume and other apps stay unchanged. Windows may retain mixer changes. After a rapid drag, the last adjustment takes priority. If audio confirmation is pending, check that a wallpaper with sound is playing.
 

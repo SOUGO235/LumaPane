@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · 已发布 0.2.2 · 修复分支 0.2.3 待审查**
+**Windows 10 / 11 x64 · 已发布 0.2.2 · 源码版 0.2.3 尚未发布**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -16,7 +16,7 @@
 
 在 **Codex、Antigravity 和 Claude 桌面版** 窗口右上角点一下，就能从本机 **Wallpaper Engine** 壁纸库里换背景。每个客户端都能单独选图和调节不透明度。LumaPane 保留桌面壁纸的选择，不修改客户端程序文件。
 
-> **版本说明**　[Releases](https://github.com/SOUGO235/LumaPane/releases) 当前提供 **0.2.2**。本页的 **0.2.3** 是 `fix/wallpaper-audio-4k` 分支的审查版本，尚未发布。要试用音量调节、静音修复和 4K，请从本分支源码构建。下方的一行安装命令从 `main` 读取脚本，只安装已发布的版本。
+> **版本说明**　[Releases](https://github.com/SOUGO235/LumaPane/releases) 当前提供 **0.2.2**。**0.2.3** 已合入 `main`，尚未发布安装包。要试用音量调节、静音修复和 4K，请从 `main` 源码构建。下方的一行安装命令从 `main` 读取脚本，只安装已发布的版本。
 
 ## 安装已发布的 0.2.2
 
@@ -29,7 +29,7 @@
 
 ### 0.2.2 的 PowerShell 单行安装命令，仅供首次安装
 
-> **已有安装请跳过此命令。** 0.2.2 发布时的 [main 安装脚本](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1)和[卸载脚本](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1)会递归删除目标目录。请只在默认的专用路径 `%LOCALAPPDATA%\LumaPane\App` **尚不存在**时使用下方命令。不要将 `-InstallDir` 指向已有内容的文件夹。旧版 `-Purge` 还会按 `settings.json*` 通配符删除文件，可能误删撤销授权的记录。
+> **已有安装请跳过此命令。** `main` 的[安装脚本](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1)和[卸载脚本](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1)已加入目录校验。请勿使用 v0.2.2 标签中的旧脚本，它们会递归删除目标目录。请只在默认的专用路径 `%LOCALAPPDATA%\LumaPane\App` **尚不存在**时使用下方命令。不要将 `-InstallDir` 指向已有内容的文件夹。旧版 `-Purge` 还会按 `settings.json*` 通配符删除文件，可能误删撤销授权的记录。
 
 先审阅脚本并确认来源。以下命令先检查默认目录，再从 `main` 获取脚本。脚本会下载已发布的 ZIP、校验 SHA-256、创建开始菜单快捷方式并启动。
 
@@ -39,9 +39,9 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 如需登录 Windows 后自动启动，可在系统托盘菜单勾选 **开机自动启动**。
 
-## 试用 0.2.3 修复分支
+## 从源码运行 0.2.3
 
-在 `fix/wallpaper-audio-4k` 分支的源码根目录打开 Windows PowerShell 5.1。先从系统托盘退出已安装的版本，再构建并启动。要在客户端内嵌面板看到新控件，还需用本次构建更新对应插件。
+在 `main` 源码根目录打开 Windows PowerShell 5.1。先从系统托盘退出已安装的版本，再构建并启动。要在客户端内嵌面板看到新控件，还需用本次构建更新对应插件。
 
 ```powershell
 .\build.ps1 -Test
@@ -57,7 +57,7 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 - 默认快捷键 **Ctrl + Alt + Shift + L** 可暂停或恢复全部窗口壁纸。可选的 **会议/录屏自动隐藏** 按进程名识别 OBS、腾讯会议、Zoom、Teams 等，分享敏感内容前请手动确认画面。
 - 右键图标可暂停、静音、打开完整窗口或隐藏快捷按钮。在完整窗口选 **终端窗口 → 绑定窗口**，10 秒内切到目标终端即可单独绑定。
 
-## 音量、静音与 4K · 0.2.3 分支
+## 音量、静音与 4K · 0.2.3 源码版
 
 | 在哪里 | 怎么调 |
 | --- | --- |
@@ -108,9 +108,9 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 <details>
 <summary><strong>更新、卸载、手动校验、命令行与源码构建</strong></summary>
 
-**更新或卸载前**　先保存工作，退出对应客户端，备份需要保留的配置。卸载前先在完整窗口移除可选插件，按需点 **撤销授权**。右键 LumaPane 托盘图标，选择 **退出并释放壁纸**。旧版 `main` 脚本有整目录删除风险，已有安装请使用独立的新版 ZIP，或按下文核对修复分支的本地脚本。新版本启动后，在 **客户端插件** 中逐项点 **更新**。
+**更新或卸载前**　先保存工作，退出对应客户端，备份需要保留的配置。卸载前先在完整窗口移除可选插件，按需点 **撤销授权**。右键 LumaPane 托盘图标，选择 **退出并释放壁纸**。v0.2.2 标签中的旧脚本有整目录删除风险。已有安装请使用独立的新版 ZIP，或按下文核对 `main` 中的脚本。新版本启动后，在 **客户端插件** 中逐项点 **更新**。
 
-**0.2.3 分支的本地脚本**　在审阅过的 `fix/wallpaper-audio-4k` 源码根目录运行 `.\install.ps1` 可安装已发布的 ZIP。该脚本不会构建分支源码。运行 `.\uninstall.ps1` 则卸载已核验的安装。两者均使用默认专用目录，限制如下。
+**`main` 的本地脚本**　在审阅过的 `main` 源码根目录运行 `.\install.ps1` 可安装已发布的 ZIP。该脚本不会构建源码。运行 `.\uninstall.ps1` 则卸载已核验的安装。两者均使用默认专用目录，限制如下。
 
 - 全新安装要求本机专用目录尚未建立。已有空文件夹也会被拒绝。升级或卸载要求现有目录是完整、未经改动的发布包，所有文件均须与 `SHA256SUMS` 一致。文件缺失、额外内容、链接或文件被占用均可能阻止操作。请保留原目录，检查提示。
 - 卸载默认保留个人设置。只有核验通过的默认安装可使用 `-Purge`。该选项仅清除可识别的 `settings.json` 和 `settings.json.bak`，保留 `.revoked` 权限撤销标记及其他文件。
@@ -133,7 +133,7 @@ Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | 清除指定或全部背景选择 |
 | `.\LumaPane.exe --exit` | 退出并释放所有图层 |
 
-**本地构建和自检 0.2.3**　在分支源码根目录使用 Windows PowerShell 5.1。下方 ZIP 是本地打包输出。
+**本地构建和自检 0.2.3**　在源码根目录使用 Windows PowerShell 5.1。下方 ZIP 是本地打包输出。
 
 ```powershell
 .\build.ps1 -Test

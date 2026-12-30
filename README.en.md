@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · 0.2.2 released · 0.2.3 under review**
+**Windows 10 / 11 x64 · 0.2.2 released · 0.2.3 available from source**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -16,7 +16,7 @@
 
 Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-> **Version guide**　[Releases](https://github.com/SOUGO235/LumaPane/releases) currently offers **0.2.2**. Version **0.2.3** is under review on the `fix/wallpaper-audio-4k` branch and has no published release. Build this branch to try volume controls, the mute fix and 4K. The one-line installer below runs the script from `main` and installs the published version.
+> **Version guide**　[Releases](https://github.com/SOUGO235/LumaPane/releases) currently offers **0.2.2**. The **0.2.3** changes are on `main`. A release package is still pending. Build from source to try volume controls, the mute fix and 4K. The one-line installer below runs the script from `main` and installs the published version.
 
 ## Install the 0.2.2 release
 
@@ -29,7 +29,7 @@ You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https
 
 ### One-line PowerShell install for 0.2.2 · first installation only
 
-> **Skip this command for existing installations.** The [main installer](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1) and [uninstaller](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1) at the time of 0.2.2 recursively delete the target directory. Run the command below only if the dedicated default path `%LOCALAPPDATA%\LumaPane\App` **does not exist yet**. Never point `-InstallDir` at a folder that contains files. The older `-Purge` option also deletes files matching `settings.json*`, which may remove capture permission revocation records.
+> **Skip this command for existing installations.** The [installer](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1) and [uninstaller](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1) on `main` now check the target directory. Avoid the older scripts in the v0.2.2 tag. They can delete an entire directory. Run the command below only if the dedicated default path `%LOCALAPPDATA%\LumaPane\App` **does not exist yet**. Never point `-InstallDir` at a folder that contains files. The older `-Purge` option also deletes files matching `settings.json*`, which may remove capture permission revocation records.
 
 Review the script and confirm its source first. This command checks the default path, then fetches the script from `main`. It downloads the published ZIP, verifies SHA-256, creates a Start menu shortcut and launches LumaPane.
 
@@ -39,9 +39,9 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 To start LumaPane when you sign in to Windows, check **开机自动启动** (Start at login) in the tray menu.
 
-## Try the 0.2.3 branch
+## Build 0.2.3 from source
 
-Open Windows PowerShell 5.1 in the source root of `fix/wallpaper-audio-4k`. Quit the installed version from the tray, then build and launch the review version. To see the new controls in embedded panels, update the corresponding plugins from this build.
+Open Windows PowerShell 5.1 in the `main` source root. Quit the installed version from the tray, then build and launch 0.2.3. To see the new controls in embedded panels, update the corresponding plugins from this build.
 
 ```powershell
 .\build.ps1 -Test
@@ -57,7 +57,7 @@ Open Windows PowerShell 5.1 in the source root of `fix/wallpaper-audio-4k`. Quit
 - The default **Ctrl + Alt + Shift + L** shortcut pauses or resumes all window wallpapers. Optional **会议/录屏自动隐藏** (Auto-hide during meetings or recording) detects processes such as OBS, Tencent Meeting, Zoom and Teams by name. Check your screen before sharing sensitive content.
 - Right-click the icon to pause, mute, open the full companion or hide the shortcut. In the full window, choose **终端窗口 → 绑定窗口** (Terminal → Bind window) and switch to your terminal within 10 seconds to bind it separately.
 
-## Volume, mute and 4K on the 0.2.3 branch
+## Volume, mute and 4K in the 0.2.3 source build
 
 | Where | Controls |
 | --- | --- |
@@ -108,9 +108,9 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 <details>
 <summary><strong>Update, uninstall, SHA-256 check, CLI & build from source</strong></summary>
 
-**Before updating or uninstalling**　Save your work, quit the affected clients and back up any configuration you want to keep. Before uninstalling, remove optional plugins from the companion first and use **撤销授权** (Revoke access) as needed. Right-click the LumaPane tray icon and select **退出并释放壁纸** (Quit and release wallpapers). The older `main` scripts can remove entire directories. For existing installations, extract the new ZIP separately or review the branch scripts below. After starting the new version, select **更新** (Update) for each plugin under **客户端插件**.
+**Before updating or uninstalling**　Save your work, quit the affected clients and back up any configuration you want to keep. Before uninstalling, remove optional plugins from the companion first and use **撤销授权** (Revoke access) as needed. Right-click the LumaPane tray icon and select **退出并释放壁纸** (Quit and release wallpapers). The scripts in the v0.2.2 tag can remove entire directories. For existing installations, extract the new ZIP separately or review the scripts from `main` below. After starting the new version, select **更新** (Update) for each plugin under **客户端插件**.
 
-**Local scripts on the 0.2.3 branch**　From the reviewed `fix/wallpaper-audio-4k` source root, run `.\install.ps1` to install a published ZIP. The installer does not build the branch. Run `.\uninstall.ps1` to remove a verified installation. Both scripts use the dedicated default directory and apply the following checks.
+**Local scripts on `main`**　From the `main` source root, run `.\install.ps1` to install a published ZIP. The installer downloads release binaries without building from source. Run `.\uninstall.ps1` to remove a verified installation. Both scripts use the dedicated default directory and apply the following checks.
 
 - New installations need a local, dedicated path that does not exist yet. Even an existing empty folder is rejected. Updates and uninstalls require a complete, unmodified release with all files matching `SHA256SUMS`. Missing or extra files, links and locked files can block the operation. Preserve the folder and check the message.
 - Uninstalling preserves your settings by default. Only a verified default installation accepts `-Purge`. It removes only recognized `settings.json` and `settings.json.bak` files from the settings directory. It preserves `.revoked` permission markers and other files.
@@ -133,7 +133,7 @@ Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | Clear one or all selections |
 | `.\LumaPane.exe --exit` | Quit and release all overlays |
 
-**Build and test 0.2.3 locally**　Run these commands in Windows PowerShell 5.1 from the branch source root. The ZIP below is a local build artifact.
+**Build and test 0.2.3 locally**　Run these commands in Windows PowerShell 5.1 from the source root. The ZIP below is a local build artifact.
 
 ```powershell
 .\build.ps1 -Test

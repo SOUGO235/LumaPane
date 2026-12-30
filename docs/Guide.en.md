@@ -2,23 +2,23 @@
 
 [中文指南](使用指南.md) · [English README](../README.en.md) · [中文主页](../README.md) · [Security and privacy](../SECURITY.md)
 
-> **Version guide**　Install [the published 0.2.2 release](https://github.com/SOUGO235/LumaPane/releases) directly. Version **0.2.3** is under review on the `fix/wallpaper-audio-4k` branch and has no published release. The volume controls, mute fix and 4K features marked **0.2.3** require a local build.
+> **Version guide**　Install [the published 0.2.2 release](https://github.com/SOUGO235/LumaPane/releases) directly. The **0.2.3** changes are on `main`. A release package is still pending. The volume controls, mute fix and 4K features marked **0.2.3** require a local build.
 
 ## Install, switch versions or update
 
 1. Prepare Windows 10 or 11 x64, .NET Framework 4.8 and the Steam edition of Wallpaper Engine. Start the engine and make sure your downloaded wallpaper plays.
 2. **Before updating or switching versions**, save your work. Quit any clients whose plugins you plan to update. Right-click the LumaPane tray icon and choose **退出并释放壁纸** (Quit and release wallpapers). Closing the main window usually leaves LumaPane running. Back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you want to keep.
 3. **For the published version**, download and verify `LumaPane-0.2.2-win-x64.zip`. Extract it in full to a new folder for this version and run **LumaPane.exe**. If the ZIP lacks licensing or signing details, see the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
-4. **For the review build**, open Windows PowerShell 5.1 in the source root of `fix/wallpaper-audio-4k`. Run `.\build.ps1 -Test`, then `.\build\x64\LumaPane.exe`. Both versions use the same local settings. Update the relevant client plugins from this build for the new embedded controls.
+4. **For the source build**, open Windows PowerShell 5.1 in the `main` source root. Run `.\build.ps1 -Test`, then `.\build\x64\LumaPane.exe`. Both versions use the same local settings. Update the relevant client plugins from this build for the new embedded controls.
 
 ### Windows installer and uninstaller differences
 
-> **The scripts available when 0.2.2 shipped can delete an entire directory.** The one-line command in the [README](../README.en.md) fetches the installer from `main`. The older installer and uninstaller both recursively delete the target directory. Use the one-line command for a first installation only when the dedicated default path `%LOCALAPPDATA%\LumaPane\App` does not exist yet. Skip it for existing installations. Never point `-InstallDir` at a folder containing files. The old `-Purge` option deletes files matching `settings.json*`, which may also remove permission revocation records.
+> **The older scripts in the v0.2.2 tag can delete an entire directory.** The one-line command in the [README](../README.en.md) fetches the updated installer from `main`, which validates the destination. Avoid the older installer and uninstaller. Use the one-line command for a first installation only when the dedicated default path `%LOCALAPPDATA%\LumaPane\App` does not exist yet. Skip it for existing installations. Never point `-InstallDir` at a folder containing files. The old `-Purge` option deletes files matching `settings.json*`, which may also remove permission revocation records.
 
-Before using the branch scripts, review the source, save your work and quit LumaPane from the tray. The following checks apply to the local scripts on `fix/wallpaper-audio-4k`.
+Review the scripts on `main`, save your work and quit LumaPane from the tray before using them.
 
-- **Install or update.** Run `.\install.ps1` in the branch root to fetch a published package. To try 0.2.3 features, build from source as described above. A fresh installation needs a dedicated local path that does not exist yet. Even an empty pre-existing directory is rejected. Updating requires a complete, unmodified release with all files matching `SHA256SUMS`. Keep the default path.
-- **Uninstall.** Remove unwanted client plugins from the companion, revoke underlay permissions as needed, then quit from the tray. Run `.\uninstall.ps1` in the branch root. It verifies the installation before removal. If any files are missing, extra, linked or locked, preserve the original directory and check the message.
+- **Install or update.** Run `.\install.ps1` in the source root to fetch a published package. To try 0.2.3 features, build from source as described above. A fresh installation needs a dedicated local path that does not exist yet. Even an empty pre-existing directory is rejected. Updating requires a complete, unmodified release with all files matching `SHA256SUMS`. Keep the default path.
+- **Uninstall.** Remove unwanted client plugins from the companion, revoke underlay permissions as needed, then quit from the tray. Run `.\uninstall.ps1` in the source root. It verifies the installation before removal. If any files are missing, extra, linked or locked, preserve the original directory and check the message.
 - **Remove settings.** Uninstalling keeps your settings by default. Only a verified default installation accepts the uninstaller's `-Purge` option. It removes only recognized `settings.json` and `settings.json.bak` files. It preserves `.revoked` permission markers and other files.
 
 ## Use the top-right shortcut
@@ -27,7 +27,7 @@ Open Codex, Antigravity or Claude Desktop. Click the **LumaPane icon** at the to
 
 LumaPane keeps wallpaper selections and appearance settings separate for each client. Standard mode uses Windows compositing and leaves page elements untouched. Experimental page layers temporarily modify the main page in Codex or Antigravity. The desktop wallpaper selection stays the same, while audio controls affect all of Wallpaper Engine.
 
-## Volume and resolution on the 0.2.3 branch
+## Volume and resolution in the 0.2.3 source build
 
 ### Find the playback controls
 
@@ -140,7 +140,7 @@ During live page playback the companion shows the rate of confirmed canvas draws
 | Connection failed or dropped | Save your work, fully quit the client and retry **分层启动**. Check the version and signature if the failure persists. If a client update changes the page structure, try a compatibility mode. |
 | Connected but no wallpaper | Apply a wallpaper, resume playback, set the mask below 100% and bring the main window into view. Try **改用静态封面** (Use static cover) if live playback fails. |
 
-Live page layers transfer 1280 × 720 JPEG frames by default. Selecting **4K** on the 0.2.3 branch changes this to 3840 × 2160. Clients that share one wallpaper window can share the encoder. Each connected page still receives and decodes frames separately. If playback stutters, lower the resolution, reduce the cap to 24 or 15 fps or use a static cover. Quitting LumaPane disconnects page layers. Closing the main window leaves the tray app running by default.
+Live page layers transfer 1280 × 720 JPEG frames by default. Selecting **4K** in the 0.2.3 source build changes this to 3840 × 2160. Clients that share one wallpaper window can share the encoder. Each connected page still receives and decodes frames separately. If playback stutters, lower the resolution, reduce the cap to 24 or 15 fps or use a static cover. Quitting LumaPane disconnects page layers. Closing the main window leaves the tray app running by default.
 
 ## Claude Code soft glow
 
