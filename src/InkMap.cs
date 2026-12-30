@@ -6,7 +6,9 @@ namespace LumaPane
     internal sealed partial class LightPainter
     {
         private static byte[] compiledBlocks, compiledControls;
+        private static byte[] compiledMaterials, compiledSurfaces, compiledBridge, compiledInterior, compiledEdges;
         private IntPtr blockPixel, controlPixel;
+        private IntPtr materialPixel, surfacePixel, bridgePixel, interiorPixel, edgePixel;
 
         // One source frame, never two. Cache its spatial summaries and
         // a quarter-resolution field for solid controls. The full-size map
@@ -41,7 +43,9 @@ namespace LumaPane
                 }
             }
 
-            private Plane means, controls, strokes;
+            private Plane means, controls, materials, surfaces, strokes;
+            // The last of the five passes writes the final field back to materials.
+            internal IntPtr Surfaces { get { return materials.Sample; } }
             internal IntPtr Controls { get { return controls.Sample; } }
             private bool paired;
             private Rectangle area;
@@ -73,7 +77,24 @@ namespace LumaPane
                 var size = new Size((crop.Width + 3) / 4, (crop.Height + 3) / 4);
                 if (means == null) means = new Plane(owner, size, 28u); // RGBA8
                 if (controls == null) controls = new Plane(owner, size, 28u);
+                // Two RGBA8 targets at 1/64 area. When only the wallpaper
+                // changes, Prepare reuses these and the stroke map together.
+                var small = new Size((crop.Width + 7) / 8, (crop.Height + 7) / 8);
+                if (materials == null) materials = new Plane(owner, small, 28u);
+                if (surfaces == null) surfaces = new Plane(owner, small, 28u);
                 var sampling = data;
+                sampling.HalfU = 0.5f / small.Width;
+                sampling.HalfV = 0.5f / small.Height;
+                owner.DrawPass(IntPtr.Zero, client, materials.Target, small, ref sampling,
+                    owner.OptionalPixel("InkMaterials", ref compiledMaterials, ref owner.materialPixel));
+                owner.DrawPass(materials.Sample, IntPtr.Zero, surfaces.Target, small, ref sampling,
+                    owner.OptionalPixel("InkSurfaces", ref compiledSurfaces, ref owner.surfacePixel));
+                owner.DrawPass(surfaces.Sample, client, materials.Target, small, ref sampling,
+                    owner.OptionalPixel("InkBridge", ref compiledBridge, ref owner.bridgePixel));
+                owner.DrawPass(materials.Sample, IntPtr.Zero, surfaces.Target, small, ref sampling,
+                    owner.OptionalPixel("InkInterior", ref compiledInterior, ref owner.interiorPixel));
+                owner.DrawPass(surfaces.Sample, IntPtr.Zero, materials.Target, small, ref sampling,
+                    owner.OptionalPixel("InkEdges", ref compiledEdges, ref owner.edgePixel));
                 sampling.HalfU = 0.5f / size.Width;
                 sampling.HalfV = 0.5f / size.Height;
                 owner.DrawPass(IntPtr.Zero, client, means.Target, size, ref sampling,
@@ -88,14 +109,16 @@ namespace LumaPane
             {
                 if (means != null) means.Dispose();
                 if (controls != null) controls.Dispose();
+                if (materials != null) materials.Dispose();
+                if (surfaces != null) surfaces.Dispose();
                 if (strokes != null) strokes.Dispose();
-                means = controls = strokes = null;
+                means = controls = materials = surfaces = strokes = null;
                 device = IntPtr.Zero;
                 area = Rectangle.Empty;
             }
         }
 
-        private const string InkShader = Common + @"
+        private const string InkInputs = Common + @"
 Texture2D<float4> blocks : register(t0);
 float4 inkSample(float2 uv) {
     float4 sample = client.SampleLevel(linearClamp,
@@ -107,6 +130,10 @@ float4 inkSample(float2 uv) {
 }
 float gray(float3 rgb) { return dot(rgb, float3(0.2126, 0.7152, 0.0722)); }
 
+";
+
+        private const string InkShader = InkInputs + @"
+
 // Extra channels of the 4x4 summary describe an enclosed, solid mark.
 // Sample beyond both sides of the mark. A pane or long strip usually
 // continues in at least one direction. Work in client pixels only.
@@ -114,6 +141,13 @@ float4 neighbourhood(float2 uv, float2 step) {
     float2 dx = float2(step.x,0.0), dy = float2(0.0,step.y);
     return float4(gray(inkSample(uv-dx).rgb), gray(inkSample(uv+dx).rgb),
                   gray(inkSample(uv-dy).rgb), gray(inkSample(uv+dy).rgb));
+}
+// A line of type can cross all four probes when its spacing matches
+// the sampling radius. Check the surrounding surface off both axes too.
+float4 outsideSamples(float2 uv, float2 r) {
+    float2 d = float2(r.x, -r.y);
+    return float4(gray(inkSample(uv-r).rgb), gray(inkSample(uv+d).rgb),
+                  gray(inkSample(uv-d).rgb), gray(inkSample(uv+r).rgb));
 }
 float4 controlSeed(float2 uv, float4 taps) {
     float level = dot(taps,0.25);
@@ -131,26 +165,39 @@ float4 controlSeed(float2 uv, float4 taps) {
     [branch] if (difference < 0.18) return plain;
     float4 near = neighbourhood(uv,delta.xy*7.0);
     float wide = dot(1.0-smoothstep(0.045,0.12,abs(near-level)),1.0);
-    float score = smoothstep(0.18,0.31,difference) * smoothstep(2.1,3.0,wide);
+    [branch] if (wide <= 2.1) return plain;
+    float4 corner = outsideSamples(uv,delta.xy*float2(5,5));
+    if (dot(1.0-smoothstep(0.04,0.11,abs(corner-level)),1.0)<2.8) return plain;
+    float polarity = light>dark ? 1.0 : -1.0;
     float outside = dot(light>dark ? below : above,0.25);
+    float gate = max(0.14,abs(outside-level)*0.80);
+    float4 support = step(gate,(level-outsideSamples(uv,delta.xy*float2(108,42)))*polarity)
+                   + step(gate,(level-outsideSamples(uv,delta.xy*float2(80,86)))*polarity)
+                   + step(gate,(level-outsideSamples(uv,delta.xy*float2(38,116)))*polarity);
+    if (any(support < 2) || dot(support,1.0) < 10) return plain;
+    float score = smoothstep(0.18,0.31,difference) * smoothstep(2.1,3.0,wide);
     return float4(level,score,score*outside,score*level);
 }
 float4 InkBlocks(Interpolated input) : SV_Target {
     // Each bilinear tap averages four physical pixels.
     float2 uv = bounds.xy + input.position.xy * (delta.xy * 8.0);
     float2 a = delta.xy * 2.0, b = float2(a.x, -a.y);
-    float tl = gray(inkSample(uv-a).rgb), tr = gray(inkSample(uv+b).rgb);
-    float bl = gray(inkSample(uv-b).rgb), br = gray(inkSample(uv+a).rgb);
-    return controlSeed(uv,float4(tl,tr,bl,br));
+    float3 tl = inkSample(uv-a).rgb, tr = inkSample(uv+b).rgb;
+    float3 bl = inkSample(uv-b).rgb, br = inkSample(uv+a).rgb;
+    // Coloured badges and chart cells use the native accent path.
+    float3 average = (tl+tr+bl+br)*0.25;
+    float spread = max(average.r,max(average.g,average.b))-min(average.r,min(average.g,average.b));
+    if (spread>0.16) return float4(gray(average),0,0,0);
+    return controlSeed(uv,float4(gray(tl),gray(tr),gray(bl),gray(br)));
 }
 
 // The action inside a filled button often has the same shade as the
 // outside panel. Opposing support keeps the action even when its colour
 // by itself provides no way to tell the inside from the outside.
-float3 seedAt(float2 p) {return blocks.SampleLevel(linearClamp,p,0).gba;}
-float3 seedPair(float2 p, float2 v, out float both) {
-    float3 a=seedAt(p-v), b=seedAt(p+v);
-    both = min(a.x,b.x);
+float4 seedAt(float2 p) { return blocks.SampleLevel(linearClamp,p,0); }
+float4 seedPair(float2 p, float2 v, out float both) {
+    float4 a=seedAt(p-v), b=seedAt(p+v);
+    both = min(a.y,b.y);
     return a+b;
 }
 float4 InkControls(Interpolated input) : SV_Target {
@@ -159,21 +206,37 @@ float4 InkControls(Interpolated input) : SV_Target {
     // sides at the same distance to avoid joining adjacent icons.
     float2 d = tuning.yz * 3.0, b = float2(d.x,-d.y);
     float4 close, far, outer;
-    float3 total = seedAt(p);
-    total += seedPair(p,float2(d.x,0),close.x) + seedPair(p,float2(0,d.y),close.y);
-    total += seedPair(p,d,close.z) + seedPair(p,b,close.w);
+    float4 core = seedAt(p);
+    core += seedPair(p,float2(d.x,0),close.x) + seedPair(p,float2(0,d.y),close.y);
+    core += seedPair(p,d,close.z) + seedPair(p,b,close.w);
     float2 r = tuning.yz * 7.0, v = float2(r.x,-r.y);
-    float3 band = seedPair(p,float2(r.x,0),far.x) + seedPair(p,float2(0,r.y),far.y)
+    float4 annulus = seedPair(p,float2(r.x,0),far.x) + seedPair(p,float2(0,r.y),far.y)
                 + seedPair(p,r,far.z) + seedPair(p,v,far.w);
     float2 t = tuning.yz*9.0, u = float2(t.x,-t.y)*0.74;
-    float3 wide = seedPair(p,float2(t.x,0),outer.x) + seedPair(p,float2(0,t.y),outer.y)
+    float4 rim = seedPair(p,float2(t.x,0),outer.x) + seedPair(p,float2(0,t.y),outer.y)
                 + seedPair(p,u,outer.z) + seedPair(p,u*float2(1,-1),outer.w);
+    float3 total = core.gba, band = annulus.gba, wide = rim.gba;
     float4 pairs = max(close,max(far,outer));
     float across = dot(pairs,1.0);
     float enclosure = smoothstep(0.015,0.25,across);
     float confidence = max(enclosure, smoothstep(0.02,0.75,total.x+band.x*0.64+wide.x*0.30));
     float solid = max(enclosure,smoothstep(2.6,4.5,total.x));
+    // An isolated block can be a gap between letters. Only spread
+    // support from a group of consistent samples over an interior.
+    float mass = total.x+band.x+wide.x;
+    confidence *= smoothstep(0.45,1.28,mass);
+    solid *= smoothstep(5.15,6.60,mass);
     float3 weighted = total + (band+wide)*0.37;
+    float2 tones = weighted.yz / max(weighted.x,0.001);
+    // Confirm thin symbols on compact buttons with the mean fill in
+    // the surrounding disk (9 taps) or its two outer rings (16 taps).
+    // Reuse their first channel, which already holds mean luminance.
+    float span = max(0.55,abs(tones.y-tones.x));
+    float polarity = tones.y>tones.x ? 1 : -1;
+    float fill = (core.r/9.0 - tones.x) * polarity / span;
+    float bandFill = ((annulus.r + rim.r)/16.0 - tones.x) * polarity / span;
+    float compact = max(smoothstep(0.61,0.73,fill),smoothstep(0.55,0.70,bandFill)) * smoothstep(0.88,1.0,confidence);
+    solid = max(solid,compact);
     // A zero marker means the local block averages are flat and there
     // is no compact control nearby. Reserve one UNORM code for detail.
     float2 h = tuning.yz, k = float2(h.x,-h.y);
@@ -181,7 +244,7 @@ float4 InkControls(Interpolated input) : SV_Target {
                               blocks.SampleLevel(linearClamp,p-k,0).r,blocks.SampleLevel(linearClamp,p+k,0).r);
     float mean = blocks.SampleLevel(linearClamp,p,0).r;
     float detail = any(abs(nearMeans-mean)>0.0008) ? 1.0/255.0 : 0.0;
-    return float4(max(confidence,detail),solid,confidence*weighted.yz/max(weighted.x,0.001));
+    return float4(max(confidence,detail),solid,confidence*tones);
 }
 
 float neutralAt(float2 uv) {
@@ -254,6 +317,30 @@ float4 InkPixel(Interpolated input) : SV_Target {
         float broad = (paperMean(center-u)+paperMean(center+u)+paperMean(center-w)+paperMean(center+w)
                       + paperMean(center-m)+paperMean(center+m)+paperMean(center-n)+paperMean(center+n)) * 0.125;
         surround = lerp(surround, broad, 0.70);
+    }
+    // A dense run of large bold text can cover most of the near
+    // samples. Check a wider, staggered set before reversing polarity.
+    [branch] if (abs(surround-0.5) < 0.21) {
+        float2 center = clamp(mid,min(0.5,26*r),max(0.5,1.0-26*r));
+        float2 a1 = r*float2(7,19), a2 = r*float2(17,9);
+        float2 a3 = r*float2(12,-16), a4 = r*float2(20,-4);
+        float open = (paperMean(center-a1)+paperMean(center+a1)+paperMean(center-a2)+paperMean(center+a2)
+                    + paperMean(center-a3)+paperMean(center+a3)+paperMean(center-a4)+paperMean(center+a4)) * 0.125;
+        float2 a5 = r*float2(22,13), a6 = r*float2(2,-25);
+        float2 a7 = r*float2(16,-20), a8 = r*float2(25,-3);
+        float edge = (paperMean(center-a5)+paperMean(center+a5)+paperMean(center-a6)+paperMean(center+a6)
+                    + paperMean(center-a7)+paperMean(center+a7)+paperMean(center-a8)+paperMean(center+a8)) * 0.125;
+        surround = lerp(surround,0.5*(open+edge),0.82);
+    }
+    // Break the last close votes with distant staggered samples.
+    // A single large CJK glyph can span most of the previous rings.
+    [branch] if (abs(surround-0.5)<0.08) {
+        float2 center = clamp(mid,min(0.50,46*r),max(0.50,1.0-46*r));
+        float2 e = r*float2(31,11), f = r*float2(13,-33);
+        float2 g = r*float2(41,-23), h = r*float2(21,43);
+        float distant = (paperMean(center-e)+paperMean(center+e)+paperMean(center-f)+paperMean(center+f)
+                       + paperMean(center-g)+paperMean(center+g)+paperMean(center-h)+paperMean(center+h)) * 0.125;
+        surround = lerp(surround,distant,0.64);
     }
     float invert = surround < 0.5 ? 1.0 : 0.0;
     float v = lerp(c, 1.0-c, invert);

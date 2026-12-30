@@ -69,6 +69,8 @@ namespace LumaPane.Tests
                     OverlayInk(painter);
                     Reading(painter);
                     CompactToolbar(painter);
+                    ReadingGaps(painter);
+                    NativeSurfaces(painter);
                     Console.WriteLine("Calibration channels={0}, max error={1}, unscaled={2}, scaled={3}",
                         total,maxError,maxReadError,maxScaledError);
                 }

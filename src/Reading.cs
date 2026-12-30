@@ -74,6 +74,7 @@ namespace LumaPane
         private const string ReadingShader = Shader + @"
 Texture2D<float2> strokes : register(t2);
 Texture2D<float4> controls : register(t3);
+Texture2D<float4> surfaces : register(t4);
 float shadeAt(float2 position) {
     float2 xy = (position + extent.xy) * extent.zw;
     float left = 1.0 - smoothstep(0.0, 0.46, xy.x);
@@ -134,6 +135,21 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
     // is bright. The underlay already excludes high-chroma client pixels.
     ui.rgb = saturate(ui.rgb / max(ui.a,0.14));
     float chroma = max(ui.r, max(ui.g,ui.b)) - min(ui.r, min(ui.g,ui.b));
+    float preserve = 0, detail = 0, offset = 0;
+    [branch] if (ink.r >= 0.0) {
+        // A preview can itself be a screenshot of a wallpaper-backed
+        // client. Keep the original fill and lettering together. At an
+        // edge only copy pixels distinct from the surrounding panel.
+        uint w,h;
+        surfaces.GetDimensions(w,h);
+        float4 surface = surfaces.SampleLevel(linearClamp,pos*0.125/max(float2(w,h),1.0),0);
+        float level = dot(ui.rgb,float3(0.2126,0.7152,0.0722));
+        offset = level-surface.z;
+        preserve = max(smoothstep(0.27,0.67,surface.x),
+                       smoothstep(0.10,0.47,surface.y)*smoothstep(0.011,0.037,abs(offset)));
+        detail = smoothstep(0.12,0.52,surface.w);
+        if (preserve >= 0.999) return float4(ui.rgb,1);
+    }
     float2 mask = ink.r >= 0.0 ? strokes.Load(int3(pos,0)) : 0.0;
     float coverage = mask.r;
     uint bw, bh;
@@ -178,6 +194,15 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
     if (reading.z > 0.0 && ink.r >= 0.0 && dot(color,float3(0.2126,0.7152,0.0722)) < 0.48)
         fade *= 0.44;
     paper *= lerp(1.0, factor, fade);
+    // Keep the full silhouettes of pale chart cells. Treating the
+    // outlines as text would leave only a few bright corners.
+    [branch] if (detail > 0) {
+        float shift = offset*(1-smoothstep(0.115,0.18,abs(offset)));
+        float3 relief = lerp(saturate(paper+layer.a*shift*1.6),ui.rgb,max(accent,smoothstep(0.119,0.168,abs(offset))));
+        if (detail>=0.91) return float4(lerp(relief,ui.rgb,preserve),1);
+        paper = lerp(paper,relief,detail);
+        coverage *= 1.0-detail;
+    }
     [branch] if (!flat && ink.r >= 0.0) {
         // The wide parts of an icon and the cut-outs inside it belong together.
         // Preserve the control's own polarity. Recolouring a dark arrow on a
@@ -188,14 +213,26 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
             float diff = tones.y-tones.x;
             float contrast = (level-tones.x)*(diff>0?1.0:-1.0);
             float edge = smoothstep(max(0.105,0.23*abs(diff)),max(0.18,0.62*abs(diff)),contrast);
-            float keep = max(smoothstep(0.12,0.58,marker.y),smoothstep(0.06,0.57,marker.x)*edge);
+            // A filled control has a sizeable interior even when its icon
+            // punches a hole in it. Reject isolated bright tiles at a bend
+            // or a junction between the thick strokes of display type.
+            float interior = marker.y;
+            [branch] if (interior > 0.12 && edge < 1.0) {
+                float2 a = 1.25 / float2(bw,bh), b = float2(a.x,-a.y);
+                float support = controls.SampleLevel(linearClamp,controlUV-a,0).y
+                              + controls.SampleLevel(linearClamp,controlUV+a,0).y
+                              + controls.SampleLevel(linearClamp,controlUV-b,0).y
+                              + controls.SampleLevel(linearClamp,controlUV+b,0).y;
+                interior *= smoothstep(0.87,1.62,support);
+            }
+            float keep = max(smoothstep(0.12,0.58,interior),smoothstep(0.06,0.57,marker.x)*edge);
             float boost = reading.z > 0.0 ? 0.70 * smoothstep(0.12,0.35,contrast) : 0.0;
             float3 native = lerp(ui.rgb, diff>0?1.0:0.0, boost*(1.0-smoothstep(0.1,0.2,chroma)));
-            if (keep >= 0.999) return float4(native,1);
+            if (keep >= 0.999) return float4(lerp(native,ui.rgb,preserve),1);
             paper = lerp(paper, native, keep);
             coverage *= 1.0-keep;
         }
-        if (coverage >= 0.999) return float4(color,1);
+        if (coverage >= 0.999) return float4(lerp(color,ui.rgb,preserve),1);
         [branch] if (reading.z > 0.0) {
             // Sample the stroke map in view space even for an inset crop.
             // Keep antialiased edges continuous. A small midtone lift
@@ -205,7 +242,7 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
         }
         paper = lerp(paper, color, coverage);
     }
-    return float4(paper, 1);
+    return float4(lerp(paper,ui.rgb,preserve), 1);
 }";
 
         internal void PaintFade(IntPtr target, ReadingStyle style)
@@ -252,7 +289,8 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
             IntPtr shader = client == IntPtr.Zero ? OptionalPixel("FadePixel", ref compiledFade, ref fadePixel)
                 : OptionalPixel("ReadingPixel", ref compiledReading, ref readingPixel);
             DrawPass(wallpaper, client, target, output, ref data, shader, coverage,
-                coverage == IntPtr.Zero ? IntPtr.Zero : map.Controls);
+                coverage == IntPtr.Zero ? IntPtr.Zero : map.Controls,
+                coverage == IntPtr.Zero ? IntPtr.Zero : map.Surfaces);
         }
 
 #if LUMAPANE_TESTS

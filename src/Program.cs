@@ -123,8 +123,26 @@ namespace LumaPane
                 var window = (Window)XamlReader.Load(stream);
                 window.FontFamily = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"),
                     "./assets/fonts/#Google Sans, Noto Sans SC, Microsoft YaHei UI, Segoe UI");
+                SuspendHiddenLayout(window);
                 return window;
             }
+        }
+
+        // Hide() keeps the visual tree alive. A status change or a new
+        // thumbnail can still invalidate text in a hidden ScrollViewer.
+        // Collapse just the root so controls and bindings survive a tray
+        // round trip, then allow a single fresh layout on restore.
+        internal static void SuspendHiddenLayout(Window window)
+        {
+            var root = (UIElement)window.Content;
+            Action update = () =>
+            {
+                var next = window.IsVisible && window.WindowState != WindowState.Minimized
+                    ? Visibility.Visible : Visibility.Collapsed;
+                if (root.Visibility != next) root.Visibility = next;
+            };
+            window.IsVisibleChanged += (s, e) => update();
+            window.StateChanged += (s, e) => update();
         }
 
         private static IntPtr Receive(IntPtr hwnd, int m, IntPtr w, IntPtr l, ref bool handled)
