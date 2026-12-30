@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -18,6 +19,27 @@ namespace LumaPane
             private IntPtr registration, source, window;
             private Rectangle lastFrame, lastCrop;
             private int lastAlpha;
+
+            // Use the clipped destination in physical screen pixels. A preview can
+            // be off its monitor even when most of the main window is still visible.
+            internal bool Hidden(IntPtr hwnd, Rectangle visible, bool ready)
+            {
+                if (hwnd == IntPtr.Zero || visible.Width < 2 || visible.Height < 2 ||
+                    WindowState(hwnd).Length != 0) return true;
+                if (ready)
+                {
+                    // Exclude letterbox margins as well as scrolled-away pixels.
+                    // The last DWM destination is relative to the WPF client area.
+                    Point origin = Point.Empty;
+                    if (registration == IntPtr.Zero || window != hwnd || !ClientToScreen(hwnd, ref origin)) return true;
+                    var displayed = lastFrame;
+                    displayed.Offset(origin);
+                    visible.Intersect(displayed);
+                    if (visible.Width < 2 || visible.Height < 2) return true;
+                }
+                var rect = new Rect(visible);
+                return MonitorFromRect(ref rect, 0) == IntPtr.Zero || WindowCoverage.FullyCovered(hwnd, visible);
+            }
 
             internal void Draw(IntPtr destination, IntPtr image, Rectangle bounds, Rectangle viewport, int strength, string fit)
             {
@@ -68,6 +90,8 @@ namespace LumaPane
         private readonly Overlay.Inset inset = new Overlay.Inset();
         private bool livePreview;
         private int readyQueued;
+        private readonly DispatcherTimer previewWatch = new DispatcherTimer(DispatcherPriority.Background);
+        private long? previewHiddenSince;
 
         private void ObserveRenderer()
         {
@@ -91,6 +115,11 @@ namespace LumaPane
 
         private void SetupPreview()
         {
+            // Never enumerate covering windows on every resize, scroll or frame.
+            // This timer runs only during explicitly requested live previews.
+            previewWatch.Interval = TimeSpan.FromMilliseconds(520);
+            previewWatch.Tick += (s, e) => CheckPreviewVisibility();
+            Btn("Live").ToolTip = "实时播放此项目，可能包含声音。预览持续不可见时会停止，需手动重新开启。";
             Btn("Live").Click += (sender, e) =>
             {
                 if (livePreview) { StopPreview(); return; }
@@ -111,6 +140,8 @@ namespace LumaPane
                 {
                     manager.Preview(item);
                     livePreview = true;
+                    previewHiddenSince = null;
+                    previewWatch.Start();
                     poll.Interval = TimeSpan.FromMilliseconds(130);
                     RenderLive();
                 }
@@ -119,14 +150,57 @@ namespace LumaPane
             Get<ScrollViewer>("InspectorScroll").ScrollChanged += (s, e) => RenderLive();
             Get<Border>("DemoFrame").SizeChanged += (s, e) => RenderLive();
             Window.SizeChanged += (s, e) => RenderLive();
-            Window.StateChanged += (s, e) => { if (Window.WindowState == Wpf.WindowState.Minimized) StopPreview(); };
-            Window.IsVisibleChanged += (s, e) => { if (!Window.IsVisible) StopPreview(); };
+            Window.StateChanged += (s, e) =>
+            {
+                if (Window.WindowState != Wpf.WindowState.Minimized) previewHiddenSince = null;
+                RenderLive();
+            };
+            Window.IsVisibleChanged += (s, e) =>
+            {
+                if (!Window.IsVisible && Window.WindowState != Wpf.WindowState.Minimized) StopPreview();
+            };
+        }
+
+        internal static bool PreviewExpired(bool hidden, long now, ref long? since)
+        {
+            if (!hidden) { since = null; return false; }
+            if (!since.HasValue || since.Value > now) since = now;
+            return now - since.Value >= Stopwatch.Frequency;
+        }
+
+        private void CheckPreviewVisibility()
+        {
+            if (disposed || quitting || !livePreview) { previewWatch.Stop(); return; }
+            var area = Get<Border>("DemoFrame");
+            var viewport = Get<ScrollViewer>("InspectorScroll");
+            bool hidden = !Window.IsVisible || Window.WindowState == Wpf.WindowState.Minimized ||
+                !area.IsVisible || !viewport.IsVisible;
+            if (!hidden)
+            {
+                // Empty origin preserves absolute coordinates, including negative
+                // offsets on displays to the left or above the primary monitor.
+                try
+                {
+                    var visible = ScreenRect.Intersect(PhysicalBox(area, ScreenPoint.Empty),
+                        PhysicalBox(viewport, ScreenPoint.Empty));
+                    hidden = inset.Hidden(new WindowInteropHelper(Window).Handle, visible,
+                        manager.PreviewFrame != IntPtr.Zero);
+                }
+                // WPF can detach a visual while a tab or the window is closing.
+                catch (InvalidOperationException) { hidden = true; }
+                catch (System.ComponentModel.Win32Exception) { hidden = true; }
+            }
+            // Release just the inspector's claim. Other clients sharing its source
+            // retain their player; returning to the window never starts a new one.
+            if (PreviewExpired(hidden, Stopwatch.GetTimestamp(), ref previewHiddenSince)) StopPreview();
         }
 
         private void StopPreview()
         {
             if (!livePreview) return;
             livePreview = false;
+            previewWatch.Stop();
+            previewHiddenSince = null;
             inset.Dispose();
             if (disposed) return;
             manager.Preview(null);
@@ -153,7 +227,9 @@ namespace LumaPane
             try
             {
                 var area = Get<Border>("DemoFrame");
-                if (!Window.IsVisible || !area.IsVisible || settings.Paused) { StopPreview(); return; }
+                if (settings.Paused) { StopPreview(); return; }
+                if (Window.WindowState == Wpf.WindowState.Minimized) { inset.Dispose(); return; }
+                if (!Window.IsVisible || !area.IsVisible) { StopPreview(); return; }
                 if (manager.PreviewError != null)
                 {
                     string error = manager.PreviewError;

@@ -468,6 +468,7 @@ namespace LumaPane
                 trayAutoStart.Checked = AutoStart.IsEnabled(Forms.Application.ExecutablePath);
             dock.RefreshStatus();
             if (Window == null) return;
+            Text("QualityStatus").Text = QualityStatus;
             UpdateLayerStatus();
             Btn("LightingAll").Content = AllLight() ? "三端关闭" : "三端开启";
             bool running = manager.Running;
@@ -751,7 +752,7 @@ namespace LumaPane
             Save();
             disposed = true;
             quitting = true;
-            align.Stop(); poll.Stop(); save.Stop(); bind.Stop(); toast.Stop(); searchDelay.Stop();
+            align.Stop(); poll.Stop(); previewWatch.Stop(); save.Stop(); bind.Stop(); toast.Stop(); searchDelay.Stop();
             StopAudio();
             if (pulse!=null) { pulse.Dispose(); pulse=null; }
             if (endpoint != null) endpoint.Dispose();

@@ -480,7 +480,8 @@ namespace LumaPane
                         (request.ContainsKey("target") && target != host && target != "terminal")) throw Invalid();
                     if ((action == "audio" || action == "quality" || request.ContainsKey("volume") ||
                         request.ContainsKey("muted") || request.ContainsKey("resolution") ||
-                        request.ContainsKey("playbackSupported") || request.ContainsKey("audioStatus")) &&
+                        request.ContainsKey("playbackSupported") || request.ContainsKey("audioStatus") ||
+                        request.ContainsKey("autoBalance") || request.ContainsKey("qualityStatus")) &&
                         !String.IsNullOrEmpty(PluginCatalog.Validate(host, request))) throw Invalid();
                     CheckSurface(request, action, target);
                     CheckBase(request, action);

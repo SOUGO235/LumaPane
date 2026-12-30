@@ -19,8 +19,12 @@ namespace LumaPane
             private int length;
 #if LUMAPANE_TESTS
             private long generation;
+            private readonly Func<ArraySegment<byte>> testRead;
+            internal Source(Func<ArraySegment<byte>> read) : this((EngineWindow)null) { testRead=read; }
+            internal bool Waiting { get { lock (this) return waiting; } }
+            internal bool Running { get { return worker.IsAlive; } }
 #endif
-            private bool ended;
+            private bool ended, waiting;
             private int requested;
             internal Source(EngineWindow live)
             {
@@ -34,7 +38,7 @@ namespace LumaPane
                 {
                     if (ended) throw new InvalidOperationException("壁纸帧已停止。");
                     users.Add(peer);
-                    if (length!=0) peer.available.Set();
+                    if (length!=0) peer.Signal(peer.rate,Stopwatch.GetTimestamp());
                     if (users.Count==1)
                     {
                         requested=peer.rate;
@@ -48,9 +52,11 @@ namespace LumaPane
             {
                 int fastest=0;
                 foreach (var p in users) fastest=Math.Max(fastest,p.rate);
-                if (requested==fastest) return;
+                bool changed=requested!=fastest;
                 requested=fastest;
-                if (!ended) control.Set();
+                // A peer can become due earlier even when the maximum is unchanged.
+                if (waiting) Monitor.Pulse(this);
+                else if (changed && !ended) control.Set();
             }
             internal bool Remove(PageFrames peer)
             {
@@ -67,14 +73,83 @@ namespace LumaPane
                 lock (this)
                 {
                     if (ended) throw new InvalidOperationException("壁纸采集已停止。");
-                    if (length==0 || !peer.available.WaitOne(0)) return default(ArraySegment<byte>);
-                    peer.available.Reset();
+                    if (!peer.unread) return default(ArraySegment<byte>);
 #if LUMAPANE_TESTS
                     peer.Received=generation;
 #endif
                     Ensure(ref peer.copy,length);
                     Buffer.BlockCopy(latest,0,peer.copy,0,length);
+                    peer.available.Reset();
+                    peer.unread=false;
+                    // Never interrupt the normal frame timer on consumption.
+                    // Otherwise an immediately ready page can bypass its cap.
+                    if (waiting) Monitor.Pulse(this);
                     return new ArraySegment<byte>(peer.copy,0,length);
+                }
+            }
+
+            // The sole producer checks demand and sleeps under the same lock
+            // used for consumption, retuning and removal. No polling when all
+            // pages already have a packet, even during a long renderer stall.
+            private int WaitForDemand()
+            {
+                lock (this)
+                {
+                    while (requested!=0)
+                    {
+                        long earliest=long.MaxValue;
+                        foreach (var p in users)
+                        {
+                            if (p.unread) continue;
+                            if (p.rate==requested) return requested;
+                            earliest=Math.Min(earliest,p.due);
+                        }
+                        int timeout=Timeout.Infinite;
+                        if (earliest!=long.MaxValue)
+                        {
+                            // Only slower pages are ready. Match Signal's
+                            // sampling window without reading intervening frames.
+                            long delay=earliest-Stopwatch.GetTimestamp();
+                            if (delay<=Stopwatch.Frequency/(2*requested)) return requested;
+                            timeout=(int)Math.Max(1,delay*1000/Stopwatch.Frequency);
+                        }
+                        waiting=true;
+                        try { Monitor.Wait(this,timeout); }
+                        finally { waiting=false; }
+                    }
+                    return 0;
+                }
+            }
+
+            private void Produce(int fps,Func<ArraySegment<byte>> read,Action<int> setRate)
+            {
+                using (var pacer=new FramePacer(control))
+                {
+                    while (true)
+                    {
+                        int next=WaitForDemand();
+                        if (next==0) return;
+                        if (next!=fps) { fps=next; setRate(Hint(fps)); }
+                        pacer.Begin(fps);
+                        var bytes=read();
+                        if (bytes.Count>0)
+                        {
+                            long now=Stopwatch.GetTimestamp();
+                            lock (this)
+                            {
+                                if (users.Count==0) return;
+                                length=bytes.Count;
+#if LUMAPANE_TESTS
+                                generation++;
+#endif
+                                Ensure(ref latest,length);
+                                Buffer.BlockCopy(bytes.Array,bytes.Offset,latest,0,length);
+                                foreach (var p in users) p.Signal(fps,now);
+                            }
+                        }
+                        else if (window!=null && !window.Alive) return;
+                        pacer.Wait(bytes.Count==0);
+                    }
                 }
             }
 
@@ -85,35 +160,11 @@ namespace LumaPane
                     int fps;
                     lock (this) fps=requested;
                     if (fps==0) return;
-                    using (var pacer=new FramePacer(control))
-                    using (var encoder=new EngineJpeg(window, Hint(fps)))
-                    {
-                        while (true)
-                        {
-                            int next;
-                            lock (this) next=requested;
-                            if (next==0) return;
-                            if (next!=fps) { fps=next; encoder.SetRate(Hint(fps)); }
-                            pacer.Begin(fps);
-                            var bytes=encoder.Read();
-                            if (bytes.Count>0)
-                            {
-                                long now=Stopwatch.GetTimestamp();
-                                lock (this)
-                                {
-                                    length=bytes.Count;
 #if LUMAPANE_TESTS
-                                    generation++;
+                    if (testRead!=null) { Produce(fps,testRead,delegate {}); return; }
 #endif
-                                    Ensure(ref latest,length);
-                                    Buffer.BlockCopy(bytes.Array,bytes.Offset,latest,0,length);
-                                    foreach (var p in users) p.Signal(fps,now);
-                                }
-                            }
-                            else if (!window.Alive) return;
-                            pacer.Wait(bytes.Count==0);
-                        }
-                    }
+                    using (var encoder=new EngineJpeg(window, Hint(fps)))
+                        Produce(fps,encoder.Read,encoder.SetRate);
                 }
                 catch (Exception) { /* Wake every consumer to detach and retry individually. */ }
                 finally
@@ -139,13 +190,25 @@ namespace LumaPane
         private readonly int thread=Thread.CurrentThread.ManagedThreadId;
         private readonly ManualResetEvent available=new ManualResetEvent(false);
         private WaitHandle[] events;
-        private bool closed;
+        private bool closed, unread;
         private int rate;
         private long due;
         private byte[] copy;
 #if LUMAPANE_TESTS
         internal long Received;
         internal bool SharesStream(PageFrames peer) { return ReferenceEquals(shared,peer.shared); }
+        internal bool Waiting { get { return shared.Waiting; } }
+        internal bool Running { get { return shared.Running; } }
+        internal PageFrames(int fps, Func<ArraySegment<byte>> read, PageFrames peer=null)
+        {
+            rate=Profile.ValidFps(fps)?fps:30;
+            lock (Pool)
+            {
+                shared=peer==null?new Source(read):peer.shared;
+                try { shared.Subscribe(this); }
+                catch { available.Dispose(); throw; }
+            }
+        }
 #endif
 
         internal PageFrames(EngineWindow live,int fps=30)
@@ -174,6 +237,10 @@ namespace LumaPane
             if (rate<sourceRate && due>now+Stopwatch.Frequency/(2*sourceRate)) return;
             if (due==0 || now-due>step) due=now;
             due+=step;
+            // Other pages may keep the shared packet fresh. Preserve this
+            // peer's cadence without enqueuing another notification.
+            if (unread) return;
+            unread=true;
             available.Set();
         }
 
@@ -211,7 +278,7 @@ namespace LumaPane
             lock (Pool)
             {
                 last=shared.Remove(this);
-                if (last) Pool.Remove(window);
+                if (last && window!=null) Pool.Remove(window);
             }
             available.Dispose();
             if (copy!=null) Array.Clear(copy,0,copy.Length);

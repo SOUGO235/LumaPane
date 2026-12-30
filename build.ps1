@@ -5,6 +5,7 @@ param(
     [switch]$Test,
     [switch]$DesktopTests,
     [switch]$EngineTests,
+    [switch]$GpuTests,
     [switch]$LightTests,
     [switch]$BaseTests,
     [switch]$ClientTests,
@@ -47,7 +48,7 @@ try {
     & $compiler @refs @res "/resource:$out\LumaPane.g.resources,LumaPane.g.resources" /target:winexe /main:LumaPane.Program "/out:$out\LumaPane.exe" 'src\*.cs'
     if ($LASTEXITCODE) { throw 'Application build failed.' }
     Write-Host "Built build\$Platform\LumaPane.exe"
-    if ($Test -or $DesktopTests -or $EngineTests -or $LightTests -or $BaseTests -or $ClientTests -or $TerminalTests -or $UiTests) {
+    if ($Test -or $DesktopTests -or $EngineTests -or $GpuTests -or $LightTests -or $BaseTests -or $ClientTests -or $TerminalTests -or $UiTests) {
         $runner = Join-Path $out 'LumaPane.Tests.exe'
         & $compiler @refs @res "/resource:$out\LumaPane.g.resources,LumaPane.Tests.g.resources" /define:LUMAPANE_TESTS /target:exe /main:LumaPane.Tests.Runner "/out:$runner" 'src\*.cs' 'tests\*.cs'
         if ($LASTEXITCODE) { throw 'Test build failed.' }
@@ -56,6 +57,7 @@ try {
             if ($LASTEXITCODE) { throw "Test failure in $Suite." }
         }
         Invoke-LumaSuite '--offline'
+        if ($GpuTests) { Invoke-LumaSuite '--gpu-tests' }
         if ($DesktopTests) { Invoke-LumaSuite '--desktop-tests' }
         if ($EngineTests) {
             $clip = ''

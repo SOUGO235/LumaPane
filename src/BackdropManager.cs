@@ -17,6 +17,7 @@ namespace LumaPane
         internal bool WantsFastBase { get; private set; }
 #if LUMAPANE_TESTS
         internal int GpuFrames { get { return pool.Values.Sum(s => s.Light == null ? 0 : s.Light.Frames); } }
+        internal EngineWindow PreviewLiveForTest { get { return previewSource == null ? null : previewSource.Live; } }
 #endif
         internal int BaseCount { get { return bindings.Values.Count(b => b.Mode == 2 && b.Window.Presented); } }
         internal bool HasBase { get { return bindings.Values.Any(b => b.Mode == 2); } }
@@ -30,9 +31,17 @@ namespace LumaPane
         internal int EnhancedCount { get { return bindings.Values.Count(b => b.Mode == 1 && b.Window.Presented); } }
         private readonly Dictionary<string, Source> pool = new Dictionary<string, Source>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<IntPtr, Binding> bindings = new Dictionary<IntPtr, Binding>();
-        private readonly Dictionary<string, DateTime> lastShown = new Dictionary<string, DateTime>();
+        private readonly AdaptiveQuality adaptive;
+        private readonly HashSet<string> switching = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private int fallbackWidth;
+        private readonly Dictionary<string, WarmSource> lastShown = new Dictionary<string, WarmSource>();
+        internal int EffectiveWidth { get { return adaptive.Width; } }
+        internal bool HasLoadData { get { return adaptive.Available; } }
+        internal bool HasLiveDemand { get; private set; }
         private readonly Dictionary<string, int> lastLaunch = new Dictionary<string, int>();
         private readonly List<Task> closing = new List<Task>();
+        private readonly Dictionary<string, Task<EngineWindow>> retirements =
+            new Dictionary<string, Task<EngineWindow>>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> consent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Wallpaper> projects = new Dictionary<string, Wallpaper>(StringComparer.OrdinalIgnoreCase);
         private bool disposed;
@@ -100,6 +109,7 @@ namespace LumaPane
         internal BackdropManager(Preferences config)
         {
             settings = config;
+            adaptive = new AdaptiveQuality(settings.Resolution);
             Windows = new List<TargetWindow>();
             foreach (var app in Preferences.Apps) { State[app] = ""; Count[app] = 0; }
         }
@@ -165,12 +175,46 @@ namespace LumaPane
             Reconcile();
         }
 
+        private string SourceKey(Wallpaper item, bool still)
+        {
+            return (still ? "cover|" + (settings.Resolution == 3840 ? 3840 : 2560)
+                : exe + "|" + EffectiveWidth + "|" + enginePid) + "|" + Stamp(item);
+        }
+
+        // A grace period is only a lease on an existing renderer. Neither a
+        // new project nor a quality change may start a player behind a window.
+        internal struct WarmSource
+        {
+            private readonly string key;
+            private readonly int seen;
+            internal WarmSource(string sourceKey, int tick) { key = sourceKey; seen = tick; }
+            internal bool Retain(string expected, int tick)
+            {
+                return key != null && String.Equals(key, expected, StringComparison.OrdinalIgnoreCase) &&
+                    unchecked((uint)(tick - seen)) < 6000;
+            }
+        }
+
+        private bool RetainIfWarm(string app, string key, HashSet<string> used)
+        {
+            WarmSource lease;
+            Source existing;
+            if (!lastShown.TryGetValue(app, out lease) || !lease.Retain(key, Environment.TickCount) ||
+                !pool.TryGetValue(key, out existing) || existing.Error != null ||
+                existing.Live == null || !existing.Live.Alive)
+            {
+                lastShown.Remove(app);
+                return false;
+            }
+            used.Add(key);
+            return true;
+        }
+
         // The inspector participates in the same source pool as the three
         // apps, so previewing the active project never starts a second player.
         private Source Acquire(Wallpaper item, bool still, HashSet<string> used, string consumer)
         {
-            string key = (still ? "cover|" + (settings.Resolution == 3840 ? 3840 : 2560)
-                : exe + "|" + settings.Resolution + "|" + enginePid) + "|" + Stamp(item);
+            string key = SourceKey(item, still);
             Source src;
             if (pool.TryGetValue(key, out src) && src.Live != null && !src.Live.Alive)
             {
@@ -184,7 +228,10 @@ namespace LumaPane
                 int now = Environment.TickCount, previous;
                 bool rapid = lastLaunch.TryGetValue(consumer, out previous) && unchecked((uint)(now - previous)) < 120;
                 lastLaunch[consumer] = now;
-                src = new Source(exe, item, still, settings.Resolution, consent.Contains(Stamp(item)), rapid);
+                Task<EngineWindow> predecessor;
+                retirements.TryGetValue(item.Project, out predecessor);
+                src = new Source(exe, item, still, still ? settings.Resolution : EffectiveWidth,
+                    consent.Contains(Stamp(item)), rapid, predecessor);
                 pool[key] = src;
                 if (src.Opening != null) src.Opening.ContinueWith(t =>
                 {
@@ -241,10 +288,36 @@ namespace LumaPane
                 if (t.IsFaulted) Warning = t.Exception.GetBaseException().Message;
                 closing.Remove(t);
             }
+            foreach (var pair in retirements.Where(pair => pair.Value.IsCompleted).ToArray())
+            {
+                if (pair.Value.IsFaulted) Warning = pair.Value.Exception.GetBaseException().Message;
+                if (pair.Value.Status == TaskStatus.RanToCompletion &&
+                    pair.Value.Result != null && pair.Value.Result.StillPresent) continue;
+                retirements.Remove(pair.Key);
+            }
             Windows = Targets.List();
             if (Terminal != null && !Targets.Alive(Terminal)) Terminal = null;
-            int pid = EngineWindow.Running(exe);
+            var server = EngineWindow.Detect(exe);
+            int pid = server == null ? 0 : server.Id;
+            int previousWidth = EffectiveWidth;
             enginePid = pid;
+            adaptive.Tick(settings.Resolution, pid, settings.AutoBalance,
+                !IsPaused && HasLiveDemand && RendererCount != 0, !Busy && !Retiring, server == null ? 0 : server.Created);
+            if (previousWidth != EffectiveWidth) switching.Clear();
+            if (adaptive.ChangedTier)
+            {
+                fallbackWidth = previousWidth;
+                foreach (var s in pool.Values)
+                    if (s.Live != null && s.Live.Alive) switching.Add(Stamp(s.Item));
+            }
+            if (!settings.AutoBalance || fallbackWidth > settings.Resolution || IsPaused) switching.Clear();
+            // A width switch must not run the same WEB project twice. Some
+            // engine builds keep the new HWND but stop animating it when the
+            // previous instance closes. Retire first, then open on the worker.
+            foreach (var pair in pool.ToArray())
+                if (pair.Value.Cover == null && pair.Value.Width != EffectiveWidth) Release(pair.Key);
+            HasLiveDemand = false;
+            if (IsPaused) lastShown.Clear();
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var linked = new HashSet<IntPtr>();
             var activePages = new HashSet<string>();
@@ -261,6 +334,7 @@ namespace LumaPane
                 else
                 {
                     previewSource = Acquire(current, false, used, "preview");
+                    HasLiveDemand = true;
                     PreviewError = previewSource.Error;
                 }
             }
@@ -291,15 +365,33 @@ namespace LumaPane
                     continue;
                 }
 
-                var reasons = targets.Select(t => Overlay.HiddenReason(t.Handle, profile.FocusOnly)).ToList();
-                bool shown = reasons.Any(String.IsNullOrEmpty);
-                if (shown) lastShown[app] = DateTime.UtcNow;
-                if (!shown && settings.SleepWhenHidden && (!lastShown.ContainsKey(app) ||
-                    (DateTime.UtcNow - lastShown[app]).TotalSeconds >= 6))
+                string reason = null;
+                var visible = new List<TargetWindow>();
+                bool pageHidden = page != null && page.PageHidden;
+                foreach (var target in targets)
                 {
-                    State[app] = reasons[0] + " · 已休眠";
+                    string why = Overlay.HiddenReason(target.Handle, profile.FocusOnly);
+                    if (why.Length == 0 && pageHidden) why = "页面已隐藏";
+                    if (why.Length == 0 && settings.SleepWhenHidden &&
+                        WindowCoverage.FullyCovered(target.Handle, Windows)) why = "窗口已被遮挡";
+                    if (why.Length == 0) visible.Add(target);
+                    else if (reason == null) reason = why;
+                }
+                bool shown = visible.Count > 0;
+                if (shown && !profile.Still)
+                    lastShown[app] = new WarmSource(SourceKey(item, false), Environment.TickCount);
+                if (!shown && settings.SleepWhenHidden)
+                {
+                    bool warm = !profile.Still && RetainIfWarm(app, SourceKey(item, false), used);
+                    State[app] = reason + (warm ? " · 暂停显示" : " · 已休眠");
                     continue;
                 }
+                // Drop hidden siblings even if another window of this app is
+                // still visible. Sync cannot revive an unlinked GPU capture.
+                if (settings.SleepWhenHidden) targets = visible;
+                // With sleep disabled the engine keeps working even when the
+                // client is minimized. Continue budgeting that real work.
+                if (!profile.Still) HasLiveDemand = true;
                 bool pageCover = profile.Still && page != null;
                 var src = Acquire(item, profile.Still, used, app);
                 if (profile.Still && !pageCover) src.EnsureStillWindow();
@@ -337,7 +429,7 @@ namespace LumaPane
                         activePages.Add(app);
                         page.Update(item,src.Live,profile,pageCover ? src.Cover.ForPage() : null);
                     }
-                    State[app] = !shown ? reasons[0] : page.Status ??
+                    State[app] = !shown ? reason : page.Status ??
                         (!page.Presented ? "正在载入页面背景…" : profile.Still ? "页面分层 · 静态封面" : page.Activity);
                     continue;
                 }
@@ -364,12 +456,21 @@ namespace LumaPane
                     }
                     catch (Exception ex) { Warning = "无法关联窗口 · " + ex.Message; }
                 }
-                State[app] = connected == 0 ? "无法关联窗口" : !shown ? reasons[0] :
+                State[app] = connected == 0 ? "无法关联窗口" : !shown ? reason :
                     (profile.Still ? "静态封面" : "动态壁纸") + " · " + connected + " 个窗口";
             }
             foreach (var pair in pages) if (!activePages.Contains(pair.Key)) pair.Value.Hide();
             foreach (var hwnd in bindings.Keys.Where(k => !linked.Contains(k)).ToArray()) Unlink(hwnd);
             foreach (var key in pool.Keys.Where(k => !used.Contains(k)).ToArray()) Release(key);
+            if (switching.Count != 0 && !Busy)
+            {
+                if (pool.Values.Any(s => s.Cover == null && s.Error != null && switching.Contains(Stamp(s.Item))))
+                {
+                    adaptive.Restore(fallbackWidth);
+                    Warning = "自动调整未成功，正在恢复上次可用的画质。";
+                }
+                switching.Clear();
+            }
             // A page can outlive the last ordinary overlay using this cover.
             // Keep the JPEG and drop the hidden Form and its full-size bitmap.
             foreach (var src in pool.Values)
@@ -486,14 +587,17 @@ namespace LumaPane
             s.ReleaseSurfaces();
             var live = s.Live;
             s.Live = null;
-            if (live != null) closing.Add(Task.Run(() => live.Dispose()));
+            bool submitted = s.Submitted != null;
+            Task cleanup = null;
+            if (live != null) cleanup = Task.Run(() => live.Dispose());
             if (s.Opening != null)
             {
                 // A queued request can now disappear without starting a renderer.
                 // A submitted command still owns and retires its exact named window.
                 var cancelled = s.Cancellation;
+                submitted = s.CancelQueuedOrReportStarted();
                 cancelled.Cancel();
-                closing.Add(s.Opening.ContinueWith(t =>
+                cleanup = s.Opening.ContinueWith(t =>
                 {
                     try
                     {
@@ -501,16 +605,41 @@ namespace LumaPane
                         else if (t.IsFaulted) GC.KeepAlive(t.Exception);
                     }
                     finally { cancelled.Dispose(); }
-                }, TaskScheduler.Default));
+                }, TaskScheduler.Default);
                 s.Opening = null;
                 s.Cancellation = null;
             }
+            if (cleanup != null) closing.Add(cleanup);
+            // A request cancelled before admission owns no HWND. Keep the
+            // predecessor's actual close barrier instead of adding another.
+            if (!submitted) return;
+            // Closing a pop-out is asynchronous in the web renderer even
+            // after its HWND disappears. Other projects can start immediately.
+            retirements[s.Item.Project] = AfterClose(cleanup, s);
+        }
+
+        private static async Task<EngineWindow> AfterClose(Task cleanup, Source source)
+        {
+            // The manager reports errors from the original cleanup task. Its
+            // own named retry, if any, must finish before the next Open.
+            try { if (cleanup != null) await cleanup.ConfigureAwait(false); }
+            catch (Exception) { if (source.Submitted == null) throw; }
+            var previous = source.Submitted;
+            if (previous == null) return null;
+            if (previous.LateCleanup != null)
+            {
+                await previous.LateCleanup.ConfigureAwait(false);
+                if (previous.StillPresent) return previous;
+            }
+            if (source.Item.RequiresWebConsent) await Task.Delay(450).ConfigureAwait(false);
+            return null;
         }
 
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
+            adaptive.Dispose();
             SourceReady = null;
             foreach (var key in pages.Keys.ToArray()) EndPage(key, false);
             foreach (var key in pool.Keys.ToArray()) Release(key);
@@ -567,6 +696,7 @@ namespace LumaPane
             // engine command lock. Waiting entries use no worker and can be cancelled.
             private static readonly SemaphoreSlim Starts = new SemaphoreSlim(5, 5); // three clients, terminal and preview
             internal readonly Wallpaper Item;
+            internal readonly int Width;
             internal LightLayer Light;
             internal bool NeedGpu, NeedLight, GpuFailed, Fast;
             internal void CloseLight()
@@ -578,6 +708,13 @@ namespace LumaPane
             internal StillWindow Still;
             internal readonly CatalogCover Cover;
             internal Task<EngineWindow> Opening;
+            internal volatile EngineWindow Submitted;
+            private int admission;
+            internal bool CancelQueuedOrReportStarted()
+            {
+                // 0 queued, 1 inside Open, 2 cancelled before calling the engine.
+                return Interlocked.CompareExchange(ref admission, 2, 0) == 1;
+            }
             internal CancellationTokenSource Cancellation;
             internal string Error;
             internal IntPtr Handle
@@ -585,16 +722,18 @@ namespace LumaPane
                 get { return Live != null ? Live.Handle : Still != null ? Still.Handle : IntPtr.Zero; }
             }
 
-            internal Source(string path, Wallpaper item, bool still, int width, bool webConsent, bool rapid)
+            internal Source(string path, Wallpaper item, bool still, int width, bool webConsent, bool rapid,
+                Task<EngineWindow> predecessor)
             {
                 Item = item;
+                Width = width;
                 try
                 {
                     if (still) Cover = new CatalogCover(item,width);
                     else
                     {
                         Cancellation = new CancellationTokenSource();
-                        Opening = Start(path, item, width, webConsent, rapid, Cancellation.Token);
+                        Opening = Start(path, item, width, webConsent, rapid, predecessor, Cancellation.Token);
                     }
                 }
                 catch (Exception ex) { Error = ex.Message; }
@@ -623,15 +762,30 @@ namespace LumaPane
                 Still = null;
             }
 
-            private static async Task<EngineWindow> Start(string path, Wallpaper item, int width, bool webConsent,
-                bool rapid, CancellationToken cancel)
+            private async Task<EngineWindow> Start(string path, Wallpaper item, int width, bool webConsent,
+                bool rapid, Task<EngineWindow> predecessor, CancellationToken cancel)
             {
                 if (rapid) await Task.Delay(85, cancel).ConfigureAwait(false);
+                if (predecessor != null)
+                {
+                    var interrupted = new TaskCompletionSource<bool>();
+                    using (cancel.Register(() => interrupted.TrySetResult(true)))
+                        await Task.WhenAny(predecessor, interrupted.Task).ConfigureAwait(false);
+                    cancel.ThrowIfCancellationRequested();
+                    var previous = await predecessor.ConfigureAwait(false);
+                    if (previous != null && previous.StillPresent)
+                        throw new InvalidOperationException("旧渲染窗口仍在关闭，请稍后重试。");
+                }
+                cancel.ThrowIfCancellationRequested();
                 await Starts.WaitAsync(cancel).ConfigureAwait(false);
                 try
                 {
-                    return await Task.Run(() => EngineWindow.Open(path, item, width, webConsent, cancel),
-                        cancel).ConfigureAwait(false);
+                    return await Task.Run(() =>
+                    {
+                        if (Interlocked.CompareExchange(ref admission, 1, 0) != 0)
+                            throw new OperationCanceledException(cancel);
+                        return EngineWindow.Open(path, item, width, webConsent, cancel, window => Submitted = window);
+                    }, cancel).ConfigureAwait(false);
                 }
                 finally { Starts.Release(); }
             }

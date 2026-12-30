@@ -516,6 +516,9 @@ def check_playback(panel):
         expect(el("quality")).to_be_enabled()
         check_call("quality", "resolution", width)
     expect(el("playback-summary")).to_have_text("100% · 4K")
+    # Only a fresh status updates the displayed tier. Neither a reduced tier
+    # nor a restored one should change the user's selected rendering limit.
+    expect(el("quality-status")).to_be_hidden()
     # A slow read-back is polled with status only. A newer gesture always wins.
     before = panel.count()
     panel.hold("audio")
@@ -523,15 +526,23 @@ def check_playback(panel):
     panel.wait_held()
     page.evaluate("""() => {
         profile.audioState = 'verified'; profile.audioStatus = 'Mixer confirmed';
+        profile.autoBalance = true; profile.qualityStatus = '当前 1440p，负载降低后恢复';
         flush({audioState: 'pending', audioStatus: 'Waiting for mixer'});
     }""")
     expect(el("audio-status")).to_have_text("Waiting for mixer")
     expect(el("audio-status")).to_have_text("Mixer confirmed")
+    expect(el("quality-label")).to_have_text("全局画质上限")
+    expect(el("quality-status")).to_have_text("当前 1440p，负载降低后恢复")
+    expect(el("quality")).to_have_value("3840")
+    expect(el("playback-summary")).to_have_text("静音 · 上限 4K")
     check(page.evaluate("n => calls.slice(n).map(c => c.action)", before) == ["audio", "status"],
           "A pending mixer change was replayed")
+    page.evaluate("profile.qualityStatus = '当前 4K'")
     el("mute").click()
     expect(el("mute")).to_have_text("静音")
     expect(el("volume")).to_have_value("100")
+    expect(el("quality-status")).to_have_text("当前 4K")
+    expect(el("quality")).to_have_value("3840")
     page.evaluate("window.rejectNext = true")
     panel.release("volume", 61, "audio")
     expect(el("volume")).to_have_value("100")

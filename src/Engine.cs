@@ -143,7 +143,7 @@ namespace LumaPane
         }
 
         internal static EngineWindow Open(string path, Wallpaper item, int resolution, bool allowWeb,
-            CancellationToken cancel = default(CancellationToken))
+            CancellationToken cancel = default(CancellationToken), Action<EngineWindow> onSubmitted = null)
         {
             cancel.ThrowIfCancellationRequested();
             var current = Detect(path);
@@ -162,7 +162,11 @@ namespace LumaPane
                     string file = fresh.Kind == "preset" ? fresh.DependencyProject : fresh.Project;
                     if (fresh.Kind == "preset") properties = PresetArguments(source.Name, Library.PresetValues(fresh));
                     return OpenArguments(file, source.Name, source.width, x, y);
-                }, () => source.submitted = true, cancel);
+                }, () =>
+                {
+                    source.submitted = true;
+                    if (onSubmitted != null) onSubmitted(source);
+                }, cancel);
                 var timer = Stopwatch.StartNew();
                 while (timer.ElapsedMilliseconds < 7000)
                 {
@@ -308,6 +312,9 @@ namespace LumaPane
         }
 
         internal bool Alive { get { return Volatile.Read(ref disposed) == 0 && Matches(Handle, server.Id, Name); } }
+        // Alive becomes false as disposal starts. After a failed close, check
+        // the actual named pop-out in the same engine before replacing it.
+        internal bool StillPresent { get { return submitted && server.IsCurrent() && Present(server, Name); } }
 
         internal void Park(bool initial)
         {

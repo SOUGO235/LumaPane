@@ -42,6 +42,15 @@
     const ctx = canvas.getContext("2d", {alpha:false, desynchronized:true});
     if (!ctx || root.hasAttribute("data-lumapane")) return null;
     let css, compressed, seen = 0, present = false, generation = 0, timer = 0;
+    let skippedHidden = false;
+    const hidden = () => document.hidden || document.visibilityState === "hidden";
+    function skipHiddenFrame() {
+        // Present accepts only a completed draw (2). Remember why we skipped
+        // until the host's immediate layout probe, even across a rapid restore.
+        skippedHidden = true;
+        compressed = null;
+        return 3;
+    }
     const owns = () => root.getAttribute("data-lumapane") === id;
     const drop = () => {
         generation++;
@@ -51,6 +60,7 @@
         canvas.width = canvas.height = 1;
         compressed = null;
         present = false;
+        skippedHidden = false;
         if (timer) clearInterval(timer);
         timer = 0;
         return 1;
@@ -89,16 +99,20 @@
         if (kind === 2) return tune(value);
         if (kind === 5) return ag ? Number(location.port) : 0;
         if (kind === 6) {
-            // Only a yes/no layout marker. Never inspect content or values.
+            // Report only shell presence and visibility. A hidden window still
+            // has a valid session and can be probed without an active source.
+            const paused = skippedHidden || hidden();
+            skippedHidden = false;
             const ready = ag ? document.querySelector("#root .agy-shell .agy-inset-shell") &&
                 !document.querySelector(".onboarding-shell") :
                 document.querySelector("#root [data-app-shell-frame]");
-            return ready ? 2 : 1;
+            return !ready ? 1 : paused ? 3 : 2;
         }
         if (kind === 3) {
             // 3 MiB JPEG plus its base64 expansion.
             if (!css || (present && !owns()) || typeof value !== "string" ||
                 !value.length || value.length % 4 || value.length > 4 * 1024 * 1024) return 0;
+            if (hidden()) return skipHiddenFrame();
             const local = generation;
             const bytes = decode(value);
             if (!bytes) return 0;
@@ -106,6 +120,7 @@
             try {
                 if (generation !== local || (present && !owns()) || image.width > 3840 ||
                     image.height > 3840 || image.width * image.height > 3840 * 2160) return 0;
+                if (hidden()) return skipHiddenFrame();
                 if (canvas.width !== image.width) canvas.width = image.width;
                 if (canvas.height !== image.height) canvas.height = image.height;
                 ctx.drawImage(image, 0, 0);

@@ -1086,7 +1086,7 @@ test('AbovePrompt quick button opens panel without running LumaPane during start
 
 test('desktop playback controls work without an active wallpaper and apply only explicit global changes', async ($, on) => {
   const requests: any[] = []
-  const playback = { ...PLAYBACK }
+  const playback = { ...PLAYBACK, autoBalance: true, qualityStatus: '当前 720p，负载降低后恢复' }
   on('session.surfaces', () => ({ value: ['desktop'] }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('process.run', ($, e) => {
@@ -1111,6 +1111,8 @@ test('desktop playback controls work without an active wallpaper and apply only 
   expect((await ui.find({ key: 'volume' }))?.props.value).toBe('35')
   expect((await ui.find({ key: 'mute' }))?.text).toBe('静音')
   expect((await ui.find({ key: 'resolution' }))?.props.value).toBe('1920')
+  expect((await ui.find({ key: 'resolution' }))?.props.label).toBe('画质上限')
+  expect(await ui.find({ type: 'Text', text: '上次刷新 · 当前 720p，负载降低后恢复' })).toBeDefined()
   expect((await ui.find({ key: 'resolution' }))?.props.options.map(o => o.label)).toEqual(['720p', '1080p', '1440p', '4K'])
   expect(await ui.find({ type: 'Text', text: /整个 Wallpaper Engine.*桌面.*所有 LumaPane 壁纸/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '引擎已连接' })).toBeDefined()

@@ -84,6 +84,8 @@ function readPlayback(state, result, resetDraft) {
   }
   state.playback = {
     volume: result.volume, muted: result.muted, resolution: result.resolution,
+    autoBalance: result.autoBalance === true,
+    qualityStatus: safeText(result.qualityStatus, ''),
     status: safeText(result.audioStatus, '')
   }
 }
@@ -561,7 +563,8 @@ export function register(on) {
         button('mute', playback.muted ? '解除静音' : '静音', () => audio({ muted: !playback.muted }))
       ]
       const resolution = Select({
-        key: 'resolution', label: '渲染分辨率', options: options(RESOLUTIONS), value: String(playback.resolution),
+        key: 'resolution', label: playback.autoBalance ? '画质上限' : '渲染分辨率',
+        options: options(RESOLUTIONS), value: String(playback.resolution),
         onSelect: value => {
           if (current() && has(RESOLUTIONS, value) && Number(value) !== playback.resolution) {
             return run($, surface, { action: 'quality', target: state.target, resolution: Number(value) })
@@ -571,6 +574,7 @@ export function register(on) {
       content.push(column([
         tight ? column([volume, row(buttons)]) : row([volume, ...buttons]),
         row(playback.status ? [resolution, muted(playback.status)] : [resolution]),
+        ...(playback.autoBalance && playback.qualityStatus ? [muted('上次刷新 · ' + playback.qualityStatus)] : []),
         muted('声音影响整个 Wallpaper Engine（含桌面）。分辨率用于所有 LumaPane 壁纸。')
       ]))
     }

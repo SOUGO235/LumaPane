@@ -62,6 +62,14 @@ namespace LumaPane
             };
             Btn("Export").Click += (s, e) => ExportTheme();
             Box("SaveEnergy").IsChecked = settings.SleepWhenHidden;
+            Box("AutoBalance").IsChecked = settings.AutoBalance;
+            Box("AutoBalance").Click += (s, e) =>
+            {
+                settings.AutoBalance = Box("AutoBalance").IsChecked == true;
+                if (!isolated) manager.Reconcile();
+                RefreshPlayback();
+                Changed();
+            };
             Box("Tray").IsChecked = settings.CloseToTray;
             Box("DockButton").IsChecked = settings.DockButton;
             Box("AutoStart").IsChecked = !isolated && AutoStart.IsEnabled(Forms.Application.ExecutablePath);

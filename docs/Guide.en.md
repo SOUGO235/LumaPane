@@ -59,6 +59,19 @@ LumaPane keeps wallpaper selections and appearance settings separate for each cl
 
 4K uses more video memory and encoding and decoding resources. The frame rate setting is a cap. 4K at 60 fps is not guaranteed. If playback stutters, try 1080p or 720p and then decrease the page frame rate.
 
+## GPU balancing and sleep
+
+**This section applies only to the unreleased `perf/gpu-budget` branch.** Release 0.2.3 uses the fixed presets above. [中文说明](使用指南.md#gpu-自动平衡与休眠)
+
+Open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) in the companion. Both options are on by default and can be turned off independently.
+
+- **自动平衡显卡负载** (Balance GPU load automatically) sets one resolution ceiling for all clients. If you select 4K, LumaPane keeps that ceiling even when it temporarily lowers the live wallpaper resolution. It steps down as far as 720p only when GPU load stays high and Wallpaper Engine accounts for a substantial share. It steps back up one preset at a time once load stays low and there is enough headroom. Check the current resolution under **渲染分辨率** or hover over **画质上限** (Quality ceiling) in the drawer. Turn off balancing to lock the selected resolution.
+- **最小化或完全遮挡 6 秒后释放闲置渲染窗口** (Release idle render windows after six seconds) suspends wallpaper display for minimized, hidden or fully covered windows. After about six seconds, LumaPane releases the renderer if no other window or preview needs it. Playback resumes automatically when the window becomes visible. Partially covered and side-by-side windows keep playing unless **仅在应用处于前台时显示** (Show only in foreground) is on. If LumaPane cannot confirm full coverage, it treats the window as visible.
+
+**Reloading a live wallpaper after a resolution change or wake from sleep loses its playback position.** These options manage only LumaPane's render windows. They leave the desktop wallpaper and Wallpaper Engine's global settings unchanged.
+
+Live page layers use the **current render resolution** to select the JPEG frame size. Only an active 4K renderer sends 3840 × 2160 frames. At 1440p, 1080p or 720p, pages receive 1280 × 720 frames. Transmission pauses while a page is hidden and resumes when it becomes visible.
+
 ## Open the panel from a chat
 
 | Client | Open beside your chat | Chat commands |
@@ -188,7 +201,7 @@ The renderer uses pixel colors to identify the interface. Moving or scrolling ma
 
 Select the client in the companion, turn on **壁纸打底** and check **流畅打底 · 60 帧** (Smooth underlay). With this option off by default, the underlay requests about 30 fps. Turning it on targets 60 fps. This setting is independent of the page layer frame rate cap. Static covers do not trigger high-rate refresh.
 
-When multiple underlay windows share a live wallpaper, they use the higher rate if any visible underlay window requests it. The source, Wallpaper Engine and your hardware limit actual playback. To reduce GPU use or power consumption, turn off this option for every client sharing that wallpaper.
+When multiple underlay windows share a live wallpaper, LumaPane captures the shared wallpaper at the higher rate if any visible underlay window requests it. The [unreleased performance branch](#gpu-balancing-and-sleep) processes each client's window at its own target rate. For example, enabling 60 fps for Codex leaves Claude at 30 fps if smooth underlay is off there. The source, Wallpaper Engine and your hardware limit actual playback. To reduce GPU use or power consumption, turn off this option for every client sharing that wallpaper.
 
 ### Adjust underlay regions by window size
 
@@ -240,7 +253,7 @@ At **0%**, LumaPane hides this target's wallpaper and releases its rendering res
 
 - The top-left icons show **Claude Code, Antigravity and Codex** in that order, using icons from your local installations. Choose a target and wallpaper, adjust the mode and **画面布局** (Layout), then click **应用到…** (Apply to…). **打开应用** (Open app) brings a client forward or launches it normally. Use **分层启动** for page layers.
 - In compatibility modes, matching main windows of the same client share one profile. The effect in Claude Desktop also appears when you leave the Code tab. Each plugin controls its own client or the bound terminal. Pause and resume affect all targets.
-- **动态预览** (Live preview) plays a project in the companion. Changing projects, minimizing or opening settings ends the preview. In normal mode, compare the blend against light and dark backgrounds. For page layers and underlay, live preview shows the original animation. The cover can simulate the layer effect. Previewing leaves your applied wallpaper unchanged. Live projects may have sound.
+- **动态预览** (Live preview) plays a project in the companion. Changing projects or opening settings ends the preview. In 0.2.3, minimizing stops it immediately. On the [unreleased performance branch](#gpu-balancing-and-sleep), the preview stops after about 1–2 seconds when minimized, fully covered or scrolled out of view. Restart it manually. Clients sharing the wallpaper keep playing. In normal mode, compare the blend against light and dark backgrounds. For page layers and underlay, live preview shows the original animation. The cover can simulate the layer effect. Previewing leaves your applied wallpaper unchanged. Live projects may have sound.
 - **同步到三端** shares the wallpaper, wallpaper opacity, light theme enhancement, layout and foreground preference across the three desktop clients. Page layers still need separate launches. Underlay modes and permissions remain independent. The terminal keeps its own settings.
 - Search by title, source or Workshop ID. **桌面同款** (Match desktop) finds the project saved in Wallpaper Engine's desktop settings. Apply it after selecting it. Click the heart on a cover to add it to favorites.
 - LumaPane scans downloaded Workshop projects and built-in, personal and backup projects. Press **F5** to rescan. For other local wallpapers, choose **添加目录** (Add folder) and select a folder containing `project.json` or its parent.
@@ -278,7 +291,7 @@ If a project has a readable local cover, check **改用静态封面** (Use stati
 - **No wallpaper after applying.** In normal or enhanced mode, raise wallpaper opacity above 0%. For underlay, lower the relevant area's background opacity below 100% and check region boundaries. For page layers, enter a workspace, verify the connection and set the mask below 100%. Check global pause and **仅在应用处于前台时显示** (Show only in foreground). Restore the target window, bring it to the front and disable Always on Top. For a terminal, check which window is bound.
 - **The plugin cannot enable underlay.** Choose a desktop client. Exit page layers using **改用兼容模式**, or turn off Claude soft glow first. Approve the client in the companion and refresh or reopen the panel. Reapprove capture if LumaPane recovered the settings from a backup.
 - **Only the main area appears after enabling regions.** Check **分区调节** for that client in the companion and refresh or reopen the panel. Older hosts support only the main area. Quit the client and exit LumaPane from the tray. Open the companion from the new release folder, update the matching plugin under **客户端插件** and reopen the client.
-- **High GPU usage.** Lower **渲染分辨率**, share one live wallpaper across apps or disable enhancement and underlay. For page layers, try a 24 or 15 fps cap. Under **客户端插件 → 播放与窗口** (Client plugins → Playback and windows), enable **最小化 6 秒后释放闲置的渲染窗口** to release idle rendering windows six seconds after minimizing.
+- **High GPU usage.** Lower **渲染分辨率**, share one live wallpaper across apps or disable enhancement and underlay. For page layers, try a 24 or 15 fps cap. In 0.2.3, open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) and enable **最小化 6 秒后释放闲置的渲染窗口** to release idle rendering windows six seconds after minimizing. For the unreleased performance branch, see [GPU balancing and sleep](#gpu-balancing-and-sleep).
 - **Installation reports a file conflict.** Inspect and back up the existing folder. Preserve any custom files. Keep the Codex local marketplace in place at `%LOCALAPPDATA%\LumaPane\codex-market`. Remove personal paths from settings before sharing diagnostic information.
 
 ## Optional static theme for Antigravity

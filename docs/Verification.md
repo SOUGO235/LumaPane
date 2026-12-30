@@ -27,6 +27,17 @@
 - [ ] 新配置应默认 1080p。依次试 720p、1080p、1440p、4K，再调回原档。检查动态壁纸重新加载，其他客户端刷新后档位一致。动态页面分层仅在 4K 档传送 3840 × 2160 帧，其他档均为 1280 × 720。只看到 4K 按钮或帧率读数无法验证帧尺寸。
 - [ ] 若有旧版测试环境，分别核对 Codex 受管插件从 0.2.0、0.2.1、0.2.2 更新时能识别原记录。Claude Code 支持 `AbovePrompt` 时，检查其他扩展的内容和 **LumaPane** 按钮能同时显示，点击后能打开面板。
 
+### GPU 优化选测 · 本地分支
+
+仅适用于 `perf/gpu-budget` 的本地构建，已发布的 0.2.3 不含这些优化。以下是预期行为。可用无声动态壁纸和普通模式检查，无需开启窗口捕获或页面分层。
+
+- [ ] **持续负载与误判。** 在 **客户端插件 → 播放与窗口** 开启 **自动平衡显卡负载**，将上限设为 1080p 或更高。短暂峰值或仅其他应用繁忙时应保持原档。总负载持续偏高且壁纸引擎占用明显时，当前档位应降低，所选上限不变。显示 **等待显卡负载数据** 时暂不下结论。
+- [ ] **恢复与切档。** 负载持续回落且余量足够后，应逐档恢复，允许冷却时间。关闭自动平衡，切换分辨率再调回，确认重载后保持所选档位，未出现重复播放窗口。
+- [ ] **休眠与共享。** 开启 **最小化或完全遮挡 6 秒后释放闲置渲染窗口**。两个客户端用同一张壁纸，仅遮住一部分时应继续播放。最小化其中一个，另一个应继续播放。两端都隐藏且没有预览时，约 6 秒后应释放闲置渲染窗口。重新显示任一端应恢复播放。
+- [ ] **托盘与预览。** 动态预览同一张壁纸，再关闭主窗口到托盘或持续遮住预览区。预览应停止，可见客户端继续播放。重新打开主窗口不应自动重启预览。核对桌面壁纸、客户端选图、透明度、音量和静音状态均未被自动改写。
+
+开发者可在源码根目录按需运行 `.\build.ps1 -Test` 做离线检查，或用 `node tools/TestLayerVisibility.js` 模拟页面隐藏与恢复。另有可选的 `.\build.ps1 -GpuTests`，需启动 Wallpaper Engine。它会打开自己的无声网页壁纸测试窗口，不捕获客户端画面，也不调整音量或静音。
+
 详见[使用指南](使用指南.md)。
 
 ## English
@@ -53,5 +64,16 @@ These steps are a checklist. Use a separate test profile where possible. Audio c
 - [ ] In Codex or Antigravity, drag the volume slider rapidly and stop at 15%. Wait for sync and check that a late reply does not move it back. Refresh the panel and compare with the mixer.
 - [ ] A new configuration should start at 1080p. Try 720p, 1080p, 1440p and 4K, then restore the original setting. Check that live wallpapers reload and other clients show the same setting after refresh. Live page layers use 3840 × 2160 frames only at 4K and 1280 × 720 at all other settings. A 4K selection or frame rate alone cannot verify frame dimensions.
 - [ ] If older test installations are available, check upgrades from managed Codex plugins 0.2.0, 0.2.1 and 0.2.2 separately. Where Claude Code supports `AbovePrompt`, check that the **LumaPane** button appears alongside other extensions’ content and opens the panel.
+
+### Optional GPU checks for the local branch
+
+These checks cover a local build of `perf/gpu-budget`. The published 0.2.3 release predates these changes. The items below describe expected behavior. A silent live wallpaper in standard mode is sufficient. Window capture and page layers are optional.
+
+- [ ] **Sustained load and false positives.** Under **客户端插件 → 播放与窗口**, enable **自动平衡显卡负载** (Automatic GPU balancing) and set a ceiling of 1080p or higher. Brief spikes or heavy activity from other apps alone should leave the tier unchanged. Sustained high load with significant Wallpaper Engine use should reduce the current tier while keeping the selected ceiling. **等待显卡负载数据** (Waiting for GPU data) is inconclusive.
+- [ ] **Recovery and switching.** Sustained spare capacity should allow recovery one tier at a time after a cooldown. Turn off balancing, switch resolutions and switch back. After reloading, check that the selected tier holds and no duplicate player windows remain.
+- [ ] **Sleep and sharing.** Enable **最小化或完全遮挡 6 秒后释放闲置渲染窗口** (Release idle players after six seconds). Use one wallpaper in two clients. Partial coverage should keep playback active. Minimize one client and verify the other keeps playing. With both hidden and no preview, the idle player should be released after about six seconds. Showing either client should restore playback.
+- [ ] **Tray and preview.** Preview the same wallpaper, then close the companion to the tray or keep the preview fully covered. The preview should stop while the visible client keeps playing. Reopening the companion should leave the preview stopped. Check that the desktop wallpaper, client selections, opacity, volume and mute settings remain unchanged.
+
+Optional checks from the source root include `.\build.ps1 -Test` for offline tests and `node tools/TestLayerVisibility.js` for simulated page visibility changes. With Wallpaper Engine running, `.\build.ps1 -GpuTests` opens its own silent web wallpaper test window. It does not capture client windows or change volume or mute settings.
 
 See the [English guide](Guide.en.md).

@@ -18,6 +18,8 @@ Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choo
 
 > **[Download the 0.2.3 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3)
 
+The download above is the **v0.2.3 release**. [Automatic GPU balancing](#gpu-balance) is currently available only on the unreleased `perf/gpu-budget` development branch.
+
 ## Install 0.2.3
 
 You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html). Start the engine and verify that your downloaded wallpapers play.
@@ -69,6 +71,16 @@ Open Windows PowerShell 5.1 in the source root of the `v0.2.3` tag. Quit the ins
 **Volume and mute affect all Wallpaper Engine audio, including your desktop wallpaper.** Volume ranges from 0% to 100%. Setting 0% mutes playback. Raising it unmutes playback. Mute preserves the previous level. Windows master volume and other apps stay unchanged. The Windows volume mixer may retain this setting after LumaPane exits. If no audio session is available, the status indicates that LumaPane is waiting. Play a wallpaper with sound to check the result.
 
 **All LumaPane clients share one resolution setting.** The default is **1080p** (1920 × 1080), with a maximum of **4K** (3840 × 2160). Switching resolution reloads live wallpapers. Live page layers transfer 4K JPEG frames at 4K and 1280 × 720 JPEG frames at 720p, 1080p and 1440p. Higher resolution increases video memory, CPU and GPU load. The source and hardware determine the actual frame rate. 4K at 60 fps is not guaranteed.
+
+<a id="gpu-balance"></a>
+
+## Automatic GPU balancing · Unreleased
+
+To try it, use the [source build steps](#optional-build-from-source) with the `perf/gpu-budget` branch. In the full companion window, open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows). **自动平衡显卡负载** (Automatic GPU balancing) is on by default.
+
+- All three clients share a **resolution ceiling** of up to 4K. When GPU load stays high and wallpapers account for a substantial share, LumaPane temporarily lowers the live rendering resolution. It restores one step at a time once the GPU has sustained capacity to spare. Check the current resolution in the companion or turn off balancing to keep it fixed. Changes to the rendering resolution reload live wallpapers.
+- A separate option on the same page releases unused renderers after a window stays minimized or fully covered for six seconds. Wallpapers in use by other windows keep playing. A live preview stops when it stays out of view. Select **动态预览** (Live preview) to restart it.
+- **Underlay** follows each window’s frame rate cap and skips redundant draws. **Page layers** stop receiving wallpaper frames when the page is hidden. Live layers transfer 4K frames while rendering at 4K and 720p frames at other resolutions.
 
 ## Display modes
 

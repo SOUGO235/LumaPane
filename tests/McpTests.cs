@@ -444,6 +444,10 @@ namespace LumaPane.Tests
                 send(new { nonce, action = "library", target = host, resolution = 1280 });
                 send(new { nonce, action = "status", target = host, playbackSupported = true });
                 send(new { nonce, action = "status", target = host, audioStatus = "invalid" });
+                send(new { nonce, action = "status", target = host, autoBalance = false });
+                send(new { nonce, action = "status", target = host, qualityStatus = "invalid" });
+                send(new { nonce, action = "quality", target = host, resolution = 3840, autoBalance = false });
+                send(new { nonce, action = "quality", target = host, resolution = 3840, qualityStatus = "invalid" });
                 return wire.ToString();
             }))
             {
@@ -454,6 +458,7 @@ namespace LumaPane.Tests
                     // A desktop reply enables page layering mid-sequence. Playback must work in either mode.
                     return new Map { { "ok", true }, { "playbackSupported", true }, { "volume", 37 }, { "muted", false },
                         { "resolution", 2560 }, { "audioStatus", "PRIVATE_AUDIO_STATUS" }, { "pageLayer", true },
+                        { "autoBalance", true }, { "qualityStatus", "PRIVATE_QUALITY_STATUS" },
                         { "enabled", true }, { "active", id } };
                 });
                 var frames = Replies(output);
@@ -472,6 +477,8 @@ namespace LumaPane.Tests
                     string content = Json.Serialize(result["content"]);
                     Check(!(bool)result["isError"] && (bool)data["playbackSupported"] &&
                         (int)data["volume"] == 37 && !(bool)data["muted"] && (int)data["resolution"] == 2560 &&
+                        (bool)data["autoBalance"] && (string)data["qualityStatus"] == "PRIVATE_QUALITY_STATUS" &&
+                        !content.Contains("autoBalance") && !content.Contains("PRIVATE_QUALITY_STATUS") &&
                         (string)data["audioStatus"] == "PRIVATE_AUDIO_STATUS" && !result.ContainsKey("structuredContent") &&
                         !content.Contains("37") && !content.Contains("2560") && !content.Contains("PRIVATE_AUDIO_STATUS"),
                         "playback state stays in private panel metadata");

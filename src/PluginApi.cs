@@ -133,13 +133,16 @@ namespace LumaPane
                             // A read must never start the resident or write to the mixer.
                             result["playbackSupported"] = true;
                             result["resolution"] = settings.Resolution;
+                            result["autoBalance"] = settings.AutoBalance;
+                            result["qualityStatus"] = "显示已保存的画质设置，等待渲染服务";
                             result["muted"] = settings.Muted;
                             result["volume"] = settings.Muted ? 0 : settings.Volume > 0 ? settings.Volume : 100;
                             result["audioStatus"] = "显示已保存设置，首次调整后连接音频";
                             result["audioState"] = "pending";
                         }
                         else if (live != null && live.ContainsKey("playbackSupported") && Object.Equals(live["playbackSupported"], true))
-                            foreach (string field in new[] { "playbackSupported", "volume", "muted", "audioStatus", "audioState", "resolution" })
+                            foreach (string field in new[] { "playbackSupported", "volume", "muted", "audioStatus", "audioState",
+                                "resolution", "autoBalance", "qualityStatus" })
                                 if (live.ContainsKey(field)) result[field] = live[field];
                     }
                     return result;
@@ -408,7 +411,8 @@ namespace LumaPane
                 else if (action == "quality")
                 {
                     SetResolution((int)req["resolution"]);
-                    message = "已选择 " + settings.Resolution + " × " + (settings.Resolution * 9 / 16) + "，切换时会重新加载。";
+                    message = (settings.AutoBalance ? "已设画质上限 " : "已固定分辨率 ") +
+                        settings.Resolution + " × " + (settings.Resolution * 9 / 16) + "，切换时会重新加载。";
                 }
                 else if (action == "open")
                 {
