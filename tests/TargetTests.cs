@@ -44,6 +44,13 @@ namespace LumaPane.Tests
             Match(null, null, Electron, "Antigravity.exe", null, "Antigravity", "Unrelated Company");
             Match(null, null, "#32770", "Antigravity.exe", null, "Antigravity", "Google");
             Match(null, null, Electron, "agy.exe", null, "Antigravity", "Google");
+            const string publisher = "Hangzhou DeepSeek Artificial Intelligence Co., Ltd.";
+            Match("deepseek", "DeepSeek Harness", Electron, "DeepSeek Harness.exe", null, "DeepSeek Harness", publisher);
+            Match(null, null, Electron, "DeepSeek Harness.exe", null, "DeepSeek Harness", "Wrong Publisher");
+            Match(null, null, Electron, "DeepSeek Harness.exe", "foreign", "DeepSeek Harness", publisher);
+            Match(null, null, Electron, "DeepSeek.exe", null, "DeepSeek Harness", publisher);
+            Match(null, null, Electron, "DeepSeek Harness.exe", null, "DeepSeek", publisher);
+            Match(null, null, "#32770", "DeepSeek Harness.exe", null, "DeepSeek Harness", publisher);
             Match("terminal", "Windows Terminal", Terminal, "WindowsTerminal.exe", null, null, null);
             Match("terminal", "Windows Console", ConsoleHost, "conhost.exe", null, null, null);
             Match("terminal", "Windows Console", ConsoleHost, "OpenConsole.exe", null, null, null);

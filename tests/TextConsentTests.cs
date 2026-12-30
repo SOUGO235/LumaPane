@@ -25,7 +25,7 @@ namespace LumaPane.Tests
             bool rejected = false;
             try { first.GrantText("terminal"); } catch (ArgumentException) { rejected = true; }
             Check(rejected, "terminal permission");
-            foreach (var app in new[] { "codex", "antigravity", "claude" })
+            foreach (var app in Preferences.DesktopApps)
             {
                 var p = first.Profiles[app];
                 p.Project = "fixture";
@@ -37,7 +37,7 @@ namespace LumaPane.Tests
             first.Save(path);
             Check(!File.ReadAllText(path).Contains("TextAllowed"), "do not serialize derived grants");
             var current = Read(path);
-            Check(current.Profiles.Values.Count(p => p.TextAllowed && p.UseInk) == 3 &&
+            Check(current.Profiles.Values.Count(p => p.TextAllowed && p.UseInk) == 4 &&
                 current.Profiles.Values.All(p => !p.BaseAllowed && !p.PageLayer && !p.PageOnly), "isolated grants");
             var c = current.Profiles["codex"];
             c.TextColor = "";

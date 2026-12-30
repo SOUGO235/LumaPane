@@ -46,7 +46,7 @@ namespace LumaPane
         // Keep both transport and application calls injectable for fully isolated tests.
         internal static int Serve(string host, Stream input, Stream output, Func<string, Map, Map> invoke)
         {
-            if (host != "codex" && host != "antigravity") return 2;
+            if (host != "codex" && host != "antigravity" && host != "deepseek") return 2;
             var session = new Session(host, invoke);
             byte[] block = new byte[8192], line = new byte[InputLimit];
             int n = 0, count;
@@ -335,7 +335,7 @@ namespace LumaPane
                 // in a <pre>, never interpreted as markup or placed in JavaScript.
                 string notice = Utf8.GetString(Asset("GoogleSans.OFL.txt")).TrimStart('\uFEFF');
                 return html.Replace("__LUMAPANE_NONCE__", nonce).Replace("__LUMAPANE_HOST__", host)
-                    .Replace("__LUMAPANE_LABEL__", host == "codex" ? "Codex" : "Antigravity")
+                    .Replace("__LUMAPANE_LABEL__", host == "codex" ? "Codex" : host == "deepseek" ? "DeepSeek Harness" : "Antigravity")
                     .Replace("__LUMAPANE_ICON__", AppIcons.Png(host))
                     .Replace("__LUMAPANE_GOOGLE_SANS__", Convert.ToBase64String(Asset("GoogleSans.woff2")))
                     .Replace("__LUMAPANE_OFL__", System.Net.WebUtility.HtmlEncode(notice));
@@ -517,7 +517,7 @@ namespace LumaPane
                 if (name == Open)
                 {
                     if (request.Count != 0) throw Invalid();
-                    string entry = host == "codex" ?
+                    string entry = host == "deepseek" ? "在 DeepSeek Harness 侧栏底部点 LumaPane。" : host == "codex" ?
                         "在 Codex 本地对话的右侧面板点「＋」→ LumaPane。若没有这个选项，请在安装插件后新建本地对话。" :
                         "在 Antigravity 桌面 App 的侧面板点「＋」→ LumaPane，或在左栏打开 LumaPane。";
                     return ToolResult(true, (ui ? "请在 LumaPane 中点「浏览本机壁纸」。若面板没出现，" :

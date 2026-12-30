@@ -531,6 +531,10 @@ footer button {font-size:12px;color:var(--quiet)}
   let liveEpoch=0, liveTimer=null, liveFlight=null, afterEdits=null;
   const queued=new Map();
   const codexLayers=host==="codex";
+  if(host==="deepseek") {
+    $("fallback").textContent="请关闭面板，从 DeepSeek Harness 侧栏底部重新打开 LumaPane。";
+    $("mode").hidden=true;
+  }
   for(const key of ["bubble-control","tools-control","prism-bubble","prism-tools"]) $(key).hidden=!codexLayers;
   const surfaceSliders=["shade","area","sidebar","bubble","composer","topbar","blur"];
   if(codexLayers) surfaceSliders.push("toolsOpacity");
@@ -1259,7 +1263,7 @@ footer button {font-size:12px;color:var(--quiet)}
     const hiddenOverlay=overlay && (useConfirmed?prefs.overlayHidden:filled?filled.every(v=>v===0):level===0);
     const panel=Number($("panelOpacity").value);
     $("surface-controls").hidden=!surface;
-    $("surface-tip").hidden=surface || waiting || regions || target!==host || !!appearance;
+    $("surface-tip").hidden=host==="deepseek" || surface || waiting || regions || target!==host || !!appearance;
     if(!$("surface-tip").hidden) $("surface-tip").textContent=prefs.appearance?
       "应用壁纸后，可为当前客户端调节分区和文字颜色。":"如需分别调节会话区和侧栏，请在桌面版 "+label+" 页选择「分层启动」。";
     $("base-settings").hidden=surface || waiting || target!==host;

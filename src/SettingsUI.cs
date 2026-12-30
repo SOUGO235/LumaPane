@@ -181,7 +181,7 @@ namespace LumaPane
 
         private static string PluginState(string app)
         {
-            try { return app == "codex" ? CodexPlugin.State() : NativePlugins.State(app); }
+            try { return app == "codex" ? CodexPlugin.State() : app == "deepseek" ? DeepSeekPlugin.State() : NativePlugins.State(app); }
             catch (Exception) { return "conflict"; }
         }
 
@@ -194,10 +194,10 @@ namespace LumaPane
             {
                 if (!isolated)
                 {
-                    var result = await Task.Run(() => AppOrder.Take(3).ToDictionary(id => id, PluginState));
+                    var result = await Task.Run(() => AppOrder.Where(PluginApi.Host).ToDictionary(id => id, PluginState));
                     foreach (var pair in result) plugins[pair.Key] = pair.Value;
                 }
-                else foreach (var app in AppOrder.Take(3)) plugins[app] = "missing";
+                else foreach (var app in Preferences.DesktopApps) plugins[app] = "missing";
             }
             finally
             {
@@ -212,22 +212,24 @@ namespace LumaPane
             panel.Children.Clear();
             bool ready = !pluginBusy && !checkingPlugins;
             bool all = true, available = false;
-            foreach (string app in AppOrder.Take(3))
+            foreach (string app in AppOrder.Where(PluginApi.Host))
             {
                 string label = LabelFor(app);
                 string state = plugins.ContainsKey(app) ? plugins[app] : "checking";
-                bool disabled = state == "disabled", conflict = state == "conflict";
+                bool disabled = state == "disabled", conflict = state == "conflict", unavailable = state == "unavailable";
                 bool remove = state == "installed" || disabled;
                 if (!remove || disabled) all = false;
                 if (state == "missing" || state == "outdated") available = true;
-                string caption = app == "claude" ? "Code 标签页或终端输入 /lumapane" :
+                string caption = app == "deepseek" ? (unavailable ? "请先安装并运行一次官方桌面版，再退出并刷新" :
+                    "侧栏底部 → LumaPane，安装或更新前请完全退出客户端") :
+                    app == "claude" ? "Code 标签页或终端输入 /lumapane" :
                     app == "codex" ? "本地对话右栏 ＋ → LumaPane" : "桌面侧栏 ＋ → LumaPane 或 /lumapane";
                 var row = new DockPanel { Margin = new Thickness(0, 16, 0, 2) };
                 var button = new Button
                 {
-                    Content = remove ? "卸载" : conflict ? "文件冲突" : state == "outdated" ? "更新" :
+                    Content = unavailable ? "未就绪" : remove ? "卸载" : conflict ? "文件冲突" : state == "outdated" ? "更新" :
                         state == "missing" ? "安装" : "检测中",
-                    IsEnabled = ready && !conflict, MinWidth = 80, Height = 34,
+                    IsEnabled = ready && !conflict && !unavailable, MinWidth = 80, Height = 34,
                     Foreground = Paint(remove ? "#626873" : "#3656C6"),
                     Background = Paint(remove ? "#F2F3F6" : "#EDF1FF")
                 };
@@ -276,7 +278,7 @@ namespace LumaPane
                 panel.Children.Add(row);
             }
             Btn("ConnectAll").Content = pluginBusy ? "正在处理…" : checkingPlugins ? "正在检测…" :
-                all ? "已接入三端" : "一键接入三端";
+                all ? "已接入四端" : "接入可用客户端";
             Btn("ConnectAll").IsEnabled = ready && available;
             Btn("CheckPlugins").IsEnabled = ready;
         }
@@ -284,13 +286,15 @@ namespace LumaPane
         private async void ChangePlugin(string id, bool remove)
         {
             if (isolated || pluginBusy || checkingPlugins) return;
-            string[] list = id == null ? AppOrder.Take(3)
+            string[] list = id == null ? AppOrder.Where(PluginApi.Host)
                 .Where(x => plugins[x] == "missing" || plugins[x] == "outdated").ToArray() : new[] { id };
             if (list.Length == 0) return;
             string action = remove ? "卸载" : "安装或更新";
             string explanation = remove ?
                 "仅移除由 LumaPane 管理的插件和注册项。已保存的壁纸选择会保留。" :
                 "将为当前 Windows 用户写入本地插件文件和渲染程序副本。Codex 通过官方命令行注册本地插件市场。安装后请重启客户端。";
+            if (list.Contains("deepseek"))
+                explanation += "\nDeepSeek Harness 将通过自带 dsh 命令离线更新 desktop 插件列表，请先完全退出客户端。";
             if (MessageBox.Show(Window, "确认" + action + "以下客户端的 LumaPane 插件？\n\n" +
                 String.Join("、", list.Select(LabelFor)) + "\n\n" + explanation,
                 "LumaPane", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
@@ -307,6 +311,7 @@ namespace LumaPane
                         await Task.Run(() =>
                         {
                             if (app == "codex") { if (remove) CodexPlugin.Remove(); else CodexPlugin.Install(); }
+                            else if (app == "deepseek") DeepSeekPlugin.Change(remove);
                             else if (remove) NativePlugins.Remove(app);
                             else NativePlugins.Install(app);
                             if (PluginState(app) != (remove ? "missing" : "installed"))

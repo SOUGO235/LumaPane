@@ -625,6 +625,11 @@ def check_appearance(panel):
     click("zones", "base", "zones", True)
     expect(el("region-sliders")).to_be_visible()
     expect(el("zone-footer")).to_have_value("29")
+    if panel.host == "deepseek":
+        expect(el("surface-tip")).to_be_hidden()
+        expect(el("surface-controls")).to_be_hidden()
+        expect(el("mode")).to_be_hidden()
+        return
     panel.refresh("""Object.assign(profile, {
         pageLayer:true, baseMode:false, shade:28, sidebar:56, bubble:54, composer:54,
         topbar:38, area:18, blur:3, fps:30, toolsOpacity:56
@@ -998,6 +1003,8 @@ def main():
                 for scenario in ("normal", "playback", "queue", "appearance"):
                     exercise(context, host, scenario)
                 check(not requests, "The panel attempted a network request")
+            exercise(context, "deepseek", "appearance")
+            check(not requests, "The DeepSeek panel attempted a network request")
             context.close()
         finally:
             browser.close()

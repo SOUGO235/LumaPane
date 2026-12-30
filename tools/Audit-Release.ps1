@@ -54,6 +54,10 @@ $assets = @{
     'clients/claude/.claude-plugin/plugin.json' = 'LumaPane.claude..claude-plugin.plugin.json'
     'clients/claude/hooks/hooks.json' = 'LumaPane.claude.hooks.hooks.json'
     'clients/claude/hooks/register.js' = 'LumaPane.claude.hooks.register.js'
+    'clients/deepseek/package.json' = 'LumaPane.deepseek.package.json'
+    'clients/deepseek/cordis.patch.yml' = 'LumaPane.deepseek.cordis.patch.yml'
+    'clients/deepseek/index.js' = 'LumaPane.deepseek.index.js'
+    'clients/deepseek/client.js' = 'LumaPane.deepseek.client.js'
     'assets/fonts/GoogleSans-Latin.woff2' = 'LumaPane.GoogleSans.woff2'
     'assets/fonts/OFL.txt' = 'LumaPane.GoogleSans.OFL.txt'
 }

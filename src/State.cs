@@ -138,8 +138,10 @@ namespace LumaPane
     {
         private const int MaxBytes = 2 * 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        internal static readonly string[] Apps = { "codex", "claude", "antigravity", "terminal" };
-        internal static readonly string[] Names = { "Codex", "Claude Code", "Antigravity", "终端窗口" };
+        // Preserve terminal command IDs 133/143 when extending the client list.
+        internal static readonly string[] Apps = { "codex", "claude", "antigravity", "terminal", "deepseek" };
+        internal static readonly string[] DesktopApps = Apps.Where(id => id != "terminal").ToArray();
+        internal static readonly string[] Names = { "Codex", "Claude Code", "Antigravity", "终端窗口", "DeepSeek Harness" };
         internal static readonly string Folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumaPane");
         internal static readonly string FileName = Path.Combine(Folder, "settings.json");
@@ -526,7 +528,7 @@ namespace LumaPane
         internal static bool Valid(int value)
         {
             return value == 100 || value == 110 || value == 120 || value == 145 || value == 150 ||
-                   (value >= 130 && value <= 133) || (value >= 140 && value <= 143);
+                   (value >= 130 && value < 130 + Preferences.Apps.Length) || (value >= 140 && value < 140 + Preferences.Apps.Length);
         }
 
         internal static void Change(Preferences settings, int value)
@@ -535,7 +537,7 @@ namespace LumaPane
             if (!Valid(value)) throw new ArgumentException("Invalid request");
             if (value == 150) return;
             if (value == 110 || value == 120) settings.Paused = value == 110;
-            if (value >= 130 && value <= 133) settings.SelectedApp = Preferences.Apps[value - 130];
+            if (value >= 130 && value < 130 + Preferences.Apps.Length) settings.SelectedApp = Preferences.Apps[value - 130];
             if (value >= 140)
             {
                 if (settings.Profiles == null || Preferences.Apps.Any(app =>

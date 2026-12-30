@@ -1,4 +1,4 @@
-# 安全与隐私 · Security and privacy
+# LumaPane 0.2.5 · 安全与隐私 · Security and privacy
 
 [简体中文](#zh-cn) · [English](#en)
 
@@ -17,14 +17,14 @@
 LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定终端后，该窗口内所有标签页都会显示效果。**单独绑定的终端窗口不支持壁纸打底。**
 
 - **普通模式**通过 Windows 桌面窗口管理器（DWM）显示 Wallpaper Engine 为 LumaPane 单独打开的具名壁纸窗口或静态封面。使用默认字色时不捕获客户端画面。
-- **窗口快捷按钮**使用非激活的 Win32 顶层工具窗口贴靠在三个桌面客户端右上角，不注入客户端页面、不读取聊天或截图，也不开放调试接口。点击后在本机伴侣进程内滑出快捷面板。可在设置或托盘菜单随时关闭。
+- **窗口快捷按钮**使用非激活的 Win32 顶层工具窗口贴靠在四个桌面客户端右上角，不注入客户端页面、不读取聊天或截图，也不开放调试接口。点击后在本机伴侣进程内滑出快捷面板。可在设置或托盘菜单随时关闭。
 - **会议 / 录屏自动隐藏**默认关闭。开启后在首次显示壁纸前检查进程名，随后定期检查。匹配到 OBS、腾讯会议、Zoom、Teams 等软件时隐藏壁纸、打底并收起快捷抽屉。无法枚举进程时保持隐藏。它不读取窗口标题、命令行或屏幕画面。轮询存在延迟，也无法识别所有录屏或浏览器共享，分享前请手动暂停并关闭预览、图库和客户端内的面板。
 - **浅色增强**用 GPU 减弱壁纸中的白色并增强色彩。单独使用时，它只处理上述壁纸窗口的画面或静态封面。
-- **壁纸打底**还会捕获整个客户端窗口，画面可能包含聊天、代码、内置终端和凭据。默认关闭，须在 LumaPane 桌面程序中分别授权 Codex、Claude 桌面版或 Antigravity。授权保存在对应的本机配置中（`BaseAllowed`），适用于该客户端通过身份验证的本地主窗口，包括之后打开的窗口。插件能查看授权状态，只能为已授权的客户端启用打底。要阻止插件再次启用，请在桌面程序中选择对应客户端，点击 **撤销授权**。
+- **壁纸打底**还会捕获整个客户端窗口，画面可能包含聊天、代码、内置终端和凭据。默认关闭，须在 LumaPane 桌面程序中分别授权 Codex、Claude 桌面版、Antigravity 或 DeepSeek Harness。授权保存在对应的本机配置中（`BaseAllowed`），适用于该客户端通过身份验证的本地主窗口，包括之后打开的窗口。插件能查看授权状态，只能为已授权的客户端启用打底。要阻止插件再次启用，请在桌面程序中选择对应客户端，点击 **撤销授权**。
 
 打底使用 Windows.Graphics.Capture 的 [`CreateForWindow`](https://learn.microsoft.com/zh-cn/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) 逐窗捕获，排除鼠标指针，不捕获整个桌面。Windows 可能显示捕获边框。GPU 按客户端像素的亮度和色彩计算遮罩，调节壁纸颜色和透明度。柔化仅作用于壁纸。LumaPane 不把客户端帧读回 CPU、编码为 JPEG、传给插件或其他客户端，也不保存或上传这些帧。**合成结果仍可能显露文字或图形的轮廓。处理敏感信息或共享屏幕前，请关闭打底。**
 
-**分区调节只改变显示效果。** 三端普通模式和打底模式按窗口比例划分主区、左右栏、顶部栏、输入区和底栏，手动设置输入框宽度和各区边界。程序不跟踪真实控件位置，也不操作 Windows 任务栏。普通模式下，分区调节本身无需捕获客户端。只要任一区域还在显示打底壁纸，打底仍会处理整个客户端窗口。请勿用分区遮挡敏感内容。
+**分区调节只改变显示效果。** 四端普通模式和打底模式按窗口比例划分主区、左右栏、顶部栏、输入区和底栏，手动设置输入框宽度和各区边界。程序不跟踪真实控件位置，也不操作 Windows 任务栏。普通模式下，分区调节本身无需捕获客户端。只要任一区域还在显示打底壁纸，打底仍会处理整个客户端窗口。请勿用分区遮挡敏感内容。
 
 **客户端文字颜色。** 每端仅保存一个 `#RRGGBB` 色值或代表默认颜色的空字符串。普通和浅色增强在自选字色、显示壁纸且允许着色时，通过 Windows Graphics Capture 处理获准客户端的整个主窗口。授权与打底独立，仅在本机桌面伴侣或抽屉中确认，设置中的标识必须与该客户端的 .ink 记录相符。恢复备份时需重新授权。清空颜色、撤销、暂停或完全遮挡后停止处理。文字着色和已授权的打底模式在本机 GPU 上根据亮度、色彩和局部对比度尝试给近中性笔画着色。部分小字可能漏色，图标和图像中的细线也可能着色。页面分层仅向内置样式传入校验过的色值，不接受用户提供的 CSS 或脚本。
 
@@ -60,7 +60,7 @@ LumaPane 不开放网络调试端口。Antigravity 可使用自己的本机网�
 
 ## 全局播放权限
 
-桌面伴侣、快捷抽屉和三个插件均可调整 **整个 Wallpaper Engine 的音量和静音，包括桌面壁纸**。0% 会静音并保留之前的音量，调高至 1%–100% 会解除静音。即使只选了一个客户端，操作也会影响引擎的其他壁纸。系统主音量和其他应用的音量保持原样。Windows 音量混音器可能在退出或卸载后保留修改，必要时请手动调回。
+桌面伴侣、快捷抽屉和四个插件均可调整 **整个 Wallpaper Engine 的音量和静音，包括桌面壁纸**。0% 会静音并保留之前的音量，调高至 1%–100% 会解除静音。即使只选了一个客户端，操作也会影响引擎的其他壁纸。系统主音量和其他应用的音量保持原样。Windows 音量混音器可能在退出或卸载后保留修改，必要时请手动调回。
 
 LumaPane 枚举活动输出设备上的 Windows 音频会话，核验进程身份、安装路径和签名，仅对匹配的引擎主进程及同一安装下的 `webwallpaper32.exe` 或 `webwallpaper64.exe` 应用音量设置并读回状态。切换静音时还向引擎发送静音或取消静音指令。仅发送指令无法确认声音已改变。此功能不录音、不访问麦克风。面板会收到音量、静音状态和同步提示。
 
@@ -96,6 +96,7 @@ LumaPane 枚举活动输出设备上的 Windows 音频会话，核验进程身�
 | Claude Code | 默认写入 `%USERPROFILE%\.claude\skills\lumapane`，支持 `CLAUDE_CONFIG_DIR`。Mod 在会话开始时注册 `/lumapane`，面板通过标准输入输出调用本地程序。 |
 | Codex | 使用桌面版 CLI 注册 `lumapane@lumapane-local`。本地市场位于 `%LOCALAPPDATA%\LumaPane\codex-market`。CLI 管理 `CODEX_HOME` 下的配置和缓存，默认目录为 `%USERPROFILE%\.codex`。首次安装和部分状态检查时，安装器会在 `config.toml` 中查找同名记录，以免覆盖现有配置。 |
 | Antigravity | 写入 `%USERPROFILE%\.gemini\config\plugins\lumapane`。插件内的 `mcp_config.json` 指向自己的程序副本。 |
+| DeepSeek Harness | 伴侣在 `%USERPROFILE%\.lumapane\deepseek\lumapane` 存放受管理的离线包。调用已签名客户端的 `dsh plugin --profile desktop` 注册或移除本地链接。只有桌面宿主的本机已认证所有者可连接。插件复用现有宿主通道，点击后才启动自己的标准输入输出子进程，不新开端口。 |
 
 **客户端能看到面板数据。** 搜索词会经过宿主，面板可获得分页的标题、缩略图、项目标识、类型、收藏、桌面在用标记和播放设置。接口按项目标识选择壁纸，不接收任意文件路径。Codex 和 Antigravity 的 MCP 接口使用标准输入输出。公开工具 `open_lumapane` 用于打开选择器。面板工具 `lumapane_view` 将数据放在 `_meta.lumapane`，普通工具回复只含提示。面板的会话标记可防止误调用，宿主仍可读取它和面板数据。请仅使用可信的客户端和扩展。若不希望客户端获取图库信息，请只用独立桌面程序。
 
@@ -121,11 +122,11 @@ LumaPane identifies targets by process identity, window class and position. A ma
 - **Window quick button** uses a non-activating Win32 tool window docked beside each desktop client's titlebar. It performs no DOM injection, reads no chats or screenshots, and opens no debugging endpoint. Clicking it slides out the quick panel inside the local companion process. It can be disabled in Settings or the tray menu.
 - **Meeting and recording auto-hide** is off by default. When enabled, it checks process names before the first wallpaper frame and periodically afterward. It hides overlays and underlays and closes the dock drawer when it detects a supported app. If enumeration fails, wallpapers stay hidden. It reads no window titles, command lines or pixels. Polling has a delay and cannot cover all recording tools or browser sharing. Before sharing, pause manually and close previews, galleries and client panels.
 - **Light theme enhancement (浅色增强)** uses the GPU to reduce whites and boost color. On its own, it processes only that wallpaper window or the static cover.
-- **Wallpaper underlay (壁纸打底)** also captures the entire client window, which may show chats, code, integrated terminals or credentials. It is off by default. Grant permission separately for Codex, Claude Desktop or Antigravity in the LumaPane desktop app. The local profile stores this permission as `BaseAllowed`. It covers verified local main windows of that client, including windows opened later. Plugins can see the permission status and enable underlay only for an authorized client. To prevent reactivation by a plugin, select that client in the desktop app and choose **撤销授权** (Revoke access).
+- **Wallpaper underlay (壁纸打底)** also captures the entire client window, which may show chats, code, integrated terminals or credentials. It is off by default. Grant permission separately for Codex, Claude Desktop, Antigravity or DeepSeek Harness in the LumaPane desktop app. The local profile stores this permission as `BaseAllowed`. It covers verified local main windows of that client, including windows opened later. Plugins can see the permission status and enable underlay only for an authorized client. To prevent reactivation by a plugin, select that client in the desktop app and choose **撤销授权** (Revoke access).
 
 Underlay uses Windows.Graphics.Capture [`CreateForWindow`](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) for each window. It excludes the mouse pointer and never captures the entire desktop. Windows may show a capture border. The GPU uses each client pixel's luminance and color to compute a mask that adjusts wallpaper color and opacity. Only the wallpaper is softened. LumaPane does not read client frames back to the CPU, encode them as JPEG, pass them to plugins or other clients, save them or upload them. **The composite can still reveal outlines of text or graphics. Turn off underlay before working with sensitive information or sharing your screen.**
 
-**Region controls only change appearance.** All three clients use window percentages for the main area, left and right sidebars, top bar, input and footer in overlay and underlay modes. You can adjust the boundaries and input width. LumaPane does not track actual controls or modify the Windows taskbar. Changing overlay regions alone does not require capture. Underlay still processes the entire client window while any region displays the wallpaper. Do not rely on regions to conceal sensitive content.
+**Region controls only change appearance.** All four clients use window percentages for the main area, left and right sidebars, top bar, input and footer in overlay and underlay modes. You can adjust the boundaries and input width. LumaPane does not track actual controls or modify the Windows taskbar. Changing overlay regions alone does not require capture. Underlay still processes the entire client window while any region displays the wallpaper. Do not rely on regions to conceal sensitive content.
 
 **Client text color.** Each profile stores one `#RRGGBB` value or an empty string for the default. In standard and enhanced modes, an approved custom color on a visible wallpaper uses Windows Graphics Capture for the entire client window. Only the local companion or drawer can grant access, independently of underlay. A matching per-client .ink record and settings entry are required. Restoring a backup requires fresh consent. Clearing the color, revoking, pausing or fully covering the window stops processing. In both tinting and authorized underlay, the local GPU uses luminance, color and nearby contrast to tint neutral strokes. It can miss small type or tint icons and thin lines in images. Page layers accept only a validated color in bundled styles. Arbitrary CSS and scripts are rejected.
 
@@ -161,7 +162,7 @@ LumaPane opens no network debugging port. Antigravity may run its own local web 
 
 ## Global playback permissions
 
-The companion, shortcut drawer and all three plugins can adjust **volume and mute for all of Wallpaper Engine, including desktop wallpaper**. Setting 0% mutes while preserving the previous level. Raising the level to 1–100% unmutes. Selecting one client still affects the engine’s other wallpapers. System master volume and other apps stay unchanged. Windows Volume Mixer may retain the changes after exit or removal. Restore your previous mixer settings manually if needed.
+The companion, shortcut drawer and all four plugins can adjust **volume and mute for all of Wallpaper Engine, including desktop wallpaper**. Setting 0% mutes while preserving the previous level. Raising the level to 1–100% unmutes. Selecting one client still affects the engine’s other wallpapers. System master volume and other apps stay unchanged. Windows Volume Mixer may retain the changes after exit or removal. Restore your previous mixer settings manually if needed.
 
 LumaPane enumerates Windows audio sessions on active output devices and checks process identity, installation path and signature. It adjusts and reads back only matching engine sessions and sessions belonging to `webwallpaper32.exe` or `webwallpaper64.exe` in the same installation. Toggling mute also sends a mute or unmute command to the engine. Sending a command alone cannot confirm a change in sound. This feature neither records audio nor accesses the microphone. Panels receive the volume, mute state and sync status.
 
@@ -197,6 +198,7 @@ Each plugin includes a LumaPane executable running with your Windows account's p
 | Claude Code | Defaults to `%USERPROFILE%\.claude\skills\lumapane` and honors `CLAUDE_CONFIG_DIR`. The Mod registers `/lumapane` at session start. Its panel communicates with the local executable over standard input and output. |
 | Codex | The desktop CLI registers `lumapane@lumapane-local`. The local marketplace lives in `%LOCALAPPDATA%\LumaPane\codex-market`. The CLI manages configuration and cache under `CODEX_HOME`, which defaults to `%USERPROFILE%\.codex`. On first install and during some status checks, the installer looks for the plugin ID in `config.toml` to avoid overwriting existing registrations. |
 | Antigravity | Installs under `%USERPROFILE%\.gemini\config\plugins\lumapane`. The plugin's `mcp_config.json` points to its own executable copy. |
+| DeepSeek Harness | The managed bundle lives under `%USERPROFILE%\.lumapane\deepseek\lumapane`. The signed desktop app’s `dsh plugin --profile desktop` command adds or removes a local link. The extension accepts authenticated local owner requests on the existing desktop host, launches a private stdio helper on demand and opens no new port. |
 
 **The client can see panel data.** Search terms pass through the host. Panels receive pages of titles, thumbnails, project IDs, types, favorites, desktop selections and playback settings. The API selects projects by ID and accepts no arbitrary file paths. Codex and Antigravity communicate via MCP over standard input and output. The public tool `open_lumapane` opens the picker. The panel tool `lumapane_view` places library data in `_meta.lumapane` and returns a short message as ordinary tool content. A session token guards against accidental calls. The host can read the token and the data. Use trusted clients and extensions. Use the standalone desktop app alone to keep the library out of client panels.
 

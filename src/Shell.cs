@@ -72,7 +72,7 @@ namespace LumaPane
             return result;
         }
 
-        private static readonly string[] AppOrder = { "claude", "antigravity", "codex", "terminal" };
+        private static readonly string[] AppOrder = { "claude", "antigravity", "codex", "deepseek", "terminal" };
         private static string LabelFor(string app) { return Preferences.Names[Array.IndexOf(Preferences.Apps, app)]; }
 
         private void Highlight(Button b, bool selected)
@@ -187,7 +187,7 @@ namespace LumaPane
         private void BuildWindow()
         {
             if (Window != null) return;
-            if (!isolated) Task.Run(() => { foreach (var id in AppOrder.Take(3)) AppIcons.Get(id, 64); });
+            if (!isolated) Task.Run(() => { foreach (var id in AppOrder.Where(PluginApi.Host)) AppIcons.Get(id, 64); });
             Window = Program.WindowFromResource();
             suppress = true;
             if (SystemParameters.WorkArea.Width > 100)
@@ -233,14 +233,14 @@ namespace LumaPane
             Btn("LightingAll").Click += (s, e) =>
             {
                 bool enabled = !AllLight();
-                foreach (var app in Preferences.Apps.Take(3)) settings.Profiles[app].LightBoost = enabled;
+                foreach (var app in Preferences.DesktopApps) settings.Profiles[app].LightBoost = enabled;
                 if (!isolated && !settings.Paused) manager.Sync();
                 Box("LightBoost").IsChecked = Profile.LightBoost;
                 previewMode = 1;
                 Changed();
                 DrawPreview();
                 Indicate();
-                Notify(enabled ? "三端已开启浅色增强，仅在普通叠加时生效。" : "三端已关闭浅色增强，保留各自的显示模式。");
+                Notify(enabled ? "四端已开启浅色增强，仅在普通叠加时生效。" : "四端已关闭浅色增强，保留各自的显示模式。");
             };
             Box("FocusOnly").Click += (s, e) =>
             {
@@ -299,7 +299,7 @@ namespace LumaPane
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(AppIcon(app, terminal ? 20 : 28));
             row.Children.Add(new TextBlock {
-                Text = LabelFor(app), FontSize = terminal ? 13 : 14.5,
+                Text = app == "deepseek" ? "DeepSeek" : LabelFor(app), FontSize = terminal ? 13 : 14.5,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0)
             });
             var dot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(10, 0, 0, 0), Fill = Brushes.Transparent };
@@ -375,7 +375,7 @@ namespace LumaPane
             menu.Items.Add(trayAutoStart);
             menu.Items.Add("恢复全部默认背景", null, (s, e) =>
             {
-                if (MessageBox.Show("移除三个客户端和当前终端的背景效果？", "LumaPane", MessageBoxButton.YesNo,
+                if (MessageBox.Show("移除四个客户端和当前终端的背景效果？", "LumaPane", MessageBoxButton.YesNo,
                     MessageBoxImage.Question) == MessageBoxResult.Yes) Command(145);
             });
             menu.Items.Add(new Forms.ToolStripSeparator());
@@ -405,7 +405,7 @@ namespace LumaPane
             if (code == 110 || code == 120 || code >= 140) playRequest++;
             if (code == 110 || code >= 140) StopPreview();
             Commands.Change(settings, code);
-            if (code == 100 || (code >= 130 && code <= 133))
+            if (code == 100 || (code >= 130 && code < 130 + Preferences.Apps.Length))
             {
                 Show();
                 if (code != 100) Switch(settings.SelectedApp, true);
@@ -429,7 +429,7 @@ namespace LumaPane
             foreach (var p in nav) Highlight(p.Value, p.Key == id);
             Text("AppName").Text = Name;
             Get<Border>("CurrentIcon").Child = AppIcon(id, 26);
-            Btn("Apply").Content = "应用到" + (id == "terminal" ? "终端" : " " + Name);
+            Btn("Apply").Content = "应用到" + (id == "terminal" ? "终端" : id == "deepseek" ? " DeepSeek" : " " + Name);
             Btn("All").Visibility = id == "terminal" ? Visibility.Collapsed : Visibility.Visible;
             Btn("Export").Visibility = id == "antigravity" ? Visibility.Visible : Visibility.Collapsed;
             Get<Slider>("OpacityControl").Value = Profile.Strength;
@@ -476,7 +476,7 @@ namespace LumaPane
             Text("QualityStatus").Text = QualityStatus;
             RefreshTextStatus();
             UpdateLayerStatus();
-            Btn("LightingAll").Content = AllLight() ? "三端关闭" : "三端开启";
+            Btn("LightingAll").Content = AllLight() ? "四端关闭" : "四端开启";
             bool running = manager.Running;
             Text("EngineLabel").Text = running ? "Wallpaper Engine" : scanning ? "正在扫描" : "引擎未连接";
             Get<Ellipse>("EngineDot").Fill = Paint(running ? "#19A672" : "#D48227");
@@ -516,7 +516,7 @@ namespace LumaPane
 
         private bool AllLight()
         {
-            return Preferences.Apps.Take(3).All(id => settings.Profiles[id].LightBoost);
+            return Preferences.DesktopApps.All(id => settings.Profiles[id].LightBoost);
         }
 
         private void SetLightBoost(string target, bool enabled)
@@ -566,7 +566,7 @@ namespace LumaPane
             if (web && (!ask("此项目会通过 Wallpaper Engine 运行网页脚本，可能访问网络。仅在信任来源时继续。\n\n"
                 + item.Title + "\n本次运行期间允许加载该网页项目？", "确认网页壁纸") || !current())) return false;
             if (all && (!ask("同步壁纸、普通叠加不透明度、浅色增强、布局和前台选项？各端的分层、打底、分区和授权保持独立。",
-                "同步到三端") || !current())) return false;
+                "同步到四端") || !current())) return false;
             if (settings.Paused && !ask("当前已暂停全部背景。恢复播放并应用这张壁纸？", "LumaPane")) return false;
             if (!current()) return false;
             if (web) manager.Accept(item);
@@ -583,7 +583,7 @@ namespace LumaPane
             {
                 if (!ConfirmSelection(item, still, all, (message, title) => MessageBox.Show(Window, message, title,
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)) return;
-                foreach (var app in all ? Preferences.Apps.Take(3) : new[] { AppId })
+                foreach (var app in all ? Preferences.DesktopApps : new[] { AppId })
                 {
                     var p = settings.Profiles[app];
                     p.Strength = Profile.Strength;
@@ -599,9 +599,9 @@ namespace LumaPane
                 RefreshMarkers();
                 string hint = AppearanceHint(Profile);
                 if (!all && AppId == "terminal" && manager.Terminal == null) Launch();
-                else if (hint != null) Notify((all ? "已同步到三端。" + Name + " · " : "已保存选择。") + hint);
+                else if (hint != null) Notify((all ? "已同步到四端。" + Name + " · " : "已保存选择。") + hint);
                 else if (!still && !manager.Running) Notify("已保存选择。请打开 Wallpaper Engine，或勾选「改用静态封面」。");
-                else if (all) Notify("三端已保存选择。各端保留自己的分层和打底设置。");
+                else if (all) Notify("四端已保存选择。各端保留自己的分层和打底设置。");
                 else if (manager.Count[AppId] == 0 && !Profile.PageOnly) Notify("已保存。打开 " + Name + " 后会自动显示。");
                 else Notify("已为 " + Name + " 选择「" + item.Title + "」。");
             }

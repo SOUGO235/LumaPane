@@ -69,7 +69,7 @@ namespace LumaPane
 
         internal static string Validate(string host, Dictionary<string, object> request)
         {
-            if (host != "codex" && host != "claude" && host != "antigravity") return "不支持此客户端。";
+            if (!PluginApi.Host(host)) return "不支持此客户端。";
             if (request == null) return "缺少请求。";
             string action = Text(request, "action", null);
             if (!Actions.Contains(action)) return "操作无效。";

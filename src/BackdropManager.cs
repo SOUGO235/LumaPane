@@ -713,7 +713,7 @@ namespace LumaPane
         {
             // Never queue an unbounded number of synchronous starts behind the
             // engine command lock. Waiting entries use no worker and can be cancelled.
-            private static readonly SemaphoreSlim Starts = new SemaphoreSlim(5, 5); // three clients, terminal and preview
+            private static readonly SemaphoreSlim Starts = new SemaphoreSlim(5, 5); // bound simultaneous starts, including preview
             internal readonly Wallpaper Item;
             internal readonly int Width;
             internal LightLayer Light;

@@ -170,7 +170,7 @@ namespace LumaPane.Tests
             CheckOpacity(w, config, "codex", 18, "浅色预览");
             var all = (Button)w.FindName("LightingAll");
             Click(all);
-            Require(Preferences.Apps.Take(3).All(id => config.Profiles[id].LightBoost) &&
+            Require(Preferences.DesktopApps.All(id => config.Profiles[id].LightBoost) &&
                 !config.Profiles["terminal"].LightBoost && !config.Profiles.Values.Any(p => p.Enabled) &&
                 config.Profiles["claude"].Strength == 36 && config.Profiles["codex"].Strength == 18, "lighting does not apply or sync wallpapers");
             Click(all);
@@ -1000,6 +1000,12 @@ namespace LumaPane.Tests
                 var f = (WrapPanel)w.FindName("Filters");
                 var apps = (StackPanel)w.FindName("NavApps");
                 var tabs = (StackPanel)w.FindName("NavTerminal");
+                Require(apps.Children.Count == 4 && tabs.Children.Count == 1, "four desktop clients and one terminal");
+                Click((Button)apps.Children[3]);
+                Require(config.SelectedApp == "deepseek" && ((Button)w.FindName("Apply")).Content.ToString().Contains("DeepSeek") &&
+                    !config.Profiles["deepseek"].TextAllowed && !config.Profiles["deepseek"].PageLayer,
+                    "DeepSeek selection must have independent defaults");
+                Click((Button)apps.Children[2]);
                 Require(cards.Children.Count == 36, "page size");
                 Point first = ((FrameworkElement)cards.Children[0]).TranslatePoint(new Point(), cards);
                 Point third = ((FrameworkElement)cards.Children[2]).TranslatePoint(new Point(), cards);
@@ -1041,7 +1047,7 @@ namespace LumaPane.Tests
                 CheckOpacity(w, config, "terminal", 18, "浅色预览");
                 Require(config.SelectedApp == "terminal" && !((Button)w.FindName("All")).IsVisible, "terminal isolation");
                 Click((Button)w.FindName("Preferences"));
-                Require(((Panel)w.FindName("Plugins")).Children.Count == 3, "plugin entries");
+                Require(((Panel)w.FindName("Plugins")).Children.Count == 4, "plugin entries");
                 var levels = (Panel)w.FindName("Qualities");
                 var balance = (CheckBox)w.FindName("AutoBalance");
                 var qualityStatus = (TextBlock)w.FindName("QualityStatus");

@@ -49,7 +49,7 @@ namespace LumaPane
             return new JavaScriptSerializer { MaxJsonLength = 1024 * 1024, RecursionLimit = 18 };
         }
 
-        internal static bool Host(string id) { return id == "claude" || id == "codex" || id == "antigravity"; }
+        internal static bool Host(string id) { return id == "claude" || id == "codex" || id == "antigravity" || id == "deepseek"; }
 
         // One bounded stdin request for Claude Code Mods. Redirected standard
         // handles also work with the Windows GUI subsystem, without a console.

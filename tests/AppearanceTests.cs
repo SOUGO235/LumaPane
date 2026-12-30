@@ -76,7 +76,7 @@ namespace LumaPane.Tests
 
         internal static void Run()
         {
-            foreach (var host in new[] { "codex", "claude", "antigravity" }) Host(host);
+            foreach (var host in Preferences.DesktopApps) Host(host);
             foreach (string key in new[] { "main", "side", "top", "input", "footer", "tools" })
                 foreach (var mode in new[] { "overlay", "base", "surface" })
                 {
@@ -183,8 +183,8 @@ namespace LumaPane.Tests
             Check(!(bool)live["baseAllowed"] && !live.ContainsKey("regionSide") &&
                 (string)((Map)live["appearance"])["mode"] == "overlay", "wipe stale authorization");
             var page = Edit(host,"surface","textColor","");
-            Check(valid(page) == (host != "claude"), "surface host");
-            if (host != "claude")
+            Check(valid(page) == (host == "codex" || host == "antigravity"), "surface host");
+            if (host == "codex" || host == "antigravity")
             {
                 p.PageOnly = true;
                 Check(!status().ContainsKey("appearance") && PluginApi.AppearanceError(p,false,page) != "" &&

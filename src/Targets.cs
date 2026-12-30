@@ -27,6 +27,7 @@ namespace LumaPane
     {
         private const string CodexFamily = "OpenAI.Codex_2p2nqsd0c76g0";
         private const string ClaudeFamily = "Claude_pzs8sxrjxfjjc";
+        private const string DeepSeekPublisher = "Hangzhou DeepSeek Artificial Intelligence Co., Ltd.";
         private const string ElectronClass = "Chrome_WidgetWin_1";
         private const string TerminalClass = "CASCADIA_HOSTING_WINDOW_CLASS";
         private const string ConsoleClass = "ConsoleWindowClass";
@@ -102,7 +103,7 @@ namespace LumaPane
                 if (cls == ElectronClass)
                 {
                     if (!Eq(file, "ChatGPT.exe") && !Eq(file, "Codex.exe") &&
-                        !Eq(file, "Claude.exe") && !Eq(file, "Antigravity.exe")) return null;
+                        !Eq(file, "Claude.exe") && !Eq(file, "Antigravity.exe") && !Eq(file, "DeepSeek Harness.exe")) return null;
                     buffer.Clear();
                     size = buffer.Capacity;
                     int packageResult = GetPackageFamilyName(process, ref size, buffer);
@@ -141,8 +142,7 @@ namespace LumaPane
         // inspect the live process and revalidate the window after trust checks.
         internal static bool CanMask(TargetWindow target)
         {
-            if (target == null || (target.App != "codex" && target.App != "claude" &&
-                target.App != "antigravity") || !Alive(target)) return false;
+            if (target == null || !PluginApi.Host(target.App) || !Alive(target)) return false;
             IntPtr hwnd = target.Handle;
             if (MainClass(hwnd, true) != ElectronClass) return false;
             var verified = Inspect(hwnd, target.Pid, target.Thread, ElectronClass, true);
@@ -264,6 +264,12 @@ namespace LumaPane
                 host = "Claude";
                 return "claude";
             }
+            if (unpackaged && Eq(file, "DeepSeek Harness.exe") && Eq(product, "DeepSeek Harness") &&
+                Eq(company, DeepSeekPublisher))
+            {
+                host = "DeepSeek Harness";
+                return "deepseek";
+            }
             if (Eq(file, "Antigravity.exe") && unpackaged &&
                 (Eq(product, "Antigravity") || Eq(product, "Google Antigravity") || Eq(product, "Antigravity IDE")) &&
                 (Eq(company, "Google") || Eq(company, "Google LLC")))
@@ -299,12 +305,13 @@ namespace LumaPane
         /// <summary>Launch a desktop client with no arguments. Never run a CLI or open a chat.</summary>
         public static bool Launch(string app)
         {
-            if (app != "codex" && app != "claude" && app != "antigravity") return false;
+            if (!PluginApi.Host(app)) return false;
             if (app == "claude" && Activate(ClaudeFamily + "!Claude")) return true;
             if (app == "codex" && Activate(CodexFamily + "!App")) return true;
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string name = app == "codex" ? "Codex" : app == "claude" ? "Claude" : "Antigravity";
+            string name = app == "codex" ? "Codex" : app == "claude" ? "Claude" :
+                app == "deepseek" ? "DeepSeek Harness" : "Antigravity";
             foreach (string root in new[] { Path.Combine(local, "Programs"), programs, local })
             {
                 if (!Path.IsPathRooted(root)) continue;
@@ -347,7 +354,7 @@ namespace LumaPane
         // before launching it. Cache-only trust checks avoid network requests and prompts.
         internal static bool TrustedPublisher(string path, string app)
         {
-            if (app != "wallpaper" && app != "antigravity" && app != "claude" && app != "codex")
+            if (app != "wallpaper" && !PluginApi.Host(app))
                 return false;
             if (String.IsNullOrEmpty(path) || path.Length < 3 || path[1] != ':' ||
                 (path[2] != '\\' && path[2] != '/') || path.IndexOf(':', 2) >= 0 ||
@@ -381,6 +388,7 @@ namespace LumaPane
             {
                 string publisher = cert.GetNameInfo(X509NameType.SimpleName, false);
                 return (app == "wallpaper" && Eq(publisher, "Skutta Software GmbH")) ||
+                       (app == "deepseek" && Eq(publisher, DeepSeekPublisher)) ||
                        (app == "antigravity" && Eq(publisher, "Google LLC")) ||
                        (app == "claude" && (Eq(publisher, "Anthropic, PBC") || Eq(publisher, "Anthropic PBC"))) ||
                        (app == "codex" && Eq(publisher, "OpenAI OpCo, LLC"));

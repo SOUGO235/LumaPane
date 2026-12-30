@@ -14,13 +14,13 @@
 | 壁纸打底 | 仅 Claude 桌面，需在 LumaPane 中授权 | 全窗口或分区底色、客户端文字颜色 |
 | 原生柔光 · 封面配色 | 仅本机 Code 桌面会话 | 用户消息、Claude 回复、玻璃底色的不透明度 |
 
-### 全局播放设置 · 0.2.4
+### 全局播放设置 · 0.2.5
 
 支持 `AbovePrompt` 的客户端可点输入框上方的 **LumaPane**。快捷按钮会等待其他扩展的异步内容，若未显示可用 `/lumapane`。
 
 在 **音量 (%)** 中输入 0 至 100 的整数并提交，或按 **−5**、**+5** 微调。**静音** 保留原音量，输入 0 静音，调高或点 **解除静音** 恢复。操作会影响整个 Wallpaper Engine，包括桌面壁纸。系统主音量和其他应用不变，Windows 混音器可能保留修改。
 
-**画质上限** 可选 720p、1080p（新配置默认）、1440p 或 4K。自动平衡默认开启，三端共用所选上限。持续高负载时可临时降档，有足够余量后逐档恢复。切档会重新加载动态壁纸。在桌面伴侣的 **客户端插件 → 播放与窗口** 关闭自动平衡后，可用 **渲染分辨率** 固定档位。 面板显示上次刷新时的档位。Claude 使用窗口合成，原生柔光仍只使用封面配色。
+**画质上限** 可选 720p、1080p（新配置默认）、1440p 或 4K。自动平衡默认开启，四端共用所选上限。持续高负载时可临时降档，有足够余量后逐档恢复。切档会重新加载动态壁纸。在桌面伴侣的 **客户端插件 → 播放与窗口** 关闭自动平衡后，可用 **渲染分辨率** 固定档位。 面板显示上次刷新时的档位。Claude 使用窗口合成，原生柔光仍只使用封面配色。
 
 ### 选择和播放壁纸
 
@@ -73,7 +73,7 @@ On Windows, open the extracted `LumaPane.exe` and choose **客户端插件 → C
 | Wallpaper underlay | Claude Desktop with explicit permission in LumaPane | Whole-window or per-region background opacity and client text color |
 | Native glow | A local desktop Code session | Separate opacity for user messages, Claude replies and panel glass |
 
-### Global playback · 0.2.4
+### Global playback · 0.2.5
 
 On clients supporting `AbovePrompt`, select **LumaPane** above the prompt. The shortcut waits for other extensions to render asynchronous content. Use `/lumapane` if the button is missing.
 
