@@ -101,13 +101,17 @@ jobs:
           $zip = Get-ChildItem -Path '.\dist' -Filter 'LumaPane-*-win-x64.zip' | Select-Object -First 1 -ExpandProperty FullName
           $sha = $zip + '.sha256'
           if (-not (Test-Path -LiteralPath $sha)) { throw 'Missing SHA-256 checksum file.' }
+          $ErrorActionPreference = 'Continue'
           gh release view $env:TAG_NAME *> $null
-          if ($LASTEXITCODE -eq 0) {
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+          if ($releaseExists) {
             gh release upload $env:TAG_NAME $zip $sha --clobber
           } else {
             $ver = $env:TAG_NAME.TrimStart('v')
             gh release create $env:TAG_NAME $zip $sha `
-              --title ("LumaPane $ver · Windows Preview") `
+              --title ("LumaPane $ver - Windows Preview") `
               --prerelease `
               --generate-notes
           }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed with exit code $LASTEXITCODE" }
