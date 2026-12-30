@@ -25,7 +25,7 @@
 ### 建议手动下载 ZIP
 
 1. 从 [Releases](https://github.com/SOUGO235/LumaPane/releases) 下载 `LumaPane-0.2.2-win-x64.zip` 和同名 `.sha256` 文件。升级前请先保存工作，右键托盘图标选择 **退出并释放壁纸**，备份 `%LOCALAPPDATA%\LumaPane\settings.json` 和需要保留的其他配置。
-2. 按下方命令核对摘要。确认来源可信后，将整个 ZIP 解压到独立的新版本目录，再运行 **LumaPane.exe**。校验值只能帮助检查文件完整性。若 ZIP 中没有项目许可证或签名说明，可在 GitHub 阅读 [MIT 许可证](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE)和[代码签名策略](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md)。
+2. 按下方命令核对摘要。确认来源可信后，将整个 ZIP 解压到独立的新版本目录，再运行 **LumaPane.exe**。当前发布包未做代码签名（提供 SHA-256 校验）；浏览器下载运行若弹出 SmartScreen 提示，核对来源和摘要后点 **更多信息 → 仍要运行** 即可。若 ZIP 中没有项目许可证或签名说明，可在 GitHub 阅读 [MIT 许可证](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE)和[代码签名策略](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md)。
 
 ### 0.2.2 的 PowerShell 单行安装命令，仅供首次安装
 

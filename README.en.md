@@ -25,7 +25,7 @@ You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https
 ### Recommended option · download the ZIP
 
 1. Download `LumaPane-0.2.2-win-x64.zip` and the matching `.sha256` file from [Releases](https://github.com/SOUGO235/LumaPane/releases). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
-2. Compare the checksum using the command below. Once you trust the source, extract the entire ZIP to a new folder for that version and run **LumaPane.exe**. A checksum verifies file integrity only. If the ZIP lacks the license or signing details, read the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
+2. Compare the checksum using the command below. Once you trust the source, extract the entire ZIP to a new folder for that version and run **LumaPane.exe**. Published releases are currently unsigned (SHA-256 checksums are provided); if SmartScreen prompts for a browser-downloaded ZIP, verify the source and digest, then choose **More info → Run anyway**. If the ZIP lacks the license or signing details, read the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
 
 ### One-line PowerShell install for 0.2.2 · first installation only
 

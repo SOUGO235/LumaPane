@@ -1,17 +1,16 @@
 # Code Signing Policy
 
-Free code signing for official Windows releases of **LumaPane** is planned via
-[SignPath.io](https://signpath.io/), using a certificate issued by the
-[SignPath Foundation](https://signpath.org/).
+Official Windows releases of **LumaPane** are **currently unsigned** and
+published with SHA-256 checksums built and verified on GitHub Actions.
 
-> Until the SignPath Foundation application is approved and
-> `SIGNPATH_ENABLED` is set to `true` in GitHub Actions repository variables,
-> release builds remain unsigned and publish SHA-256 checksums for manual and
-> installer verification.
+> **SmartScreen note**: Because releases are not currently Authenticode-signed,
+> Windows SmartScreen may show an *Unknown publisher* prompt when launching a
+> browser-downloaded ZIP. Verify the SHA-256 checksum first, then choose
+> **More info → Run anyway** if you trust the release.
 >
-> Upon approval, official releases will carry the attribution: *"Free code
-> signing provided by [SignPath.io](https://signpath.io/), certificate by
-> [SignPath Foundation](https://signpath.org/)."*
+> Optional code signing support (via [SignPath.io](https://signpath.io/) and
+> [SignPath Foundation](https://signpath.org/)) is kept dormant in CI behind
+> `SIGNPATH_ENABLED == 'true'` in case it is enabled in a future release.
 
 ## License
 
@@ -47,11 +46,11 @@ signed.
 - **Multi-Factor Authentication (MFA)**: Enforced on all GitHub and SignPath
   accounts with commit, review, release, or signing approval permissions.
 
-## GitHub Actions Signing Configuration
+## GitHub Actions Signing Configuration (Optional)
 
-When signing is enabled after SignPath Foundation approval,
+If code signing is ever enabled in the future,
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) reads the
-following repository settings:
+following optional repository settings:
 
 - **Repository Secret**: `SIGNPATH_API_TOKEN`
 - **Repository Variables**: `SIGNPATH_ENABLED`, `SIGNPATH_ORGANIZATION_ID`,
@@ -75,7 +74,8 @@ Every GitHub Release includes:
 - `LumaPane-<version>-win-x64.zip.sha256`
 - Embedded `SHA256SUMS` covering every file in the archive
 
-Once code signing is active, users can verify Authenticode signatures using:
+If code signing is enabled in a future release, users can verify Authenticode
+signatures using:
 
 ```powershell
 Get-AuthenticodeSignature .\LumaPane.exe
