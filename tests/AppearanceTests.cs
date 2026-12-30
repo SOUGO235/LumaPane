@@ -76,7 +76,7 @@ namespace LumaPane.Tests
 
         internal static void Run()
         {
-            foreach (var host in new[] { "codex", "claude", "antigravity" }) Host(host);
+            foreach (var host in Preferences.DesktopApps) Host(host);
             foreach (string key in new[] { "main", "side", "top", "input", "footer", "tools" })
                 foreach (var mode in new[] { "overlay", "base", "surface" })
                 {
@@ -108,6 +108,9 @@ namespace LumaPane.Tests
             lib.Items.Add(current);
             Func<Map> status = () => PluginCatalog.Query(host, new Map { {"action", "status"} }, settings, lib);
             var color = Edit(host, "overlay", "textColor", "#bbaa00");
+            foreach (var name in new[] { "textAllowed", "textStatus", "TextGrants" })
+                Check(!valid(new Map(color) { { name, true } }) && !valid(Edit(host,"overlay",name,true)),
+                    "read-only text permission " + name);
             Check(valid(color) && !status().ContainsKey("appearance"), "inactive status");
             foreach (string key in color.Keys)
             {
@@ -145,6 +148,12 @@ namespace LumaPane.Tests
                 PluginApi.AppearanceError(p,false,Edit(host,"base","zones",true)) != "", "mode and split gating");
             var before = status();
             Appearance.Set(p,"overlay","textColor","#bbaa00");
+            Check(!(bool)before["textAllowed"] && (string)status()["textStatus"] == "permission" &&
+                !p.UseInk && !status().ContainsKey("TextGrants"), "ordinary status without permission");
+            p.TextAllowed = true;
+            Check(p.UseInk && (bool)status()["textAllowed"] && (string)status()["textStatus"] == "waiting",
+                "permission is not proof that a frame is visible");
+            p.TextAllowed = false;
             Check(p.TextColor == "#BBAA00" && !p.BaseAllowed && !p.PageLayer && !p.PageOnly && !p.UseBase,
                 "preselection never grants access");
             Appearance.Set(p,"overlay","zones",true);
@@ -158,6 +167,7 @@ namespace LumaPane.Tests
             var live = status();
             before["items"] = "page";
             PluginApi.MergeLiveStatus(before, live);
+            Check(!before.ContainsKey("textAllowed") && !before.ContainsKey("textStatus"), "no stale ink in other modes");
             Check((string)before["items"] == "page" && (bool)before["baseAllowed"] &&
                 (int)((Map)before["appearance"])["footer"] == 88, "current settings and local pagination");
             var stale = new Map(live);
@@ -173,8 +183,8 @@ namespace LumaPane.Tests
             Check(!(bool)live["baseAllowed"] && !live.ContainsKey("regionSide") &&
                 (string)((Map)live["appearance"])["mode"] == "overlay", "wipe stale authorization");
             var page = Edit(host,"surface","textColor","");
-            Check(valid(page) == (host != "claude"), "surface host");
-            if (host != "claude")
+            Check(valid(page) == (host == "codex" || host == "antigravity"), "surface host");
+            if (host == "codex" || host == "antigravity")
             {
                 p.PageOnly = true;
                 Check(!status().ContainsKey("appearance") && PluginApi.AppearanceError(p,false,page) != "" &&

@@ -34,6 +34,7 @@ namespace LumaPane.Tests
                 PageFrameRates(Path.Combine(root, "fps.json"));
                 RegionSettings(Path.Combine(root, "regions.json"));
                 AppearanceTests.RoundTrip(Path.Combine(root, "appearance.json"));
+                TextConsentTests.Run(Path.Combine(root, "ink.json"));
                 RegionVisibility();
                 RevocationProtection(Path.Combine(root, "revocation.json"));
                 RepeatedDenials(Path.Combine(root, "repeated.json"));
@@ -75,7 +76,7 @@ namespace LumaPane.Tests
         private static void RoundTrip(string path)
         {
             var empty = Load(path, false);
-            Require(!File.Exists(path) && empty.Profiles.Count == 4 && empty.SelectedApp == "codex" &&
+            Require(!File.Exists(path) && empty.Profiles.Count == 5 && empty.SelectedApp == "codex" &&
                 empty.SleepWhenHidden && empty.AutoBalance && empty.CloseToTray && !empty.Paused && empty.Resolution == 1920,
                 "defaults or read side effects");
             Require(empty.Profiles.All(x => x.Value.Strength == (x.Key == "claude" ? 36 : 18)) &&
@@ -106,7 +107,7 @@ namespace LumaPane.Tests
                 ""Strength"":-4},""claude"":null,""antigravity"":{""Strength"":200},""unrelated"":{}}}",
                 new UTF8Encoding(true));
             again = Load(path, false);
-            Require(again.Profiles.Count == 4 && again.Profiles.Values.All(p => p != null) &&
+            Require(again.Profiles.Count == 5 && again.Profiles.Values.All(p => p != null) &&
                 !again.Profiles.ContainsKey("unrelated") && again.EnginePath == "" && again.SelectedApp == "codex" &&
                 again.Resolution == 1920 && again.Roots.Count == 0 && again.Favorites.Count == 0, "null normalization");
             Require(!again.Profiles["codex"].Enabled && again.Profiles["codex"].Project == "" &&
@@ -116,7 +117,7 @@ namespace LumaPane.Tests
             again.Favorites = Enumerable.Range(0, 4010).Select(v => "f" + v).ToList();
             again.Roots = Enumerable.Range(0, 40).Select(v => "r" + v).ToList();
             again.Normalize();
-            Require(again.Profiles.Count == 4 && again.Favorites.Count == 4000 && again.Roots.Count == 32, "list limits");
+            Require(again.Profiles.Count == 5 && again.Favorites.Count == 4000 && again.Roots.Count == 32, "list limits");
         }
 
         private static void OpacitySettings(string path)
@@ -134,7 +135,7 @@ namespace LumaPane.Tests
             {
                 File.WriteAllText(path, @"{""Profiles"":" + profiles + "}");
                 var defaults = Load(path, false);
-                Require(defaults.Profiles.Count == 4 && defaults.Profiles.All(p =>
+                Require(defaults.Profiles.Count == 5 && defaults.Profiles.All(p =>
                     p.Value.Strength == (p.Key == "claude" ? 36 : 18)), "missing opacity defaults for " + profiles);
             }
 
@@ -281,8 +282,8 @@ namespace LumaPane.Tests
             }
             granted.Save(path);
             var active = Load(path, false);
-            Require(active.Profiles.Values.Count(p => p.BaseAllowed) == 3 &&
-                active.Profiles.Values.Count(p => p.UseBase) == 2, "invalid permission fixture");
+            Require(active.Profiles.Values.Count(p => p.BaseAllowed) == 4 &&
+                active.Profiles.Values.Count(p => p.UseBase) == 3, "invalid permission fixture");
             byte[] previous = File.ReadAllBytes(path);
             Version(2).Save(path);
             foreach (bool missing in new[] { false, true })
@@ -711,7 +712,7 @@ namespace LumaPane.Tests
             var pending = Version(1);
             Commands.Change(pending, 150);
             Require(pending.Profiles.Values.All(p => p.Enabled), "exit preserves selections");
-            var allowed = new HashSet<int> { 100, 110, 120, 130, 131, 132, 133, 140, 141, 142, 143, 145, 150 };
+            var allowed = new HashSet<int> { 100, 110, 120, 130, 131, 132, 133, 134, 140, 141, 142, 143, 144, 145, 150 };
             for (int i = -1; i <= 255; i++) Require(Commands.Valid(i) == allowed.Contains(i), "request whitelist");
             foreach (var bad in new[] { null, new string[] { null }, new[] { "" }, new[] { "--pause", "codex" },
                 new[] { "--resume", "" }, new[] { "--app", null }, new[] { "--app", "all" }, new[] { "--app" },
@@ -733,16 +734,16 @@ namespace LumaPane.Tests
                 Require(!prefs.Paused, "resume");
                 Commands.Change(prefs, clear);
                 Require(!prefs.Profiles[id].Enabled && prefs.Profiles[id].Project == "" &&
-                    prefs.Profiles[id].Strength == 22 && prefs.Profiles.Values.Count(p => p.Enabled) == 3,
+                    prefs.Profiles[id].Strength == 22 && prefs.Profiles.Values.Count(p => p.Enabled) == 4,
                     "clear scope");
                 Commands.Change(prefs, 145);
                 Require(prefs.Profiles.Values.All(p => !p.Enabled && p.Project == ""), "clear all");
             }
             var missing = new Preferences { Profiles = null };
             Commands.Change(missing, 145);
-            Require(missing.Profiles.Count == 4, "missing profiles during clear");
+            Require(missing.Profiles.Count == 5, "missing profiles during clear");
             bool rejected = false;
-            try { Commands.Change(missing, 144); }
+            try { Commands.Change(missing, 146); }
             catch (ArgumentException) { rejected = true; }
             Require(rejected, "unmapped request executed");
         }

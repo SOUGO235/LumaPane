@@ -1,0 +1,23 @@
+{
+  "name": "dsh-plugin-lumapane",
+  "version": "0.2.5",
+  "description": "Wallpaper Engine controls for DeepSeek Harness Desktop on Windows",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": ["client.js", "index.js", "cordis.patch.yml", "bin/LumaPane.exe"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-layout"]
+    }
+  }
+}

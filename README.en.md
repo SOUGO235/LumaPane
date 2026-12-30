@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · LumaPane 0.2.4**
+**Windows 10 / 11 x64 · v0.2.5**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -14,21 +14,21 @@
 </p>
 <p align="center"><sub>Concept illustration · Standard mode leaves the page DOM untouched · Experimental page layers add temporary styles and background elements</sub></p>
 
-Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
+Click the top-right shortcut in **Codex, Antigravity, Claude Desktop or DeepSeek Harness** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-To improve text contrast while keeping more wallpaper visible in the sidebar, [adjust opacity by region and choose a client text color](#client-colors).
+**New in 0.2.5** · [DeepSeek Harness](clients/deepseek/README.md#english) joins the three existing clients. [Tint text in standard mode](#standard-text) on all four clients, or [adjust wallpaper opacity by region](#client-colors).
 
-> **[Download the 0.2.4 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4)
+> **[Download the 0.2.5 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.5/LumaPane-0.2.5-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.5/LumaPane-0.2.5-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5)
 
 **New in 0.2.4** · [Automatic GPU balancing](#gpu-balance) keeps your 4K preference while temporarily lowering wallpaper resolution under sustained load. Quality returns in steps when capacity is available. Fully covered windows can sleep, too.
 
-## Install 0.2.4
+## Install 0.2.5
 
 You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html). Start the engine and verify that your downloaded wallpapers play.
 
 ### Recommended option · download the ZIP
 
-1. Download `LumaPane-0.2.4-win-x64.zip` and the matching `.sha256` file from [the 0.2.4 release](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
+1. Download `LumaPane-0.2.5-win-x64.zip` and the matching `.sha256` file from [the 0.2.5 release](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
 2. Compare the checksum using the command below. Once you trust the source, extract the entire ZIP to a new folder for that version and run **LumaPane.exe**. Published releases are currently unsigned (SHA-256 checksums are provided); if SmartScreen prompts for a browser-downloaded ZIP, verify the source and digest, then choose **More info → Run anyway**. If the ZIP lacks the license or signing details, read the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
 
 ### One-line PowerShell command for a first installation
@@ -45,7 +45,7 @@ To start LumaPane when you sign in to Windows, check **开机自动启动** (Sta
 
 ## Optional build from source
 
-Open Windows PowerShell 5.1 in the source root of the `v0.2.4` tag. Quit the installed version from the tray before building and launching LumaPane.
+Open Windows PowerShell 5.1 in the source root of the `v0.2.5` tag. Quit the installed version from the tray before building and launching LumaPane.
 
 ```powershell
 .\build.ps1 -Test
@@ -55,7 +55,7 @@ Open Windows PowerShell 5.1 in the source root of the `v0.2.4` tag. Quit the ins
 ## Daily use
 
 1. Keep LumaPane running. Closing the main window leaves the app in the system tray by default. Right-click the tray icon to quit.
-2. Open **Codex, Antigravity or Claude Desktop**. Click the **LumaPane icon** at the top right, choose a wallpaper in the drawer and select **应用壁纸** (Apply wallpaper). You can also double-click a card to apply it. The drawer works without installing client plugins.
+2. Open **Codex, Antigravity, Claude Desktop or DeepSeek Harness**. Click the **LumaPane icon** at the top right, choose a wallpaper in the drawer and select **应用壁纸** (Apply wallpaper). You can also double-click a card to apply it. The drawer works without installing client plugins.
 
 - Switch between system, dark glass and light themes in the drawer header. Drag the shortcut horizontally to reposition it or scroll over it to change opacity.
 - The default **Ctrl + Alt + Shift + L** shortcut pauses or resumes all window wallpapers. Optional **会议/录屏自动隐藏** (Auto-hide during meetings or recording) detects processes such as OBS, Tencent Meeting, Zoom and Teams by name. Check your screen before sharing sensitive content.
@@ -65,9 +65,9 @@ Open Windows PowerShell 5.1 in the source root of the `v0.2.4` tag. Quit the ins
 
 | Where | Controls |
 | --- | --- |
-| Top-right drawer in all three clients | Toggle mute with the speaker in the header. Drag **音量** (Volume) and choose **4K** under **画质上限** (Quality limit). Hover over the label to see the current resolution. |
+| Top-right drawer in all four clients | Toggle mute with the speaker in the header. Drag **音量** (Volume) and choose **4K** under **画质上限** (Quality limit). Hover over the label to see the current resolution. |
 | Full companion window | Select **客户端插件** (Client plugins) to open settings. Under **播放与窗口** (Playback and windows), adjust **壁纸音量** (Wallpaper volume), **静音** (Mute) and **渲染分辨率** (Render resolution). |
-| Codex and Antigravity embedded panels | Expand **Wallpaper Engine 播放** (Wallpaper Engine playback) to adjust **音量**, **静音** and **全局画质上限** (Global quality limit). |
+| Codex, Antigravity and DeepSeek embedded panels | Expand **Wallpaper Engine 播放** (Wallpaper Engine playback) to adjust **音量**, **静音** and **全局画质上限** (Global quality limit). |
 | Claude Code native panel | Enter a whole number in **音量 (%)** and submit, or use **−5 / +5**. Toggle **静音** and select **4K** under **画质上限**. |
 
 **Volume and mute affect all Wallpaper Engine audio, including your desktop wallpaper.** Volume ranges from 0% to 100%. Setting 0% mutes playback. Raising it unmutes playback. Mute preserves the previous level. Windows master volume and other apps stay unchanged. The Windows volume mixer may retain this setting after LumaPane exits. If no audio session is available, the status indicates that LumaPane is waiting. Play a wallpaper with sound to check the result.
@@ -86,34 +86,42 @@ Open **客户端插件 → 播放与窗口** (Client plugins → Playback and wi
 
 <a id="client-colors"></a>
 
-## Regions and client text color · 0.2.4
+## Regions and client text color
 
 Choose a client in the full companion or select the currently applied wallpaper in its embedded panel. Each desktop client saves its own settings and keeps its original text color by default. Region controls and text color leave the Windows taskbar and terminals unchanged.
 
 | Display mode | How to enable | To show more wallpaper |
 | --- | --- | --- |
-| **Standard / Light enhancement** | Apply a wallpaper and enable **分区调节** (Regions). Neither mode captures the client. Enhancement processes only the wallpaper. | Raise **wallpaper opacity** per region (0–85%). Standard mode defaults to 36% on Claude and 18% elsewhere. |
+| **Standard / Light enhancement** | Apply a wallpaper and enable **分区调节** (Regions). Displaying wallpaper alone requires no client capture. Text tinting in 0.2.5 requires separate approval. | Raise **wallpaper opacity** per region (0–85%). Standard mode defaults to 36% on Claude and 18% elsewhere. |
 | **Wallpaper underlay** | In the full companion, grant the client separate access, enable **壁纸打底** (Underlay) and turn on **分区调节**. | Lower **background opacity** per region (0–100%). Try 20% in the main area and 56% in the sidebar. |
 | **Page layers (experimental)** | Codex and Antigravity only. Fully quit the client, then select **分层启动** (Launch with page layers) in the companion and approve the debugging connection. | Reduce the shade or lower background opacity for the conversation, sidebar, top bar, composer or bottom bar. Codex also supports user bubbles and the right tools pane. |
 
 Standard mode, light enhancement and underlay divide the window by proportion into a main area, sidebar, top bar, composer, bottom bar and right panel. Expand **区域边界** (Region boundaries) in the companion. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. Narrowing the centered composer leaves its margins in the main area. The bottom bar has its own height. Light and dark previews are simulations.
 
-Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Standard mode and light enhancement only save the choice. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint. Claude Desktop requires underlay for custom text color.
+Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint.
 
-See the embedded panel instructions for [Codex](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/codex/README.md#en), [Antigravity](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/antigravity/README.md#en) and [Claude Code](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/claude/README.md#english).
+<a id="standard-text"></a>
+### Text tinting in standard mode
+
+In the companion or quick drawer, select the active wallpaper and open **客户端文字颜色** (Client text color). Choose **允许着色** (Allow tinting) once per client. Select a preset, confirm a picker color or apply a `#RRGGBB` value. **正在着色** means the window is displaying the tint. This also works with light enhancement and requires no underlay or debug launch.
+
+Windows supplies each authorized visible main window to the local GPU. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
+
+Panel instructions for [Codex](clients/codex/README.md), [Antigravity](clients/antigravity/README.md), [Claude Code](clients/claude/README.md) and [DeepSeek Harness](clients/deepseek/README.md#english).
 
 ---
 
 <details>
 <summary><strong>Embedded client panels and Claude Code Soft Glow</strong></summary>
 
-The embedded panels are optional. In the full companion, choose **客户端插件 → 一键接入三端** (Client plugins → Connect all three) or install only the plugins you need. Restart the corresponding clients.
+The embedded panels are optional. In the full companion, choose **客户端插件 → 接入可用客户端** (Client plugins → Connect available clients) or install only the plugins you need. Restart the corresponding clients.
 
 | Client | Embedded entry point | Notes |
 | --- | --- | --- |
 | **Codex** | Select **+ → LumaPane** on the right of a new local chat, or type `$`, search for `lumapane`, select `$lumapane:lumapane` and send. | For a full page, choose **客户端插件 → Codex → 打开全页** or run `.\LumaPane.exe --open-codex-panel`. |
 | **Antigravity** | Select **+ → LumaPane** in the desktop side panel or **Plugins → LumaPane** in the left sidebar. | You can also enter `/lumapane` in a desktop chat. The CLI and IDE return text only. |
 | **Claude Code** | Click **LumaPane 壁纸** above the prompt or enter `/lumapane`. | Run `/reload-plugins` in existing sessions. The alias is `/open_lumapane`. Embedded Code 2.1.335 uses text lists. Image-capable builds from 2.1.337 can show covers. |
+| **DeepSeek Harness** | Click **LumaPane** above Settings in the sidebar. | Launch the signed Windows desktop app once, quit it completely, then install from the companion. The bundled `dsh` command links the plugin offline. |
 
 **Claude Code Soft Glow**　In the desktop Code tab, select **原生柔光 · 封面配色 → 从封面取色**. This mode uses colors from a local cover to create a glass gradient. It cannot run alongside a window background. Adjust user messages, replies and glass tint separately. Confirming replaces the current session theme. Restore your previous theme manually after stopping Soft Glow.
 
@@ -132,7 +140,7 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 <details>
 <summary><strong>Update, uninstall, SHA-256 check, CLI & build from source</strong></summary>
 
-**Before updating or uninstalling**　Save your work, quit the affected clients and back up any configuration you want to keep. Before uninstalling, remove optional plugins from the companion first and use **撤销授权** (Revoke access) as needed. Right-click the LumaPane tray icon and select **退出并释放壁纸** (Quit and release wallpapers). The scripts in the v0.2.2 tag can remove entire directories. For existing installations, extract the new ZIP separately or review the scripts from `main` below. After starting the new version, select **更新** (Update) for each plugin under **客户端插件**.
+**Before updating or uninstalling**　Save your work, quit the affected clients and back up any configuration you want to keep. Before uninstalling, use the companion to revoke any underlay and standard-mode tint permissions separately, then remove optional plugins. Right-click the LumaPane tray icon and select **退出并释放壁纸** (Quit and release wallpapers). The scripts in the v0.2.2 tag can remove entire directories. For existing installations, extract the new ZIP separately or review the scripts from `main` below. After starting the new version, select **更新** (Update) for each plugin under **客户端插件**.
 
 **Local scripts on `main`**　From the `main` source root, run `.\install.ps1` to install a published ZIP. The installer downloads release binaries without building from source. Run `.\uninstall.ps1` to remove a verified installation. Both scripts use the dedicated default directory and apply the following checks.
 
@@ -142,10 +150,10 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 **Verify the published ZIP**　Run this in the download folder and compare the result with the corresponding `.sha256` file.
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.4-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.5-win-x64.zip -Algorithm SHA256
 ```
 
-**Command line**　Run from the app directory. Valid targets are `claude`, `antigravity`, `codex` and `terminal`.
+**Command line**　Run from the app directory. Valid targets are `claude`, `antigravity`, `codex`, `deepseek` and `terminal`.
 
 | Command | Effect |
 | --- | --- |
@@ -157,13 +165,13 @@ Get-FileHash .\LumaPane-0.2.4-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | Clear one or all selections |
 | `.\LumaPane.exe --exit` | Quit and release all overlays |
 
-**Build and test 0.2.4 locally**　Run these commands in Windows PowerShell 5.1 from the source root. The ZIP below is a local build artifact.
+**Build and test 0.2.5 locally**　Run these commands in Windows PowerShell 5.1 from the source root of the `v0.2.5` tag. The ZIP below is a local build artifact.
 
 ```powershell
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.4-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.5-win-x64.zip -SourceRoot .
 .\tests\Test-Install.ps1
 ```
 

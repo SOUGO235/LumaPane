@@ -531,6 +531,10 @@ footer button {font-size:12px;color:var(--quiet)}
   let liveEpoch=0, liveTimer=null, liveFlight=null, afterEdits=null;
   const queued=new Map();
   const codexLayers=host==="codex";
+  if(host==="deepseek") {
+    $("fallback").textContent="请关闭面板，从 DeepSeek Harness 侧栏底部重新打开 LumaPane。";
+    $("mode").hidden=true;
+  }
   for(const key of ["bubble-control","tools-control","prism-bubble","prism-tools"]) $(key).hidden=!codexLayers;
   const surfaceSliders=["shade","area","sidebar","bubble","composer","topbar","blur"];
   if(codexLayers) surfaceSliders.push("toolsOpacity");
@@ -627,6 +631,10 @@ footer button {font-size:12px;color:var(--quiet)}
          typeof data.enabled!=="boolean" || !Number.isInteger(data.total) || data.total<0)))
         throw new LinkError("未收到完整的插件状态，请检查插件版本。");
       data.appearance=readAppearance(data);
+      if(data.appearance?.mode!=="overlay" || typeof data.textAllowed!=="boolean") {
+        data.textAllowed=undefined;
+        data.textStatus=undefined;
+      }
       return data;
     } catch(e) {
       if(connected && e instanceof LinkError && epoch===liveEpoch &&
@@ -903,7 +911,9 @@ footer button {font-size:12px;color:var(--quiet)}
       if(!Number.isInteger(value) || value<min || value>max) return;
     }
     const key="appearance:"+field, now=performance.now();
-    if(value===appearanceValues()[field]) {
+    const retryInk=field==="textColor" && value && a.mode==="overlay" && prefs.textAllowed===true &&
+      ["unavailable","waiting"].includes(prefs.textStatus) && !hasAppearanceEdits();
+    if(value===appearanceValues()[field] && !retryInk) {
       if(immediate && queued.has(key)) {queued.get(key).due=now;scheduleLive();}
       detail();
       return;
@@ -1014,7 +1024,11 @@ footer button {font-size:12px;color:var(--quiet)}
           (data.qualityStatus??"")!==playback.qualityStatus)) showQuality(data);
       ++s.edits;
       for(const key of s.keys) prefs[key]=data[key] ?? value[key];
-      if(data.appearance) prefs.appearance=data.appearance;
+      if(data.appearance) {
+        prefs.appearance=data.appearance;
+        prefs.textAllowed=data.textAllowed;
+        prefs.textStatus=data.textStatus;
+      }
       if(action==="appearance" || action==="opacity") prefs.overlayHidden=data.overlayHidden;
       if(action==="appearance") prefs.baseHidden=data.baseHidden===true;
       if(action==="base") {
@@ -1072,6 +1086,8 @@ footer button {font-size:12px;color:var(--quiet)}
         if(action==="appearance") {
           data.baseHidden=prefs.baseHidden;
           data.overlayHidden=prefs.overlayHidden;
+          data.textAllowed=prefs.textAllowed;
+          data.textStatus=prefs.textStatus;
         }
       } else if(reset) s.write(data);
     }
@@ -1143,13 +1159,16 @@ footer button {font-size:12px;color:var(--quiet)}
     button.onclick=()=>applyColor(color);
     $("text-presets").append(button);
   }
-  // Choosing or typing a color only updates the local swatch. An explicit
-  // Apply/Enter commits the HEX value, even if the native dialog fired input
-  // many times. The dedicated reset button is the only way to send "".
+  // Commit once when the native dialog closes, never on each drag sample.
+  // Typed HEX still needs Apply or Enter. Only Reset can send an empty color.
   $("text-picker").oninput=()=>{
     if(!activeAppearance() || busy || afterEdits) return;
     colorDraft=$("text-hex").value=$("text-picker").value.toUpperCase();
     colorError(false);
+  };
+  $("text-picker").onchange=()=>{
+    if(activeAppearance()?.mode==="overlay" && prefs.textAllowed===true &&
+       colorDraft===$("text-picker").value.toUpperCase()) applyColor(colorDraft);
   };
   $("text-hex").oninput=()=>{
     if(!activeAppearance() || busy || afterEdits) return;
@@ -1181,7 +1200,7 @@ footer button {font-size:12px;color:var(--quiet)}
     $("zone-boundaries").hidden=!a?.zones;
     $("appearance-status").hidden=!a || !hasAppearanceEdits();
     frame.classList.toggle("zoned",!!a?.zones && !!frame.querySelector("img"));
-    frame.style.color=a && a.mode!=="overlay" && !hidden?a.textColor:"";
+    frame.style.color=a && (a.mode!=="overlay" || prefs.textAllowed===true) && !hidden?a.textColor:"";
     frame.style.setProperty("--footer",String(a?.mode==="surface"?a.footer/100:0));
     if(!a) {
       $("zone-boundaries").open=$("text-controls").open=false;
@@ -1215,7 +1234,16 @@ footer button {font-size:12px;color:var(--quiet)}
     }
     press("text-presets",a.textColor);
     $("text-summary").textContent=a.textColor || "跟随客户端";
-    $("text-hint").textContent=overlay?"仅预选颜色。分层启动或授权并启用壁纸打底后生效。":
+    const inkHint=prefs.textAllowed===true?({
+      default:"已允许，选色后在本机 GPU 上着色。",
+      active:"正在着色。部分近灰色图标也可能变色。",
+      waiting:"已选色，等待客户端窗口和壁纸就绪。",
+      paused:"已暂停，恢复壁纸显示后生效。",
+      unavailable:"暂时无法着色，请让客户端窗口可见后重新选色。"
+    }[prefs.textStatus] || "请刷新面板以确认文字着色状态。"):prefs.textAllowed===false?
+      "仅预选。请在桌面伴侣的「客户端文字颜色」中点「允许着色」。":
+      "仅预选颜色。请更新并打开桌面伴侣，确认文字着色授权。";
+    $("text-hint").textContent=overlay?inkHint:
       base && hidden?"所有分区底色都不透明，文字颜色暂不生效。":
       base?"打底仅调整接近黑白的文字，部分同色图标也会变化。":"只调整 "+label+" 的客户端文字颜色。";
   }
@@ -1235,7 +1263,7 @@ footer button {font-size:12px;color:var(--quiet)}
     const hiddenOverlay=overlay && (useConfirmed?prefs.overlayHidden:filled?filled.every(v=>v===0):level===0);
     const panel=Number($("panelOpacity").value);
     $("surface-controls").hidden=!surface;
-    $("surface-tip").hidden=surface || waiting || regions || target!==host || !!appearance;
+    $("surface-tip").hidden=host==="deepseek" || surface || waiting || regions || target!==host || !!appearance;
     if(!$("surface-tip").hidden) $("surface-tip").textContent=prefs.appearance?
       "应用壁纸后，可为当前客户端调节分区和文字颜色。":"如需分别调节会话区和侧栏，请在桌面版 "+label+" 页选择「分层启动」。";
     $("base-settings").hidden=surface || waiting || target!==host;
@@ -1507,7 +1535,7 @@ footer button {font-size:12px;color:var(--quiet)}
     try {
       if(!bridgeReady) {
         const hello=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
-          appInfo:{name:"LumaPane",version:"0.2.4"},
+          appInfo:{name:"LumaPane",version:"0.2.5"},
           appCapabilities:{availableDisplayModes:["inline","fullscreen"]}},6500);
         if(closed) return;
         // Some hosts omit optional context or echo another compatible version.

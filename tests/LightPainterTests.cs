@@ -66,6 +66,7 @@ namespace LumaPane.Tests
                     Console.WriteLine("PaintBase light/dark antialias, ink, zero halo, opacity, crop and softness OK");
                     Console.WriteLine("Region opacity, full client alignment, corner priority and zero-size edges OK");
                     Console.WriteLine("Neutral text, antialias, code colours, image and panel protection OK");
+                    OverlayInk(painter);
                     Console.WriteLine("Calibration channels={0}, max error={1}, unscaled={2}, scaled={3}",
                         total,maxError,maxReadError,maxScaledError);
                 }
@@ -101,6 +102,125 @@ namespace LumaPane.Tests
                 device=IntPtr.Zero;
                 Console.WriteLine("Released D3D11 device: {0} refs, elapsed={1}ms",count,start.ElapsedMilliseconds);
                 Require(count==0,"device retained after releasing the last owner");
+            }
+        }
+
+        private static void OverlayInk(LightPainter painter)
+        {
+            // Both themes on one synthetic client. A transparent frame outside
+            // the crop must not influence estimates near the client edges.
+            var size = new Size(392, 168);
+            var area = new Rectangle(4, 4, 384, 160);
+            var chart = new byte[size.Width * size.Height * 4];
+            for (int y = 0; y < area.Height; ++y)
+                for (int x = 0; x < area.Width; ++x)
+                {
+                    int row = y % 80, i = ((y+4)*size.Width+x+4)*4;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        int v = 255;
+                        if (x == 12) v = 0;
+                        if (x == 30 || x == 31) v = 35;
+                        if (x == 48) v = 113;
+                        if (x == 66) v = 170;
+                        if (x == 84) v = 210;
+                        if (x == 102) v = k == 0 ? 225 : 22;
+                        if (x >= 118 && x < 150 && row >= 16 && row < 64) v = 25;
+                        if (x >= 180 && x < 290) v = k == 1 ? (x*43+y*77)%256 : k == 0 ? 25 : 214;
+                        if (x >= 330) v = 30; // single panel edge
+                        if ((x == 164 && row >= 36 && row <= 44) ||
+                            (row == 40 && x >= 160 && x <= 168)) v = 0; // plus icon
+                        chart[i+k] = (byte)(y >= 80 ? 255-v : v);
+                    }
+                    chart[i+3] = 255;
+                }
+            IntPtr client = IntPtr.Zero, target = IntPtr.Zero, view = IntPtr.Zero, stage = IntPtr.Zero;
+            try
+            {
+                client = Texture(size, 8, 87, false);
+                WritePixels(client, chart, size);
+                target = Texture(area.Size, 32, 87, false);
+                stage = Texture(area.Size, 0, 87, true);
+                Check(Method<CreateView>(device, 9)(device, target, IntPtr.Zero, out view), "Ink overlay RTV");
+                int first = Count(client), second = Count(view);
+                foreach (var color in new[] { Color.Black, Color.White, Color.Gray, Color.FromArgb(219, 36, 147) })
+                {
+                    int argb = color.ToArgb();
+                    painter.PaintInk(client, view, area, size, area.Size, argb);
+                    var pixels = ReadPixels(target, stage, area.Size);
+                    foreach (int y in new[] { 40, 120 })
+                    {
+                        int row = y*area.Width*4+3;
+                        Require(pixels[row+12*4]==255 && pixels[row+30*4]==255 && pixels[row+48*4]>220,
+                            "black, white or grey text missed");
+                        Require(pixels[row+48*4]>pixels[row+66*4] && pixels[row+66*4]>pixels[row+84*4] &&
+                            pixels[row+84*4]>0, "lost antialias ramp");
+                        Require(pixels[row+164*4]==255, "crossing stroke missed");
+                    }
+                    for (int y=0; y<area.Height; ++y)
+                        for (int x=0; x<area.Width; ++x)
+                        {
+                            int i=(y*area.Width+x)*4, alpha=pixels[i+3];
+                            if (x!=12 && x!=30 && x!=31 && x!=48 && x!=66 && x!=84 && (x<160 || x>168))
+                                Require(alpha==0, "ink contaminated background, code, panel edge or image");
+                            for (int k=0;k<3;++k)
+                                Require(Math.Abs(pixels[i+k]-((argb>>(k*8))&255)*alpha/255.0)<=1.01 &&
+                                    pixels[i+k]<=alpha, "ink is not the premultiplied selected colour");
+                        }
+                }
+                painter.PaintInk(IntPtr.Zero, view, Rectangle.Empty, Size.Empty, area.Size, 0);
+                foreach (byte value in ReadPixels(target, stage, area.Size)) Require(value==0, "ink reset left stale pixels");
+                Glyphs(painter, client, target, view, stage, size, area);
+                Require(Count(client)==first && Count(view)==second, "ordinary ink retained a client or target");
+            }
+            finally
+            {
+                Release(ref view); Release(ref stage); Release(ref target); Release(ref client);
+            }
+        }
+
+        private static void Glyphs(LightPainter painter, IntPtr client, IntPtr target, IntPtr view, IntPtr stage,
+                                   Size size, Rectangle area)
+        {
+            // Rasterize real letterforms in memory. No screen DC or live client.
+            var data = new byte[size.Width*size.Height*4];
+            using (var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb))
+            using (var graphics = Graphics.FromImage(bitmap))
+            using (var latin = new Font("Segoe UI", 18, GraphicsUnit.Pixel))
+            using (var han = new Font("Microsoft YaHei UI", 19, GraphicsUnit.Pixel))
+            {
+                graphics.Clear(Color.White);
+                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                graphics.DrawString("Edit code 0123  Aa  Bb  Hello, ink!", latin, Brushes.Black, 12, 18);
+                graphics.DrawString("普通模式  客户端文字颜色", han, Brushes.Black, 12, 50);
+                graphics.DrawString("while (ready) draw();", latin, Brushes.Black, 12, 90);
+                var bits = bitmap.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.ReadOnly, bitmap.PixelFormat);
+                try { Marshal.Copy(bits.Scan0, data, 0, data.Length); }
+                finally { bitmap.UnlockBits(bits); }
+            }
+            foreach (bool dark in new[] { false, true })
+            {
+                if (dark) for (int i=0;i<data.Length;++i) if (i%4!=3) data[i]=(byte)(255-data[i]);
+                WritePixels(client, data, size);
+                var timer = Stopwatch.StartNew();
+                for (int i=0; i<8; ++i) painter.PaintInk(client, view, area, size, area.Size, Color.Teal.ToArgb());
+                var pixels=ReadPixels(target, stage, area.Size);
+                timer.Stop();
+                int cores=0, hits=0, fringes=0, bleed=0;
+                for (int y=0;y<area.Height;++y)
+                    for (int x=0;x<area.Width;++x)
+                    {
+                        int c=data[((y+area.Top)*size.Width+x+area.Left)*4];
+                        if (dark) c=255-c;
+                        int alpha=pixels[(y*area.Width+x)*4+3];
+                        if (c<55) { ++cores; if (alpha>=128) ++hits; }
+                        if (c>75 && c<210 && alpha>0 && alpha<255) ++fringes;
+                        if (c==255 && alpha!=0) ++bleed;
+                    }
+                Console.WriteLine("Overlay ink dark={0}, core={1}/{2}, AA={3}, spill={4}, 8 draws+read={5:F1} ms",
+                    dark,hits,cores,fringes,bleed,timer.Elapsed.TotalMilliseconds);
+                Require(cores>150 && hits>cores*.80 && fringes>90 && bleed<cores*.02,
+                    "poor letter coverage or excessive background spill");
             }
         }
 

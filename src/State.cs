@@ -38,6 +38,16 @@ namespace LumaPane
         public int InputWidth = 100, ToolsPercent;
         public int Footer;
         public string TextColor = "";
+        // A profile, a backup, or a plugin request cannot confer this permission.
+        internal bool TextAllowed;
+        internal bool UseInk
+        {
+            get
+            {
+                return TextAllowed && Enabled && !PageLayer && !PageOnly && !UseBase && !OverlayHidden &&
+                    !String.IsNullOrEmpty(TextColor) && Appearance.ValidColor(TextColor);
+            }
+        }
         public int Softness = 3;
         public int Shade = 28, Area = 18, Sidebar = 56, Bubble = 54, Blur = 3;
         private int? composer;
@@ -124,12 +134,14 @@ namespace LumaPane
         }
     }
 
-    public sealed class Preferences
+    public sealed partial class Preferences
     {
         private const int MaxBytes = 2 * 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        internal static readonly string[] Apps = { "codex", "claude", "antigravity", "terminal" };
-        internal static readonly string[] Names = { "Codex", "Claude Code", "Antigravity", "终端窗口" };
+        // Preserve terminal command IDs 133/143 when extending the client list.
+        internal static readonly string[] Apps = { "codex", "claude", "antigravity", "terminal", "deepseek" };
+        internal static readonly string[] DesktopApps = Apps.Where(id => id != "terminal").ToArray();
+        internal static readonly string[] Names = { "Codex", "Claude Code", "Antigravity", "终端窗口", "DeepSeek Harness" };
         internal static readonly string Folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumaPane");
         internal static readonly string FileName = Path.Combine(Folder, "settings.json");
@@ -188,6 +200,7 @@ namespace LumaPane
                 {
                     var p = Profiles[id];
                     p.BaseAllowed = p.BaseMode = p.FastBase = p.OverlayRegions = false;
+                    p.TextAllowed = false;
                     p.TextColor = "";
                 }
                 if (id != "antigravity" && id != "codex") Profiles[id].PageOnly = Profiles[id].PageLayer = false;
@@ -385,9 +398,10 @@ namespace LumaPane
                     {
                         // A previous backup can predate a permission revocation.
                         foreach (var p in data.Profiles.Values) p.BaseAllowed = p.BaseMode = false;
-                        warning = "已从备份恢复设置，壁纸打底需要重新授权。";
+                        warning = "已从备份恢复设置，壁纸打底和普通文字着色需要重新授权。";
                     }
                     data.CheckRevocations(path, ref warning);
+                    data.LoadTextGrants(data.settingsPath, file == path);
                     return data;
                 }
                 catch (FileNotFoundException) { }
@@ -409,6 +423,7 @@ namespace LumaPane
             }
             catch
             {
+                CancelTextGrants();
                 // A failed first grant or reauthorization must never survive in
                 // memory, even if reading or deleting the denial marker threw.
                 foreach (string app in Apps)
@@ -436,6 +451,7 @@ namespace LumaPane
                 {
                     // Both the denial and the primary write participate in the
                     // same critical section as grant verification and removal.
+                    PrepareTextGrants(path);
                     PersistRevocations(path);
                     VerifyGrants(path);
                     byte[] bytes = Utf8.GetBytes(new JavaScriptSerializer().Serialize(this));
@@ -451,6 +467,7 @@ namespace LumaPane
                         revokedBase.Remove(app);
                     }
                     pendingBase.Clear();
+                    FinishTextGrants(path);
                 }
                 finally { gate.ReleaseMutex(); }
             }
@@ -511,7 +528,7 @@ namespace LumaPane
         internal static bool Valid(int value)
         {
             return value == 100 || value == 110 || value == 120 || value == 145 || value == 150 ||
-                   (value >= 130 && value <= 133) || (value >= 140 && value <= 143);
+                   (value >= 130 && value < 130 + Preferences.Apps.Length) || (value >= 140 && value < 140 + Preferences.Apps.Length);
         }
 
         internal static void Change(Preferences settings, int value)
@@ -520,7 +537,7 @@ namespace LumaPane
             if (!Valid(value)) throw new ArgumentException("Invalid request");
             if (value == 150) return;
             if (value == 110 || value == 120) settings.Paused = value == 110;
-            if (value >= 130 && value <= 133) settings.SelectedApp = Preferences.Apps[value - 130];
+            if (value >= 130 && value < 130 + Preferences.Apps.Length) settings.SelectedApp = Preferences.Apps[value - 130];
             if (value >= 140)
             {
                 if (settings.Profiles == null || Preferences.Apps.Any(app =>

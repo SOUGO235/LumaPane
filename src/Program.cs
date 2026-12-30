@@ -42,7 +42,7 @@ namespace LumaPane
             // Plugin transports must stay independent of the UI instance lock.
             if (args.Length == 2 && args[0] == "--native" && PluginApi.Host(args[1]))
                 return PluginApi.Run(args[1]);
-            if (args.Length == 2 && args[0] == "--mcp" && (args[1] == "codex" || args[1] == "antigravity"))
+            if (args.Length == 2 && args[0] == "--mcp" && (args[1] == "codex" || args[1] == "antigravity" || args[1] == "deepseek"))
                 return McpServer.Run(args[1]);
             if (args.Length == 1 && args[0] == "--open-codex-panel")
                 return OpenCodexPanel() ? 0 : 5;
@@ -62,7 +62,7 @@ namespace LumaPane
                     {
                         int pid;
                         GetWindowThreadProcessId(target, out pid);
-                        if (code == 100 || (code >= 130 && code <= 133)) AllowSetForegroundWindow(pid);
+                        if (code == 100 || (code >= 130 && code < 130 + Preferences.Apps.Length)) AllowSetForegroundWindow(pid);
                         return PostMessage(target, Request, new IntPtr(code), IntPtr.Zero) ? 0 : 4;
                     }
                     Thread.Sleep(50);
@@ -108,7 +108,7 @@ namespace LumaPane
             }
             catch (Exception ex)
             {
-                if (code == 100 || (code >= 130 && code <= 133))
+                if (code == 100 || (code >= 130 && code < 130 + Preferences.Apps.Length))
                     MessageBox.Show("无法启动 LumaPane。\n" + ex.GetBaseException().Message, "LumaPane",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;

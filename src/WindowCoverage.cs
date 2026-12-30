@@ -199,7 +199,7 @@ namespace LumaPane
             foreach (var c in clients)
             {
                 if (c != null && c.Handle == window && c.Pid == process && c.Thread == thread &&
-                    c.ProcessStart > 0 && (c.App == "codex" || c.App == "claude" || c.App == "antigravity"))
+                    c.ProcessStart > 0 && PluginApi.Host(c.App))
                     return c;
             }
             return null;

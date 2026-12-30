@@ -26,7 +26,7 @@ READ_ONLY = {
     "baseAllowed", "baseHidden", "baseRegions", "sidePercent", "topPercent",
     "bottomPercent", "pageLayer", "pagePending", "overlayHidden", "appearance",
     "footerPercent", "toolsPercent", "inputPercent", "inputWidth", "textColor",
-    "zones", "main", "side", "top", "input", "tools", "footer",
+    "zones", "main", "side", "top", "input", "tools", "footer", "textAllowed", "textStatus", "TextGrants",
 }
 
 # This page emulates the host side of the iframe's postMessage protocol.
@@ -77,6 +77,9 @@ HOST = r"""
             else throw new Error("Unexpected appearance field");
         }
         const a = data.appearance = {version:1, mode, textColor, ...state};
+        if (mode === "overlay" && typeof profile.textAllowed === "boolean")
+            data.textStatus = !profile.textAllowed ? "permission" :
+                (!textColor ? "default" : window.inkResult || "active");
         if (mode === "surface") return;
         Object.assign(a, geometry);
         if (mode === "base") Object.assign(a, {zones:profile.baseRegions, main:profile.panelOpacity,
@@ -560,6 +563,27 @@ def check_appearance(panel):
     request("overlay", "textColor", "#FFFFFF")
     click("text-reset", "overlay", "textColor", "")
     expect(el("text-summary")).to_have_text("跟随客户端")
+    panel.refresh("profile.textAllowed = false")
+    expect(el("text-hint")).to_contain_text("允许着色")
+    panel.refresh("profile.textAllowed = true")
+    expect(el("text-hint")).to_contain_text("本机 GPU")
+    before = panel.count()
+    el("text-picker").evaluate("""input => {
+        input.value = '#6730f7';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new Event('change'));
+    }""")
+    panel.next_call(before)
+    expect(el("text-hint")).to_contain_text("正在着色")
+    request("overlay", "textColor", "#6730F7")
+    panel.refresh("window.inkResult = 'unavailable'")
+    expect(el("text-hint")).to_contain_text("暂时无法着色")
+    page.evaluate("window.inkResult = 'active'")
+    click("text-save", "overlay", "textColor", "#6730F7")
+    expect(el("text-hint")).to_contain_text("正在着色")
+    click("text-reset", "overlay", "textColor", "")
+    panel.refresh("delete profile.textAllowed")
+    expect(el("text-hint")).to_contain_text("预选")
     click("zones", "overlay", "zones", True)
     expect(el("zone-side")).to_have_attribute("max", "85")
     expect(el("zone-map")).to_be_visible()
@@ -601,6 +625,11 @@ def check_appearance(panel):
     click("zones", "base", "zones", True)
     expect(el("region-sliders")).to_be_visible()
     expect(el("zone-footer")).to_have_value("29")
+    if panel.host == "deepseek":
+        expect(el("surface-tip")).to_be_hidden()
+        expect(el("surface-controls")).to_be_hidden()
+        expect(el("mode")).to_be_hidden()
+        return
     panel.refresh("""Object.assign(profile, {
         pageLayer:true, baseMode:false, shade:28, sidebar:56, bubble:54, composer:54,
         topbar:38, area:18, blur:3, fps:30, toolsOpacity:56
@@ -974,6 +1003,8 @@ def main():
                 for scenario in ("normal", "playback", "queue", "appearance"):
                     exercise(context, host, scenario)
                 check(not requests, "The panel attempted a network request")
+            exercise(context, "deepseek", "appearance")
+            check(not requests, "The DeepSeek panel attempted a network request")
             context.close()
         finally:
             browser.close()

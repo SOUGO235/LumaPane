@@ -55,6 +55,8 @@ namespace LumaPane.Tests
         {
             string key = Interactive("codex", null);
             Check(Interactive("antigravity", key) != key, "tokens are process-local");
+            Check(Interactive("deepseek", key) != key, "DeepSeek panel nonce scope");
+            TextClient("deepseek");
             TextClient("antigravity");
             TextClient("codex");
             // An explicit lack of HTML support overrides even a known bridge.
@@ -64,9 +66,11 @@ namespace LumaPane.Tests
             Lighting();
             Playback("codex");
             Playback("antigravity");
+            Playback("deepseek");
             BaseMode();
             BaseRegions("codex");
             BaseRegions("antigravity");
+            BaseRegions("deepseek");
             Surface("codex");
             Surface("antigravity");
             AppearanceEdits("codex");
@@ -146,7 +150,7 @@ namespace LumaPane.Tests
         private static void TextGuidance(string host, Map result)
         {
             var blocks = (object[])result["content"];
-            string label = host == "codex" ? "Codex" : "Antigravity";
+            string label = host == "codex" ? "Codex" : host == "deepseek" ? "DeepSeek Harness" : "Antigravity";
             string text = String.Join(" ", blocks.Cast<Map>().Select(b => (string)b["text"]));
             Check(!(bool)result["isError"] && text.Contains("LumaPane") && text.Contains(label) &&
                 !result.ContainsKey("structuredContent") &&
@@ -162,7 +166,7 @@ namespace LumaPane.Tests
                 var calls = new List<Map>();
                 using (var input = new Script(step =>
                 {
-                    if (step == 0) return Setup(host == "codex", host == "antigravity") +
+                    if (step == 0) return Setup(host == "codex", host != "codex") +
                         Request(2, "tools/list", new { }) +
                         Request(3, "resources/list", new { }) +
                         Request(4, "resources/read", new { uri = McpServer.Uri }) +
@@ -255,7 +259,7 @@ namespace LumaPane.Tests
                         html.Contains("0% 纯壁纸") && html.Contains("100% 原界面") && html.Contains("深色客户端") &&
                         html.Contains("先在桌面版允许该客户端") && html.Contains("捕获边框") &&
                         html.Contains("不保存或上传窗口画面"), "desktop-only base mode and local consent notice");
-                    string label = host == "codex" ? "Codex" : "Antigravity";
+                    string label = host == "codex" ? "Codex" : host == "deepseek" ? "DeepSeek Harness" : "Antigravity";
                     Check(html.Contains(label + " 真分层") && html.Contains("桌面版 " + label + " 页选择「分层启动」") &&
                         html.Contains("壁纸遮罩") && html.Contains("会话区底色") && html.Contains("侧栏底色") &&
                         html.Contains("用户气泡") && html.Contains("输入框底色") && html.Contains("顶部栏底色") &&
@@ -418,7 +422,7 @@ namespace LumaPane.Tests
             using (var output = new MemoryStream())
             using (var input = new Script(step =>
             {
-                if (step == 0) return Setup(host == "codex", host == "antigravity") +
+                if (step == 0) return Setup(host == "codex", host != "codex") +
                     Request(2, "resources/read", new { uri = McpServer.Uri });
                 if (step != 1) return null;
                 var page = (Map)((object[])Result(Replies(output)[1])["contents"])[0];
@@ -599,7 +603,7 @@ namespace LumaPane.Tests
             using (var output = new MemoryStream())
             using (var input = new Script(step =>
             {
-                if (step == 0) return Setup(host == "codex", host == "antigravity") +
+                if (step == 0) return Setup(host == "codex", host != "codex") +
                     Request(2, "resources/read", new { uri = McpServer.Uri });
                 if (step != 1) return null;
                 var page = (Map)((object[])Result(Replies(output)[1])["contents"])[0];
@@ -924,7 +928,7 @@ namespace LumaPane.Tests
             using (var output = new MemoryStream())
             using (var input = new Script(step =>
             {
-                if (step == 0) return Setup(host == "codex", host == "antigravity") +
+                if (step == 0) return Setup(host == "codex", host != "codex") +
                     Request(2, "resources/read", new { uri = McpServer.Uri });
                 if (step != 1) return null;
                 var page = (Map)((object[])Result(Replies(output)[1])["contents"])[0];

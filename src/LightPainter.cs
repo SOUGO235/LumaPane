@@ -59,9 +59,9 @@ namespace LumaPane
         private const uint Bgra8 = 87, ShaderInput = 8;
         private static readonly object compileGate = new object();
         private static byte[][] compiled;
-        private static byte[] compiledRegions;
+        private static byte[] compiledRegions, compiledInk;
         private readonly object gate = new object();
-        private IntPtr device, context, vertex, pixel, basePixel, regionPixel, sampler, constants;
+        private IntPtr device, context, vertex, pixel, basePixel, regionPixel, inkPixel, sampler, constants;
         private IntPtr scratch, scratchView;
         private uint scratchWidth, scratchHeight;
         private readonly SetShader setVs, setPs, setGs;
@@ -71,6 +71,7 @@ namespace LumaPane
         private readonly SetTopology setTopology;
         private readonly SetObject setLayout, setRasterizer;
         private readonly SetBlend setBlend;
+        private readonly ClearView clear;
         private readonly UpdateBuffer update;
         private readonly CopyRegion copy;
         private readonly DrawVertices draw;
@@ -79,8 +80,7 @@ namespace LumaPane
         // SV_VertexID generates one oversized triangle without a vertex buffer.
         // The destination stores premultiplied RGB. The neutral common channel
         // becomes transparency, leaving dark foreground text less washed out.
-        private const string Shader = @"
-Texture2D<float4> frame : register(t0);
+        private const string Common = @"
 Texture2D<float4> client : register(t1);
 SamplerState linearClamp : register(s0);
 cbuffer Config : register(b0) {
@@ -94,6 +94,9 @@ cbuffer Config : register(b0) {
     float4 ink;    // requested RGB (negative red disables), tools strength
 };
 struct Interpolated { float4 position : SV_Position; float2 uv : TEXCOORD0; };
+";
+        private const string Shader = Common + @"
+Texture2D<float4> frame : register(t0);
 Interpolated Vertex(uint id : SV_VertexID) {
     Interpolated output;
     float2 corner = float2((id << 1) & 2, id & 2);
@@ -212,6 +215,68 @@ float4 RegionPixel(Interpolated input) : SV_Target {
     return tuning.x * composeBase(input, amount, ink.r >= 0.0);
 }";
 
+        // Compiled only on the first authorized ink draw. This program has no
+        // wallpaper input. Its sole output is the selected RGB times coverage.
+        private const string InkShader = Common + @"
+float4 inkSample(float2 uv) {
+    return client.SampleLevel(linearClamp,
+        clamp(uv, bounds.xy + delta.xy, bounds.xy + bounds.zw - delta.xy), 0);
+}
+
+// A strongly coloured or transparent neighbour cannot establish a light
+// or dark background. Move it towards the middle instead of voting for one.
+float neutralAt(float2 uv) {
+    float4 s = inkSample(uv);
+    float lo = min(s.r, min(s.g, s.b));
+    float hi = max(s.r, max(s.g, s.b));
+    float neutral = saturate((0.18 - (hi - lo)) * 10.0) * saturate((s.a - 0.8) * 5.0);
+    return lerp(0.5, (lo + hi) * 0.5, neutral);
+}
+
+float4 inkCross(float2 uv, float2 radius) {
+    float2 x = float2(radius.x, 0.0);
+    float2 y = float2(0.0, radius.y);
+    return float4(neutralAt(uv - x), neutralAt(uv + x), neutralAt(uv - y), neutralAt(uv + y));
+}
+
+float4 InkPixel(Interpolated input) : SV_Target {
+    float2 uv = bounds.xy + input.uv * bounds.zw;
+    float4 s = inkSample(uv);
+    float lo = min(s.r, min(s.g, s.b));
+    float hi = max(s.r, max(s.g, s.b));
+    float chroma = hi - lo;
+    [branch] if (s.a < 0.95 || chroma >= 0.12) return 0.0;
+    float c = dot(s.rgb, float3(0.2126, 0.7152, 0.0722));
+    float4 sides = inkCross(uv, delta.xy * 6.0);
+    // Skip flat fills before checking the broader neighbourhood.
+    [branch] if (all(abs(sides - c) < 0.09) && abs(neutralAt(uv + delta.xy * 4.0) - c) < 0.09) return 0.0;
+
+    // A wider, rotated cross estimates the local theme. Without this vote
+    // the white space between dark letters would look like a light stroke.
+    float2 a = delta.xy * float2(11.0, 17.0);
+    float2 b = delta.xy * float2(17.0, -11.0);
+    float surround = (neutralAt(uv-a) + neutralAt(uv+a) + neutralAt(uv-b) + neutralAt(uv+b)) * 0.25;
+    float invert = surround < 0.5 ? 1.0 : 0.0;
+    float v = lerp(c, 1.0 - c, invert);
+    [branch] if (v >= 0.91) return 0.0;
+    sides = lerp(sides, 1.0 - sides, invert);
+    float paper = max(min(sides.x, sides.y), min(sides.z, sides.w));
+    [branch] if (paper < 0.80) {
+        // Preserve crossings, but reject a filled corner or a single edge.
+        float2 d = delta.xy * 4.0;
+        float2 e = float2(d.x, -d.y);
+        float4 corners = float4(neutralAt(uv - d), neutralAt(uv + e),
+                                neutralAt(uv - e), neutralAt(uv + d));
+        corners = lerp(corners, 1.0 - corners, invert);
+        float4 q = max(corners, max(sides.xyxy, sides.zzww));
+        paper = min(min(q.x, q.y), min(q.z, q.w));
+    }
+    float alpha = (1.0 - smoothstep(0.045, 0.12, chroma)) *
+                  smoothstep(0.02, 0.13, abs(surround - 0.5)) *
+                  smoothstep(0.58, 0.76, paper) * smoothstep(0.09, 0.59, paper - v);
+    return float4(ink.rgb * alpha, alpha);
+}";
+
         internal LightPainter(IntPtr d3d11Device, IntPtr immediateContext)
         {
             if (d3d11Device == IntPtr.Zero || immediateContext == IntPtr.Zero)
@@ -238,6 +303,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 setViewports = Method<SetViewports>(context, 44);
                 copy = Method<CopyRegion>(context, 46);
                 update = Method<UpdateBuffer>(context, 48);
+                clear = Method<ClearView>(context, 50);
                 createView = Method<CreateView>(device, 7);
                 CreateShaders();
                 var buffer = new BufferDesc { Bytes = (uint)Marshal.SizeOf(typeof(Uniforms)), Bind = 4 };
@@ -317,16 +383,71 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                                 BaseRegionLayout regions = default(BaseRegionLayout))
         {
             if (clientMask == IntPtr.Zero) throw new ArgumentException("Missing client mask.");
-            if (clientCrop == Rectangle.Empty) clientCrop = new Rectangle(Point.Empty, clientSize);
-            if (clientSize.Width <= 0 || clientSize.Height <= 0 || clientCrop.X < 0 || clientCrop.Y < 0 ||
-                clientCrop.Width < 1 || clientCrop.Height < 1 || clientCrop.Width > clientSize.Width - clientCrop.X ||
-                clientCrop.Height > clientSize.Height - clientCrop.Y)
-                throw new ArgumentOutOfRangeException("clientCrop");
+            clientCrop = ClientArea(clientCrop, clientSize);
             if (regions.Enabled && (!new Rectangle(Point.Empty, clientSize).Contains(regions.Client) ||
                 !regions.Client.Contains(clientCrop)))
                 throw new ArgumentOutOfRangeException("regions");
             Render(wallpaper, targetRenderView, wallpaperCrop, wallpaperSize, outputSize, amount,
                 clientMask, clientCrop, clientSize, dark, softness, regions);
+        }
+
+        // Independent foreground for ordinary overlays. The caller owns both
+        // resources. Clearing never needs the client texture or an active WGC.
+        internal void PaintInk(IntPtr clientTexture, IntPtr renderTarget, Rectangle clientCrop,
+                               Size clientSize, Size outputSize, int textArgb)
+        {
+            if (renderTarget == IntPtr.Zero) throw new ArgumentException("Missing ink render target.");
+            lock (gate)
+            {
+                if (context == IntPtr.Zero) throw new ObjectDisposedException("LightPainter");
+                if ((textArgb >> 24) != -1)
+                {
+                    var transparent = new ClearColor();
+                    clear(context, renderTarget, ref transparent);
+                    return;
+                }
+                if (clientTexture == IntPtr.Zero) throw new ArgumentException("Missing ink texture.");
+                if (outputSize.Width <= 0 || outputSize.Height <= 0 || outputSize.Width > 16384 || outputSize.Height > 16384)
+                    throw new ArgumentOutOfRangeException("outputSize");
+                clientCrop = ClientArea(clientCrop, clientSize);
+                IntPtr view = IntPtr.Zero;
+                try
+                {
+                    var data = new Uniforms();
+                    SetInk(ref data, textArgb);
+                    BindClient(clientTexture, clientCrop, clientSize, ref data, out view);
+                    DrawPass(IntPtr.Zero, view, renderTarget, outputSize, ref data,
+                        OptionalPixel("InkPixel", ref compiledInk, ref inkPixel));
+                }
+                finally { Release(ref view); }
+            }
+        }
+
+        private static Rectangle ClientArea(Rectangle clientCrop, Size clientSize)
+        {
+            if (clientCrop == Rectangle.Empty) clientCrop = new Rectangle(Point.Empty, clientSize);
+            if (clientSize.Width <= 0 || clientSize.Height <= 0 || clientCrop.X < 0 || clientCrop.Y < 0 ||
+                clientCrop.Width < 1 || clientCrop.Height < 1 || clientCrop.Width > clientSize.Width - clientCrop.X ||
+                clientCrop.Height > clientSize.Height - clientCrop.Y)
+                throw new ArgumentOutOfRangeException("clientCrop");
+            return clientCrop;
+        }
+
+        private void BindClient(IntPtr texture, Rectangle crop, Size size, ref Uniforms data, out IntPtr view)
+        {
+            TextureDesc mask;
+            Method<DescribeTexture>(texture, 10)(texture, out mask);
+            if (mask.Samples != 1 || mask.Format != Bgra8 || mask.ArraySize != 1 ||
+                (mask.Bind & ShaderInput) == 0 || size.Width > mask.Width || size.Height > mask.Height)
+                throw new ArgumentException("Expected a shader-readable BGRA8 client texture.");
+            Check(createView(device, texture, IntPtr.Zero, out view), "CreateShaderResourceView (client)");
+            float u = 1f / mask.Width, v = 1f / mask.Height;
+            data.ClientX = crop.X * u;
+            data.ClientY = crop.Y * v;
+            data.ClientW = crop.Width * u;
+            data.ClientH = crop.Height * v;
+            data.ClientHalfU = u * .5f;
+            data.ClientHalfV = v * .5f;
         }
 
         private void Render(IntPtr sourceTexture2D, IntPtr targetRenderView, Rectangle crop,
@@ -376,59 +497,59 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                     };
                     if (clientMask != IntPtr.Zero)
                     {
-                        TextureDesc mask;
-                        Method<DescribeTexture>(clientMask, 10)(clientMask, out mask);
-                        if (mask.Samples != 1 || mask.Format != Bgra8 || mask.ArraySize != 1 ||
-                            (mask.Bind & ShaderInput) == 0 || clientSize.Width > mask.Width || clientSize.Height > mask.Height)
-                            throw new ArgumentException("Expected a shader-readable BGRA8 client texture.");
-                        Check(createView(device, clientMask, IntPtr.Zero, out clientView), "CreateShaderResourceView (client)");
-                        float u = 1f / mask.Width, v = 1f / mask.Height;
+                        BindClient(clientMask, clientCrop, clientSize, ref data, out clientView);
                         data.Dark = dark ? 1f : 0f;
-                        data.ClientX = clientCrop.X * u;
-                        data.ClientY = clientCrop.Y * v;
-                        data.ClientW = clientCrop.Width * u;
-                        data.ClientH = clientCrop.Height * v;
-                        data.ClientHalfU = u * .5f;
-                        data.ClientHalfV = v * .5f;
                         float radius = Math.Max(0, softness) * .5f;
                         data.StepU = radius * data.Width / dstSize.Width;
                         data.StepV = radius * data.Height / dstSize.Height;
                         if (regions.Enabled) SetRegions(ref data, regions, clientCrop, dstSize);
                     }
-                    update(context, constants, 0, IntPtr.Zero, ref data, 0, 0);
-                    var viewport = new Viewport { Width = dstSize.Width, Height = dstSize.Height, MaxDepth = 1f };
-                    setViewports(context, 1, ref viewport);
-                    setRasterizer(context, IntPtr.Zero);
-                    setLayout(context, IntPtr.Zero);
-                    setTopology(context, 4); // TRIANGLELIST
-                    setBlend(context, IntPtr.Zero, IntPtr.Zero, UInt32.MaxValue);
-                    setGs(context, IntPtr.Zero, IntPtr.Zero, 0);
-                    setVs(context, vertex, IntPtr.Zero, 0);
                     IntPtr shader = clientView == IntPtr.Zero ? pixel : basePixel;
-                    if (regions.Enabled) shader = RegionShader();
-                    setPs(context, shader, IntPtr.Zero, 0);
-                    setTargets(context, 1, ref targetRenderView, IntPtr.Zero);
-                    setConstants(context, 0, 1, ref constants);
-                    setSamplers(context, 0, 1, ref sampler);
-                    setImages(context, 0, 1, ref image);
-                    if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref clientView);
-                    draw(context, 3, 0);
+                    if (regions.Enabled) shader = OptionalPixel("RegionPixel", ref compiledRegions, ref regionPixel);
+                    DrawPass(image, clientView, targetRenderView, dstSize, ref data, shader);
                 }
                 finally
                 {
-                    // Leave no reference to the capture frame or swap-chain
-                    // buffer on the context. ResizeBuffers can run immediately.
-                    IntPtr empty = IntPtr.Zero;
-                    setImages(context, 0, 1, ref empty);
-                    if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref empty);
-                    setTargets(context, 0, ref empty, IntPtr.Zero);
-                    setSamplers(context, 0, 1, ref empty);
-                    setConstants(context, 0, 1, ref empty);
-                    setPs(context, IntPtr.Zero, IntPtr.Zero, 0);
-                    setVs(context, IntPtr.Zero, IntPtr.Zero, 0);
                     Release(ref clientView);
                     Release(ref temporary);
                 }
+            }
+        }
+
+        private void DrawPass(IntPtr image, IntPtr clientView, IntPtr targetRenderView, Size dstSize,
+                              ref Uniforms data, IntPtr shader)
+        {
+            try
+            {
+                update(context, constants, 0, IntPtr.Zero, ref data, 0, 0);
+                var viewport = new Viewport { Width = dstSize.Width, Height = dstSize.Height, MaxDepth = 1f };
+                setViewports(context, 1, ref viewport);
+                setRasterizer(context, IntPtr.Zero);
+                setLayout(context, IntPtr.Zero);
+                setTopology(context, 4); // TRIANGLELIST
+                setBlend(context, IntPtr.Zero, IntPtr.Zero, UInt32.MaxValue);
+                setGs(context, IntPtr.Zero, IntPtr.Zero, 0);
+                setVs(context, vertex, IntPtr.Zero, 0);
+                setPs(context, shader, IntPtr.Zero, 0);
+                setTargets(context, 1, ref targetRenderView, IntPtr.Zero);
+                setConstants(context, 0, 1, ref constants);
+                setSamplers(context, 0, 1, ref sampler);
+                setImages(context, 0, 1, ref image);
+                if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref clientView);
+                draw(context, 3, 0);
+            }
+            finally
+            {
+                // Leave no reference to the capture frame or swap-chain
+                // buffer on the context. ResizeBuffers can run immediately.
+                IntPtr empty = IntPtr.Zero;
+                setImages(context, 0, 1, ref empty);
+                if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref empty);
+                setTargets(context, 0, ref empty, IntPtr.Zero);
+                setSamplers(context, 0, 1, ref empty);
+                setConstants(context, 0, 1, ref empty);
+                setPs(context, IntPtr.Zero, IntPtr.Zero, 0);
+                setVs(context, IntPtr.Zero, IntPtr.Zero, 0);
             }
         }
 
@@ -460,9 +581,14 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             data.BottomAmount = (100 - regions.Bottom) / 100f;
             data.FooterAmount = (100 - regions.Footer) / 100f;
             data.ToolsAmount = (100 - regions.Tools) / 100f;
-            data.InkR = regions.TextArgb == 0 ? -1f : ((regions.TextArgb >> 16) & 255) / 255f;
-            data.InkG = ((regions.TextArgb >> 8) & 255) / 255f;
-            data.InkB = (regions.TextArgb & 255) / 255f;
+            SetInk(ref data, regions.TextArgb);
+        }
+
+        private static void SetInk(ref Uniforms data, int argb)
+        {
+            data.InkR = argb == 0 ? -1f : ((argb >> 16) & 255) / 255f;
+            data.InkG = ((argb >> 8) & 255) / 255f;
+            data.InkB = (argb & 255) / 255f;
         }
 
         private void EnsureScratch(uint width, uint height)
@@ -485,7 +611,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             byte[][] code;
             lock (compileGate)
             {
-                if (compiled == null) compiled = CompilePrograms(false);
+                if (compiled == null) compiled = CompilePrograms(null);
                 code = compiled;
             }
             var vs = Method<CreateShader>(device, 12);
@@ -495,21 +621,21 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             Check(ps(device, code[2], (UIntPtr)code[2].Length, IntPtr.Zero, out basePixel), "BasePixel");
         }
 
-        private IntPtr RegionShader()
+        private IntPtr OptionalPixel(string entry, ref byte[] cache, ref IntPtr shader)
         {
             // Keep shader compilation and the additional per-pixel work off
             // the default, single-opacity path.
-            if (regionPixel != IntPtr.Zero) return regionPixel;
+            if (shader != IntPtr.Zero) return shader;
             lock (compileGate)
             {
-                if (compiledRegions == null) compiledRegions = CompilePrograms(true)[0];
+                if (cache == null) cache = CompilePrograms(entry)[0];
             }
-            Check(Method<CreateShader>(device, 15)(device, compiledRegions, (UIntPtr)compiledRegions.Length,
-                IntPtr.Zero, out regionPixel), "RegionPixel");
-            return regionPixel;
+            Check(Method<CreateShader>(device, 15)(device, cache, (UIntPtr)cache.Length,
+                IntPtr.Zero, out shader), entry);
+            return shader;
         }
 
-        private static byte[][] CompilePrograms(bool regionsOnly)
+        private static byte[][] CompilePrograms(string optionalPixel)
         {
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "d3dcompiler_47.dll");
             IntPtr dll = LoadLibraryEx(path, IntPtr.Zero, 0x800); // LOAD_LIBRARY_SEARCH_SYSTEM32
@@ -519,7 +645,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 var address = GetProcAddress(dll, "D3DCompile");
                 if (address == IntPtr.Zero) throw new EntryPointNotFoundException("D3DCompile");
                 var compile = (Compile)Marshal.GetDelegateForFunctionPointer(address, typeof(Compile));
-                if (regionsOnly) return new[] { CompileShader(compile, "RegionPixel", "ps_4_0") };
+                if (optionalPixel != null) return new[] { CompileShader(compile, optionalPixel, "ps_4_0") };
                 return new[] {
                     CompileShader(compile, "Vertex", "vs_4_0"),
                     CompileShader(compile, "Pixel", "ps_4_0"),
@@ -534,7 +660,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             IntPtr code = IntPtr.Zero, errors = IntPtr.Zero;
             try
             {
-                byte[] text = Encoding.ASCII.GetBytes(Shader);
+                byte[] text = Encoding.ASCII.GetBytes(entry == "InkPixel" ? InkShader : Shader);
                 int hr = compile(text, (UIntPtr)text.Length, null, IntPtr.Zero, IntPtr.Zero, entry, profile,
                     0x8000, 0, out code, out errors); // D3DCOMPILE_OPTIMIZATION_LEVEL3
                 if (hr < 0 && errors != IntPtr.Zero)
@@ -557,6 +683,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 Release(ref scratch);
                 Release(ref constants);
                 Release(ref sampler);
+                Release(ref inkPixel);
                 Release(ref regionPixel);
                 Release(ref basePixel);
                 Release(ref pixel);
@@ -618,6 +745,11 @@ float4 RegionPixel(Interpolated input) : SV_Target {
         {
             internal float Left, Top, Width, Height, MinDepth, MaxDepth;
         }
+        [StructLayout(LayoutKind.Sequential)] private struct ClearColor
+        {
+            internal float Red, Green, Blue, Alpha;
+        }
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void ClearView(IntPtr c, IntPtr target, ref ClearColor rgba);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CreateBuffer(IntPtr d, ref BufferDesc desc, IntPtr init, out IntPtr buffer);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CreateTexture(IntPtr d, ref TextureDesc desc, IntPtr init, out IntPtr tex);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int UploadTexture(IntPtr d, ref TextureDesc desc, ref Subresource init, out IntPtr tex);

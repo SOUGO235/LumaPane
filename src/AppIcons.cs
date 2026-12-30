@@ -38,7 +38,7 @@ namespace LumaPane
 
         internal static BitmapSource Get(string app, int pixels)
         {
-            if (pixels < 1 || (app != "codex" && app != "claude" && app != "antigravity")) return null;
+            if (pixels < 1 || !PluginApi.Host(app)) return null;
             pixels = Math.Min(256, pixels);
             string key = app + pixels.ToString(CultureInfo.InvariantCulture);
             BitmapSource cached;
@@ -77,7 +77,7 @@ namespace LumaPane
 
         private static BitmapSource Load(string app, int pixels)
         {
-            if (app != "antigravity")
+            if (app == "codex" || app == "claude")
             {
                 try
                 {
@@ -88,7 +88,8 @@ namespace LumaPane
                 catch (Exception) { } // Older Windows release or an app being updated.
             }
 
-            string name = app == "codex" ? "Codex" : app == "claude" ? "Claude" : "Antigravity";
+            string name = app == "codex" ? "Codex" : app == "claude" ? "Claude" :
+                app == "deepseek" ? "DeepSeek Harness" : "Antigravity";
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             foreach (var root in new[] { Path.Combine(local, "Programs"), programs, local })

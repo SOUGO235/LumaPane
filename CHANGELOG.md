@@ -4,6 +4,13 @@
 
 <a id="zh-cn"></a>
 
+## [0.2.5](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5) · 2026-12-30 · Windows x64
+
+- 新增 **DeepSeek Harness** Windows 桌面支持。右上角抽屉可直接换壁纸。在桌面伴侣中安装本地插件后，还能从 DeepSeek 侧栏底部打开右侧面板。四端独立保存壁纸、分区和文字颜色。
+- 修复普通模式选色后只保存、不显示的问题。**普通模式和浅色增强** 支持独立的文字着色授权。选择预设或确认拾色后，已授权且可见的客户端可直接显示自选色，无需打底或调试启动。
+- 桌面伴侣、快捷抽屉和面板显示授权、等待、暂停和实际着色状态。**恢复默认** 停止着色，**撤销着色授权** 同时取消该客户端普通模式的权限。清空、暂停、最小化或完全遮挡时停止处理窗口。
+- 着色只在本机 GPU 上处理经授权的主窗口，不读取会话文本，不保存或上传画面。算法按对比度识别近灰色笔画，可能漏掉小字、影响同色图标并增加显卡负载。
+
 ## [0.2.4](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4) · 2026-12-30 · Windows x64
 
 - Codex、Claude Code 和 Antigravity 可分别保存**客户端文字颜色**。在完整窗口、快捷抽屉或内嵌面板中选色、输入 `#RRGGBB` 或恢复默认。普通模式只预选。Codex 和 Antigravity 页面分层直接应用文字样式。三端授权打底后可为近中性文字着色，部分图标也可能变色。
@@ -120,6 +127,13 @@
 页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
 
 <a id="en"></a>
+
+## [0.2.5](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5) · 2026-12-30 · Windows x64
+
+- Added **DeepSeek Harness** for Windows. Use the quick drawer or install the local bundle from the companion to open a right-hand panel from the DeepSeek sidebar. Each of the four clients retains its own wallpaper, regions and text color.
+- Fixed color selections being saved with no visible effect in standard mode. **Standard and light-enhanced modes** now support per-client text tinting. Approve once, then pick a preset or confirm a color while the wallpaper is visible. No underlay or debugging session is required.
+- The companion, drawer and embedded panels report permission, first-frame wait, pause and active tinting states. Restore the default to stop tinting, or revoke the client's permission separately. Clearing, pausing, minimizing or fully covering a window stops processing.
+- Tinting processes authorized main windows on the local GPU. LumaPane does not read conversation text or store or upload frames. Contrast detection can miss small text, tint neutral icons and increase GPU use.
 
 ## [0.2.4](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4) · 2026-12-30 · Windows x64
 

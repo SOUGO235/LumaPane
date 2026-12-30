@@ -87,6 +87,14 @@ namespace LumaPane
                     layout.Assets = Ag020Assets.Concat(new[] { AgSkill }).ToArray();
                     layout.Directories = new[] { "bin", "skills", @"skills\lumapane" };
                 }
+                else if (app == "deepseek")
+                {
+                    // Keep our inventory out of the application-owned DSH profile.
+                    layout.Root = Path.Combine(Root(home), ".lumapane");
+                    layout.Parent = Path.Combine(layout.Root, "deepseek");
+                    layout.Assets = new[] { "package.json", "cordis.patch.yml", "index.js", "client.js", Binary };
+                    layout.Directories = new[] { "bin" };
+                }
                 else throw new ArgumentException("不支持的插件目标。", "app");
                 layout.Folder = Path.Combine(layout.Parent, "lumapane");
                 // Leave room for the longest asset and an adjacent transaction directory.
@@ -105,7 +113,7 @@ namespace LumaPane
                 return (attrs & FileAttributes.Directory) == 0 ? 1 : 2;
             }
 
-            private static void ValidateDirectory(string path)
+            internal static void ValidateDirectory(string path)
             {
                 var chain = new Stack<string>();
                 for (string folder = path; folder != null; folder = Path.GetDirectoryName(folder)) chain.Push(folder);

@@ -209,6 +209,23 @@ namespace LumaPane
         {
             var reply = PluginCommand(host, req);
             string action = (string)req["action"];
+            if (action == "appearance" && Object.Equals(req["field"], "textColor") &&
+                reply.ContainsKey("textStatus") && Object.Equals(reply["textStatus"], "waiting") && manager.Count[host] > 0)
+            {
+                // First frame arrival is asynchronous. Keep the dispatcher free
+                // and never report another selection's frame as this request's.
+                var p = settings.Profiles[host];
+                string color = p.TextColor, project = p.Project;
+                for (int attempt = 0; attempt < 6 && TextStatus(host) == "waiting"; ++attempt)
+                {
+                    await Task.Delay(60);
+                    if (disposed || quitting || p != settings.Profiles[host] || !p.Enabled || p.Project != project ||
+                        p.TextColor != color || Appearance.Mode(p) != "overlay" || !p.TextAllowed)
+                        return PluginApi.Failure("当前选择已变化，请刷新面板。");
+                }
+                reply = PanelStatus(host, req);
+                reply["message"] = PluginApi.ColorMessage(p, TextStatus(host));
+            }
             if (action == "status" && Object.Equals(reply["ok"], true) &&
                 (DateTime.UtcNow - lastAudioPoll).TotalSeconds >= 1)
             {

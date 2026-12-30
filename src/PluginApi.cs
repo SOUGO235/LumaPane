@@ -49,7 +49,7 @@ namespace LumaPane
             return new JavaScriptSerializer { MaxJsonLength = 1024 * 1024, RecursionLimit = 18 };
         }
 
-        internal static bool Host(string id) { return id == "claude" || id == "codex" || id == "antigravity"; }
+        internal static bool Host(string id) { return id == "claude" || id == "codex" || id == "antigravity" || id == "deepseek"; }
 
         // One bounded stdin request for Claude Code Mods. Redirected standard
         // handles also work with the Windows GUI subsystem, without a console.
@@ -153,6 +153,8 @@ namespace LumaPane
         {
             result.Remove("appearance");
             result.Remove("overlayHidden");
+            result.Remove("textAllowed");
+            result.Remove("textStatus");
             if (live == null || !live.ContainsKey("active") || !live.ContainsKey("enabled")) return;
             bool same = Object.Equals(result["active"], live["active"]) && Object.Equals(result["enabled"], live["enabled"]);
             foreach (string key in new[] {
@@ -166,7 +168,15 @@ namespace LumaPane
                 if (live.TryGetValue(key, out value)) result[key] = value;
                 else result.Remove(key);
             }
-            if (same && live.ContainsKey("appearance")) result["appearance"] = live["appearance"];
+            if (same && live.ContainsKey("appearance"))
+            {
+                result["appearance"] = live["appearance"];
+                if (live.ContainsKey("textAllowed") && live.ContainsKey("textStatus"))
+                {
+                    result["textAllowed"] = live["textAllowed"];
+                    result["textStatus"] = live["textStatus"];
+                }
+            }
         }
 
         private static int OptionalOpacity(Dictionary<string, object> req, string name, int fallback)
@@ -262,12 +272,17 @@ namespace LumaPane
             return "界面底色不透明度 " + profile.PanelOpacity + "%。";
         }
 
-        internal static string ColorMessage(Profile p, string target)
+        internal static string ColorMessage(Profile p, string state)
         {
             if (String.IsNullOrEmpty(p.TextColor)) return "已恢复客户端默认文字颜色。";
             if (Appearance.Mode(p) == "overlay")
-                return target == "claude" ? "已保存文字颜色，授权并开启壁纸打底后生效。" :
-                    "已保存文字颜色，开启页面分层或授权壁纸打底后生效。";
+            {
+                if (!p.TextAllowed) return "已预选颜色。请在桌面伴侣的「客户端文字颜色」中点「允许着色」。";
+                if (state == "unavailable") return "暂时无法为窗口着色，请检查窗口后重新选色。";
+                if (state == "waiting") return "已选择 " + p.TextColor + "，等待窗口就绪。";
+                if (state == "paused") return "已保存文字颜色，恢复显示后生效。";
+                return "已为当前客户端应用 " + p.TextColor + "。";
+            }
             if (p.Hidden) return "已保存文字颜色，显示壁纸后生效。";
             return "已保存客户端文字颜色 " + p.TextColor + "。";
         }
@@ -432,6 +447,12 @@ namespace LumaPane
     {
         private bool awaitingWeb;
         private int playRequest;
+        private Dictionary<string,object> PanelStatus(string host, Dictionary<string,object> request)
+        {
+            var result = PluginCatalog.Query(host, request, settings, library);
+            if (result.ContainsKey("textStatus")) result["textStatus"] = TextStatus(host);
+            return result;
+        }
         internal Dictionary<string, object> PluginCommand(string host, Dictionary<string, object> req)
         {
             if (disposed || isolated || quitting) return PluginApi.Failure("渲染服务已停止。");
@@ -440,6 +461,8 @@ namespace LumaPane
             try
             {
                 string message;
+                if (target == host && (action == "status" || action == "appearance"))
+                    manager.CheckTextPermission(target);
                 if (target == host && settings.Profiles[target].BaseAllowed &&
                     (action == "status" || action == "appearance" || req.ContainsKey("baseMode")) &&
                     !manager.CheckPermission(target) && action != "status")
@@ -450,7 +473,7 @@ namespace LumaPane
                     {
                         if (settings.Profiles[target].PageLayer && !manager.PageActive(target))
                             return PluginApi.Failure("分层会话已结束，请刷新面板。");
-                        return PluginCatalog.Query(host, req, settings, library);
+                        return PanelStatus(host, req);
                     }
                     return new Dictionary<string, object> { { "ok", true } };
                 }
@@ -545,7 +568,7 @@ namespace LumaPane
                             Indicate();
                         }
                         message = action == "appearance" && (string)req["field"] == "textColor" ?
-                            PluginApi.ColorMessage(profile, target) :
+                            PluginApi.ColorMessage(profile, TextStatus(target)) :
                             settings.Paused ? "已保存显示设置，恢复播放后生效。" :
                             action == "appearance" ? "已保存分区设置。" :
                             action == "surface" ? "已调整页面分层。" :
@@ -589,7 +612,7 @@ namespace LumaPane
                     else return PluginApi.Failure("不支持的插件操作。");
                 }
                 Save();
-                var result = PluginCatalog.Query(host, req, settings, library);
+                var result = PanelStatus(host, req);
                 result["message"] = message;
                 return result;
             }

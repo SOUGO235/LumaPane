@@ -72,6 +72,7 @@ namespace LumaPane.Tests
                 Override(new Fixture(Path.Combine(root, "d")));
                 Links(new Fixture(Path.Combine(root, "e")));
                 UpgradeAg020(new Fixture(Path.Combine(root, "f")));
+                DeepSeek(new Fixture(Path.Combine(root, "dsh")));
                 NestedSkills(new Fixture(Path.Combine(root, "g")));
                 Check(!Directory.EnumerateDirectories(root, ".lp-*", SearchOption.AllDirectories).Any(),
                       "transaction directories left behind");
@@ -93,6 +94,50 @@ namespace LumaPane.Tests
                 input.CopyTo(copy);
                 Check(copy.ToArray().SequenceEqual(File.ReadAllBytes(path)), "asset mismatch " + name);
             }
+        }
+
+        private static void DeepSeek(Fixture f)
+        {
+            const string app = "deepseek";
+            string target = Path.Combine(f.Home, @".lumapane\deepseek\lumapane");
+            string profile = Path.Combine(f.Home, @".dsh\profiles\desktop");
+            string manifest = Path.Combine(profile, "package.json");
+            Check(f.Setup.State(app) == "missing" && DeepSeekPlugin.Registration(profile, target) == "unavailable",
+                "DSH missing");
+            f.Setup.Install(app);
+            Check(f.Setup.State(app) == "installed" && !Directory.Exists(profile), "DSH managed files only");
+            foreach (string name in new[] { "package.json", "index.js", "client.js", "cordis.patch.yml" })
+                Check(File.Exists(Path.Combine(target, name)), "DSH inventory");
+            var json = new JavaScriptSerializer();
+            var pkg = (Dictionary<string, object>)json.DeserializeObject(File.ReadAllText(Path.Combine(target,"package.json")));
+            Check((string)pkg["name"] == DeepSeekPlugin.Package && (string)pkg["version"] == "0.2.5" &&
+                !pkg.ContainsKey("scripts"), "DSH local package");
+            Action<string,bool> profileData = (spec, enabled) => {
+                var deps = new Dictionary<string, string>();
+                if (spec != null) deps[DeepSeekPlugin.Package] = spec;
+                Write(manifest, json.Serialize(new { name = "dsh-profile-desktop", @private = true, dependencies = deps,
+                    dsh = new { profile = new { bundles = enabled ? new[] { DeepSeekPlugin.Package } : new string[0] } } }));
+            };
+            profileData(null, false);
+            Check(DeepSeekPlugin.Registration(profile, target) == "missing", "DSH unregistered bundle");
+            profileData("link:" + target.Replace('\\','/'), true);
+            Check(DeepSeekPlugin.Registration(profile, target) == "installed", "DSH registered link");
+            profileData("link:../../../.lumapane/deepseek/lumapane", false);
+            Check(DeepSeekPlugin.Registration(profile, target) == "disabled", "DSH disabled link");
+            profileData("link:../other", true);
+            Check(DeepSeekPlugin.Registration(profile, target) == "conflict", "DSH foreign link");
+            profileData("1.0.0", true);
+            Check(DeepSeekPlugin.Registration(profile, target) == "conflict", "DSH registry package");
+            Write(f.Source, "fixture 2");
+            Check(f.Setup.State(app) == "outdated", "DSH version");
+            f.Setup.Install(app);
+            string js = Path.Combine(target, "client.js");
+            byte[] original = File.ReadAllBytes(js);
+            Write(js, "edited");
+            Conflict(f.Setup, app);
+            File.WriteAllBytes(js, original);
+            f.Setup.Remove(app);
+            Check(!Directory.Exists(target) && File.Exists(manifest), "DSH removal scope");
         }
 
         private static void Lifecycle(Fixture f)
@@ -119,7 +164,7 @@ namespace LumaPane.Tests
                 Resource(Path.Combine(f.AgPath, AgSkill), "LumaPane.antigravity.skills.lumapane.SKILL.md");
                 var manifest = new JavaScriptSerializer().DeserializeObject(
                     File.ReadAllText(Path.Combine(f.AgPath, "plugin.json"))) as Dictionary<string, object>;
-                Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == "0.2.4" &&
+                Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == "0.2.5" &&
                     ((object[])manifest["suggestedPrompts"]).Contains("/lumapane"), "picker entry prompt and version");
                 string skill = File.ReadAllText(Path.Combine(f.AgPath, AgSkill)).Replace("\r\n", "\n");
                 Check(skill.StartsWith("---\nname: lumapane\ndescription: ", StringComparison.Ordinal) &&

@@ -16,11 +16,11 @@
 
 如果只收到文字，请先检查插件是否已启用，再试全页入口。缺少内嵌界面支持时，`open_lumapane` 默认不会自动弹出 Windows 选择器，可手动运行 `LumaPane.exe`。面板中断时点 **重新连接**，它只检查状态，不会重做上一项操作。仍未连接时关闭面板再打开。松开滑块时，面板会提交尚未发送的最后一个数值。
 
-### 全局播放设置 · 0.2.4
+### 全局播放设置 · 0.2.5
 
 展开 **Wallpaper Engine 播放**。**音量**（0%–100%）和 **静音** 会影响整个 Wallpaper Engine，包括桌面壁纸。静音保留原音量，调至 0% 静音，调高恢复。系统主音量和其他应用不变，Windows 混音器可能保留修改。快速拖动后以最后一次调整为准，若显示等待音频确认，请先检查引擎是否在播放有声壁纸。
 
-**全局画质上限** 可选 720p、1080p（新配置默认）、1440p 或 4K。自动平衡默认开启，三端共用所选上限。持续高负载时可临时降档，有足够余量后逐档恢复。切档会重新加载动态壁纸。在桌面伴侣的 **客户端插件 → 播放与窗口** 关闭自动平衡后，可用 **全局渲染精度** 固定档位。 动态页面分层仅在实际渲染为 4K 时传送 3840 × 2160 帧，其他档位传送 1280 × 720 帧。
+**全局画质上限** 可选 720p、1080p（新配置默认）、1440p 或 4K。自动平衡默认开启，四端共用所选上限。持续高负载时可临时降档，有足够余量后逐档恢复。切档会重新加载动态壁纸。在桌面伴侣的 **客户端插件 → 播放与窗口** 关闭自动平衡后，可用 **全局渲染精度** 固定档位。 动态页面分层仅在实际渲染为 4K 时传送 3840 × 2160 帧，其他档位传送 1280 × 720 帧。
 
 从 0.2.0、0.2.1、0.2.2 或 0.2.3 升级时，安装器会核验旧版受管文件和安装记录。核验通过后点 **更新**。如提示冲突，请先检查并备份手动改动。
 
@@ -28,12 +28,12 @@
 
 点 **浏览本机壁纸**，选中 Codex 当前已应用的壁纸。新控件只编辑本客户端，终端目标不可用。若控件缺失，请同步更新桌面伴侣和插件，再刷新面板。
 
-- **普通 / 浅色增强** 无需捕获客户端画面。打开 **分区调节** 后，各区独立调节壁纸不透明度（0%–85%），数值越高壁纸越明显。
+- **普通 / 浅色增强** 仅显示壁纸时无需捕获客户端画面。打开 **分区调节** 后，各区独立调节壁纸不透明度（0%–85%），数值越高壁纸越明显。
 - **壁纸打底** 需先在桌面伴侣为 Codex 单独授权并启用。此模式在本机 GPU 处理整个客户端窗口，不保存或上传捕获画面。打开 **分区调节** 后，各区调整底色不透明度（0%–100%），数值越低壁纸越明显。处理敏感内容前请关闭打底。
 
 两种方式都可分别调节主区、侧栏、顶部栏、输入框、底栏和右栏。在 **分区边界** 按窗口比例对齐。左右栏占满全高，右栏默认宽 0%，调宽后才可见。输入框居中，宽度和高度可调，两侧归主区。
 
-在 **客户端文字颜色** 里点预设色，或用拾色器选色、输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。普通和浅色增强只保存选择。已授权的打底可给近中性文字着色，颜色相近的图标也可能变化。打底全部区域设为 100% 时不显示自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。
+在 **客户端文字颜色** 里点预设色，或用拾色器选色、输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。0.2.5 中，先在桌面伴侣点 **允许着色**，普通和浅色增强即可在本机 GPU 上着色，可随时撤销。已授权的打底可给近中性文字着色，颜色相近的图标也可能变化。打底全部区域设为 100% 时不显示自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。
 
 ### 页面分层（实验）
 
@@ -63,7 +63,7 @@ With the plugin installed and enabled, choose **客户端插件 → Codex → �
 
 If you only get a text reply, check that the plugin is enabled and try the full page. Without embedded UI support, `open_lumapane` leaves the Windows picker closed by default. You can open `LumaPane.exe` manually. If the panel disconnects, select **重新连接** (Reconnect). This checks the current state without repeating the previous action. If needed, close and reopen the panel. When you release a slider, the panel submits the final value if it is still pending.
 
-### Global playback · 0.2.4
+### Global playback · 0.2.5
 
 Expand **Wallpaper Engine 播放** (Playback). **音量** (Volume, 0–100%) and **静音** (Mute) affect all of Wallpaper Engine, including desktop wallpaper. Mute preserves the previous level. Setting 0% mutes, and raising the level restores sound. System master volume and other apps stay unchanged. Windows may retain mixer changes. After a rapid drag, the last adjustment takes priority. If audio confirmation is pending, check that a wallpaper with sound is playing.
 
@@ -75,12 +75,12 @@ To migrate from 0.2.0, 0.2.1, 0.2.2 or 0.2.3, let the installer verify the manag
 
 Select **浏览本机壁纸** (Browse local wallpapers) and choose the wallpaper currently applied to Codex. The new controls edit this client directly and are unavailable for terminal targets. If missing, update the companion and plugin, then refresh the panel.
 
-- **Standard mode and light enhancement** require no client capture. Enable **分区调节** (Regions) to adjust wallpaper opacity independently from 0% to 85%. Higher values show more wallpaper.
+- **Standard mode and light enhancement** require no client capture for wallpaper alone. Enable **分区调节** (Regions) to adjust wallpaper opacity independently from 0% to 85%. Higher values show more wallpaper.
 - **Underlay** requires separate approval for Codex in the companion. Enable **壁纸打底** (Underlay) there. The local GPU processes the entire client window without saving or uploading captured frames. Enable **分区调节** to adjust each region’s background opacity from 0% to 100%. Lower values show more wallpaper. Disable underlay before handling sensitive content.
 
 Both modes support the main area, sidebar, top bar, composer, bottom bar and right panel. Under **分区边界** (Region boundaries), align them by window proportions. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. The centered composer has adjustable width and height. Its margins belong to the main area.
 
-For **客户端文字颜色** (Client text color), select a preset. To use a custom color, choose one with the picker or enter a `#RRGGBB` value such as `#E6EDF3`, then click **应用** (Apply). Select **恢复默认** (Restore default) to clear the color. Standard mode and light enhancement only save the choice. An authorized underlay tints near-neutral text and may affect similar icons. Setting all background opacities to 100% also hides the tint. Page layers style body text in supported areas and skip code, links and buttons.
+For **客户端文字颜色** (Client text color), select a preset. To use a custom color, choose one with the picker or enter a `#RRGGBB` value such as `#E6EDF3`, then click **应用** (Apply). Select **恢复默认** (Restore default) to clear the color. In 0.2.5, choose **允许着色** in the desktop companion to tint neutral text in standard mode and light enhancement on the local GPU. Revoke access there at any time. An authorized underlay tints near-neutral text and may affect similar icons. Setting all background opacities to 100% also hides the tint. Page layers style body text in supported areas and skip code, links and buttons.
 
 ### Experimental page layers
 

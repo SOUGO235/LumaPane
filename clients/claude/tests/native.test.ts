@@ -1283,6 +1283,36 @@ test('overlay zones use bounded single edits on a narrow desktop and retain the 
   await ui.unmount()
 })
 
+test('ordinary tint reports active, unavailable, and revoked states without changing permissions', async ($, on) => {
+  const writes: any[] = []
+  const appearance = { ...APPEARANCE }
+  const status = { ...STATUS, active: ID, enabled: true, appearance, textAllowed: true, textStatus: 'default' }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    writes.push(req)
+    appearance.textColor = req.value
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /已允许着色/ })).toBeDefined()
+  status.textStatus = 'active'
+  await ui.select({ key: 'textPreset', value: '#FFFFFF' })
+  expect(await ui.find({ type: 'Text', text: /文字着色已生效/ })).toBeDefined()
+  status.textStatus = 'unavailable'
+  await ui.input({ key: 'textColor', text: '#112233' })
+  expect(await ui.find({ type: 'Text', text: /暂不可用/ })).toBeDefined()
+  status.textAllowed = false
+  status.textStatus = 'permission'
+  await ui.press({ key: 'resetTextColor' })
+  expect(await ui.find({ type: 'Text', text: /当前仅预选/ })).toBeDefined()
+  expect(writes).toEqual(['#FFFFFF', '#112233', ''].map(c => liveEdit('overlay', 'textColor', c)))
+  await ui.unmount()
+})
+
 test('client text presets, custom RGB and reset are explicit and do not grant capture or touch the session theme', async ($, on) => {
   const writes: any[] = []
   const appearance = { ...APPEARANCE }

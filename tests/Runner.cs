@@ -48,7 +48,11 @@ namespace LumaPane.Tests
                         break;
                     case "--gpu-tests": Check("GPU source switching and recovery", GpuRuntimeTests.Run); break;
                     case "--base-tests": Check("authorized desktop backgrounds", BaseClientTests.Run); break;
+                    case "--ink-tests":
+                        Check("ordinary text layer", OverlayInkTests.Run);
+                        break;
                     case "--light-tests":
+                        Check("ordinary text layer", OverlayInkTests.Run);
                         Check("D3D software pipeline", LightPainterTests.Run);
                         Check("D3D hardware pipeline", () => LightPainterTests.Run(1));
                         Check("light and background calibration", PlaybackTests.Modes);

@@ -18,7 +18,9 @@ namespace LumaPane
         private TextBlock zoneHint, colorHeading, colorHint, colorPlaceholder, pickerGlyph;
         private Border colorSample, colorField;
         private TextBox clientColorBox;
-        private Button chooseColorBtn, applyColorBtn, resetColorBtn;
+        private Button chooseColorBtn, applyColorBtn, resetColorBtn, textPermissionBtn;
+        private string shownTextStatus;
+        private bool shownTextAllowed;
         private string selectedZone = "main";
         private string appearanceApp, appearanceMode, appearanceProject, shownColor;
         private Profile appearanceProfile;
@@ -156,6 +158,10 @@ namespace LumaPane
             colorHint = new TextBlock { FontSize = 11, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetLiveSetting(colorHint, AutomationLiveSetting.Polite);
             colorPanel.Children.Add(colorHint);
+            textPermissionBtn = MakeFlatButton("允许着色", "普通模式文字着色", 11.5, new Thickness(6, 2, 6, 2));
+            textPermissionBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            textPermissionBtn.Click += (s, e) => EditClientColor(null);
+            colorPanel.Children.Add(textPermissionBtn);
             return colorPanel;
         }
 
@@ -173,6 +179,8 @@ namespace LumaPane
             chooseColorBtn.Background = Paint(isDark ? "#242B3D" : "#F2F4F8");
             chooseColorBtn.Foreground = Paint(isDark ? "#D7DEEF" : "#3D4452");
             resetColorBtn.Foreground = clientColorBox.CaretBrush = Paint(isDark ? "#9EB8FF" : "#3153C7");
+            textPermissionBtn.Foreground = resetColorBtn.Foreground;
+            textPermissionBtn.Background = Brushes.Transparent;
             applyColorBtn.Background = Paint(isDark ? "#334572" : "#EDF1FF");
             applyColorBtn.Foreground = Paint(isDark ? "#E6EDFF" : "#274BBF");
             StyleColorField();
@@ -219,6 +227,7 @@ namespace LumaPane
                 appearanceProject != (active ? p.Project : null) ||
                 overlayPanel.IsEnabled != (PluginApi.Host(app) && (!p.Enabled || active))) return true;
             if (appearanceProject != null && (shownColor != p.TextColor ||
+                (appearanceMode == "overlay" && (shownTextAllowed != p.TextAllowed || shownTextStatus != shell.TextStatus(app))) ||
                 (appearanceMode != "overlay" && shownHidden != p.Hidden))) return true;
             if (appearanceMode == "surface")
                 return (layerPanel.IsEnabled && layerSliders["area"].IsEnabled != p.PageLayer) ||
@@ -309,8 +318,13 @@ namespace LumaPane
         private void RefreshClientColor(Profile p, string mode)
         {
             shownHidden = p.Hidden;
+            shownTextAllowed = p.TextAllowed;
+            shownTextStatus = mode == "overlay" ? shell.TextStatus(app) : null;
+            textPermissionBtn.Visibility = mode == "overlay" ? Visibility.Visible : Visibility.Collapsed;
+            textPermissionBtn.Content = shownTextAllowed ? "撤销着色授权" : "允许着色";
+            AutomationProperties.SetName(textPermissionBtn, "普通模式文字着色 · " + textPermissionBtn.Content);
             colorHint.Text = mode == "overlay" ?
-                (app == "claude" ? "仅预选。授权壁纸打底后生效。" : "仅预选。分层或授权壁纸打底后生效。") :
+                Shell.ClientTextMessage(shownTextStatus, p) + " 本机 GPU 识别笔画，部分图标也可能着色。" :
                 mode == "base" ? (shownHidden ? "底色完全不透明，文字着色已暂停。" : "调整近中性色文字，也可能影响同色图标。") :
                 !p.PageLayer ? "文字色和底栏设置将在分层连接后生效。" :
                 shownHidden ? "壁纸遮罩为 100%，文字着色已暂停。" : "调整当前客户端的正文颜色。";
@@ -354,10 +368,30 @@ namespace LumaPane
 
         private void SetClientColor(string hex)
         {
-            if (!CanEditAppearance(appearanceMode) || !Appearance.ValidColor(hex)) return;
-            if (appearanceProfile.TextColor != hex && !WriteAppearance(appearanceMode, "textColor", hex)) return;
-            shownColor = null;
-            RefreshClientColor(shell.Settings.Profiles[app], appearanceMode);
+            if (Appearance.ValidColor(hex)) EditClientColor(hex);
+        }
+
+        // Only the explicit permission button passes null. Empty means reset.
+        private void EditClientColor(string hex)
+        {
+            if (!CanEditAppearance(appearanceMode)) return;
+            var p = appearanceProfile;
+            var owner = target;
+            int epoch = appearanceEpoch;
+            string mode = appearanceMode, id = app;
+            if (hex == null && (mode != "overlay" || shownTextAllowed != p.TextAllowed)) { RefreshAppearance(); return; }
+            Func<bool> current = () => !disposed && epoch == appearanceEpoch && target == owner && app == id &&
+                mode == appearanceMode && p == appearanceProfile && p == shell.Settings.Profiles[id] &&
+                p.Project == appearanceProject && ActiveProject(p) && Appearance.Mode(p) == mode;
+            bool wasPinned = pinned;
+            writingAppearance = pinned = true;
+            try
+            {
+                if (hex == null) shell.SetTextPermission(id, !shownTextAllowed, current);
+                else if (shell.SetLocalTextColor(id, mode, hex, current)) shownColor = null;
+            }
+            finally { writingAppearance = false; pinned = wasPinned; }
+            if (current()) RefreshClientColor(p, mode);
         }
 
         private sealed class ColorOwner : Forms.IWin32Window

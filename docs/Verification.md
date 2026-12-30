@@ -1,20 +1,21 @@
-# LumaPane · 首次验收 / First-run checklist
+# LumaPane 0.2.5 · 首次验收 / First-run checklist
 
 [中文](#中文) · [English](#english) · [安全与隐私 / Security and privacy](../SECURITY.md)
 
 ## 中文
 
-用一张已下载、能正常播放的内置动态壁纸和一个空白工作区测试。看实际客户端窗口，封面预览只能模拟效果。**想避开已登录会话的调试权限，三端都用原图标正常启动，跳过「分层启动」。** 普通模式无需捕获客户端画面。
+用一张已下载、能正常播放的内置动态壁纸和一个空白工作区测试。看实际客户端窗口，封面预览只能模拟效果。**想避开已登录会话的调试权限，四端都用原图标正常启动，跳过「分层启动」。** 普通模式使用默认字色时无需捕获客户端画面。
 
 - [ ] **接入。** 启动 Wallpaper Engine 和 `LumaPane.exe`，在 **客户端插件** 中安装或更新插件。保存工作，重启对应客户端。升级后核对之前选择的壁纸和不透明度。
 - [ ] **Codex 右栏。** 在本地新会话中从对话右侧的 **＋** 找到 **LumaPane**，确认对话仍然可见。点 **浏览本机壁纸**，翻页、收起，再打开。在新会话里选中 `$lumapane:lumapane` 也能请求打开。另测 **打开全页**，将两种入口分开验收。
 - [ ] **Claude Code。** 在桌面版的本地 **Code** 标签页输入 `/reload-plugins`，再试 `/lumapane` 和 `/open_lumapane`。选择一个标题，确认显示应用按钮。内置引擎 2.1.335 显示文字列表。
 - [ ] **Antigravity。** 在桌面 App 的侧面板点 **＋ → LumaPane**，确认能打开图库。另在新对话试 `/lumapane`。CLI 和 IDE 只显示文字指引。仅有文字回复、桌面伴侣窗口或“已安装”标记均不足以确认内嵌面板可用。
 - [ ] **实际播放。** 在桌面伴侣选一个客户端，取消 **改用静态封面**，选壁纸并点 **应用到…**。普通模式下把 **壁纸不透明度** 从 18% 调到 52%，壁纸应更明显，0% 时隐藏。调回 18%，检查滚动、输入和点击，确认其他客户端与桌面背景未变。
-- [ ] **打底授权（选测，三端）。** 在桌面伴侣点 **壁纸打底**，首次选 **否** 应保持关闭。如同意再开启。授权覆盖该客户端当前及未来的匹配主窗口，整个窗口画面在本机显卡处理，可能出现系统捕获边框。深色主题勾选 **深色界面**。
-- [ ] **普通分区。** 在三端分别开启 **分区调节**。确认主区、侧栏、顶部栏、输入框、底栏和右栏都可以独立调节。将右栏宽度从 0 调到 20%，输入框宽度调到 60%，检查输入框两侧沿用主区设置。主区调到 0% 后仍应看得到其他非零区域，所有可见区域都调到 0% 才隐藏。Windows 任务栏应保持原样。
+- [ ] **打底授权（选测，四端）。** 在桌面伴侣点 **壁纸打底**，首次选 **否** 应保持关闭。如同意再开启。授权覆盖该客户端当前及未来的匹配主窗口，整个窗口画面在本机显卡处理，可能出现系统捕获边框。深色主题勾选 **深色界面**。
+- [ ] **普通分区。** 在四端分别开启 **分区调节**。确认主区、侧栏、顶部栏、输入框、底栏和右栏都可以独立调节。将右栏宽度从 0 调到 20%，输入框宽度调到 60%，检查输入框两侧沿用主区设置。主区调到 0% 后仍应看得到其他非零区域，所有可见区域都调到 0% 才隐藏。Windows 任务栏应保持原样。
 - [ ] **分区打底（选测）。** 已确认授权后点 **恢复分区预设**。上述六区的界面底色应依次为 **20%、56%、38%、54%、54%、56%**。在 **区域边界** 核对默认左栏宽 24%，顶栏、输入框、底栏分别高 8%、18%、4%，右栏宽 0%。仅把输入框调到 100%，确认底栏不变。若从旧版已开启分区的配置升级，输入框与底栏初始应沿用原底部区域的底色和合计高度。
-- [ ] **插件与文字颜色。** 选中当前壁纸，设置客户端文字为 `#2871BC`，切换客户端核对独立保存，再恢复默认。普通模式只预选。授权打底时用深浅两种界面检查中性笔画，留意同色图标和小字。切换卡片、撤销授权或输入无效颜色后，旧操作不得改动其他壁纸或重启捕获。
+- [ ] **插件与文字颜色。** 选中当前壁纸，设置客户端文字为 `#2871BC`，切换客户端核对独立保存，再恢复默认。在普通模式确认未授权时仅预选，授权后直接生效，清空和撤销都能停止着色。授权打底时用深浅两种界面检查中性笔画，留意同色图标和小字。切换卡片、撤销授权或输入无效颜色后，旧操作不得改动其他壁纸或重启捕获。
+- [ ] **DeepSeek Harness。** 启动过一次后完全退出。安装并重新打开，确认左下角的 LumaPane 能打开右侧面板。选色、撤销和卸载均不应修改其他客户端的配置。可运行 `node tools/TestDeepSeek.mjs` 检查面板握手和访问控制。
 - [ ] **页面分层（选测）。** 在已确认的 Codex 或 Antigravity 工作区分别调整底栏、输入框和文字颜色。核对链接、按钮、代码高亮仍保留原色，恢复默认后不再覆盖文字颜色。切回兼容模式后，旧分层请求应失效。
 - [ ] **页面分层（选测，仅 Codex、Antigravity）。** 新进程仍可能使用已登录的资料，调试接口能访问会话。只在接受此权限时保存工作、从托盘彻底退出客户端，再点 **分层启动**。遇到签名警告请选 **否** 并检查安装。进入受支持的工作区后应用壁纸，分别试调会话区、侧栏、顶部栏和输入框。Codex 还可检查用户气泡和展开的工具面板。仅看到 **已连接 · 本机管道** 不能确认效果。
 - [ ] **帧率（选测）。** 动态分层时把 **动态壁纸帧率上限** 从 30 调到 60，每档等待几秒，看客户端名称下的读数。它统计约两秒内页面确认绘制的平均帧率，重复画面也可能计入。打底另有 **流畅打底 · 60 帧**。两种模式都可能受壁纸源和硬件限制。
@@ -44,17 +45,18 @@
 
 ## English
 
-Test with a downloaded, working animated Wallpaper Engine scene in an empty workspace. Check the actual client window. Cover previews are simulations. **To avoid debugger access to signed-in sessions, launch all three clients from their usual shortcuts and skip 分层启动.** Normal mode requires no client capture.
+Test with a downloaded, working animated Wallpaper Engine scene in an empty workspace. Check the actual client window. Cover previews are simulations. **To avoid debugger access to signed-in sessions, launch all four clients from their usual shortcuts and skip 分层启动.** Normal mode requires no client capture.
 
 - [ ] **Connect.** Start Wallpaper Engine and `LumaPane.exe`. Under **客户端插件**, install or update the plugins you need. Save work and restart those clients. After upgrading, check the existing wallpaper and opacity settings.
 - [ ] **Codex side panel.** In a new local conversation, open **+** on the right and choose **LumaPane**. Verify the conversation stays visible. Select **浏览本机壁纸**, page through the library, collapse it and reopen it. Also try the `$lumapane:lumapane` skill in a new conversation. Test **打开全页** (Open full page) separately.
 - [ ] **Claude Code.** In a local Desktop **Code** tab run `/reload-plugins`. Try both `/lumapane` and `/open_lumapane`. Select a title and check for an Apply button. The bundled 2.1.335 engine shows a text list.
 - [ ] **Antigravity.** In the desktop app's side panel, select **+ → LumaPane** and browse the library. Also try `/lumapane` in a new conversation. The CLI and IDE give text guidance only. A text reply, a companion window or an installation badge alone does not verify the embedded UI.
 - [ ] **Play.** In the companion, choose one client, clear **改用静态封面**, choose a wallpaper and click **应用到…**. In normal mode, raise **壁纸不透明度** from 18% to 52%. The wallpaper should become stronger and disappear at 0%. Return to 18%. Check scrolling, typing and clicking. Other clients and the desktop should be unchanged.
-- [ ] **Grant capture access (optional, all three).** Select **壁纸打底** in the companion. Decline with **否** first and confirm the option stays off. Enable it again only if you consent. Permission covers current and future matching main windows of that app. The local GPU processes the entire window. Windows may show a capture border. For a dark theme, check **深色界面**.
+- [ ] **Grant capture access (optional, all four).** Select **壁纸打底** in the companion. Decline with **否** first and confirm the option stays off. Enable it again only if you consent. Permission covers current and future matching main windows of that app. The local GPU processes the entire window. Windows may show a capture border. For a dark theme, check **深色界面**.
 - [ ] **Overlay regions.** In each client, enable **分区调节** and independently adjust the main area, left sidebar, top bar, input, footer and right sidebar. Increase the right sidebar width from 0% to 20% and narrow the input to 60%. The space beside the input should use the main setting. Other visible regions should keep displaying the wallpaper at 0% main opacity. Set every visible region to 0% to hide it. The Windows taskbar should remain unchanged.
 - [ ] **Underlay regions (optional).** With consent in place, click **恢复分区预设**. Expect **20%, 56%, 38%, 54%, 54% and 56%** background opacity in the order above. Check **区域边界** for a 24% left sidebar, 8% top bar, 18% input, 4% footer and 0% right sidebar. Set only the input to 100%. The footer should stay unchanged. Upgrading an existing split underlay should preserve the previous bottom strip’s opacity and combined height.
-- [ ] **Panels and text color.** Select the active wallpaper, set client text to `#2871BC`, switch clients to check independent storage and restore the default. Overlay only saves the choice. Check neutral text on light and dark backgrounds in authorized underlay, watching for tinted icons or missed fine print. Switching cards, revoking access or entering an invalid color should never let a pending edit change another wallpaper or restart capture.
+- [ ] **Panels and text color.** Select the active wallpaper, set client text to `#2871BC`, switch clients to check independent storage and restore the default. Verify that overlay only saves a color before consent, applies it after permission and stops when cleared or revoked. Check neutral text on light and dark backgrounds in authorized underlay, watching for tinted icons or missed fine print. Switching cards, revoking access or entering an invalid color should never let a pending edit change another wallpaper or restart capture.
+- [ ] **DeepSeek Harness.** Launch once, quit, install the bundle, restart and open the right panel from the sidebar. Check tinting, revocation and removal without affecting another client. Run `node tools/TestDeepSeek.mjs` for the handshake and access checks.
 - [ ] **Page layers (optional).** In a confirmed Codex or Antigravity workspace, change the footer, input and text color independently. Check links, controls and code highlighting for unintended recoloring. Restore the default and confirm the override is gone. After returning to compatibility mode, stale page commands should fail.
 - [ ] **Test page layers (optional, Codex and Antigravity only).** A fresh process can still use your signed-in profile. The debugging interface can access conversations. If you accept this, save work, fully quit the client from the tray and select **分层启动**. Decline signature warnings with **否** and check the installation. Apply a wallpaper in a supported workspace. Test conversation, sidebar, top bar and input backgrounds separately. Codex also has controls for user bubbles and the expanded tools pane. **已连接 · 本机管道** alone confirms only a connection.
 - [ ] **Check speed (optional).** In live page mode, change **动态壁纸帧率上限** from 30 to 60. Allow several seconds at each setting. The readout under the client name averages acknowledged page draws over about two seconds and may count repeats. GPU background mode has its own **流畅打底 · 60 帧** switch. The source and hardware can limit both modes.

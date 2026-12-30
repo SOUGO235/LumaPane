@@ -9,7 +9,7 @@ namespace LumaPane
 {
     // Window handles and overlays belong to this thread. Renderer startup,
     // shutdown and page-only cover decoding can run on background workers.
-    internal sealed class BackdropManager : IDisposable
+    internal sealed partial class BackdropManager : IDisposable
     {
         private readonly Preferences settings;
         private readonly LightDevice gpu = new LightDevice();
@@ -25,7 +25,7 @@ namespace LumaPane
         {
             Binding b;
             return bindings.TryGetValue(target, out b) && b.Window != null && b.Window.Visible
-                ? b.Window.Handle : IntPtr.Zero;
+                ? b.Window.Anchor : IntPtr.Zero;
         }
         internal int BaseFrames { get { return bindings.Values.Sum(b => b.Window.BaseFrames); } }
         internal int EnhancedCount { get { return bindings.Values.Count(b => b.Mode == 1 && b.Window.Presented); } }
@@ -274,11 +274,18 @@ namespace LumaPane
             if (disposed) return;
             Warning = null;
             foreach (string app in Preferences.Apps)
-                if (settings.Profiles[app].UseBase) CheckPermission(app);
+            {
+                var profile = settings.Profiles[app];
+                if (profile.UseBase) CheckPermission(app);
+                if (profile.UseInk) CheckTextPermission(app);
+            }
             // Revocation must take effect even if enumeration or a replacement
             // renderer fails. Stop client capture before doing any of that work.
             foreach (var b in bindings.Values)
             {
+                b.InkVisible = false;
+                if (b.Window.HasInk && (IsPaused || !settings.Profiles[b.Target.App].UseInk))
+                    b.Window.StopInk();
                 if (b.Mode != 2) continue;
                 Profile p = settings.Profiles[b.Target.App];
                 if (IsPaused || !p.Enabled || !p.UseBase || p.Hidden) b.Detach();
@@ -320,6 +327,7 @@ namespace LumaPane
             if (IsPaused) lastShown.Clear();
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var linked = new HashSet<IntPtr>();
+            var inkVisible = new HashSet<IntPtr>();
             var activePages = new HashSet<string>();
             foreach (var entry in pages.Where(pair => !pair.Value.Active).ToArray())
                 EndPage(entry.Key, false);
@@ -374,6 +382,9 @@ namespace LumaPane
                     if (why.Length == 0 && pageHidden) why = "页面已隐藏";
                     if (why.Length == 0 && settings.SleepWhenHidden &&
                         WindowCoverage.FullyCovered(target.Handle, Windows)) why = "窗口已被遮挡";
+                    if (profile.UseInk && why.Length == 0 && (settings.SleepWhenHidden ||
+                        !WindowCoverage.FullyCovered(target.Handle, Windows)))
+                        inkVisible.Add(target.Handle);
                     if (why.Length == 0) visible.Add(target);
                     else if (reason == null) reason = why;
                 }
@@ -475,6 +486,7 @@ namespace LumaPane
             // Keep the JPEG and drop the hidden Form and its full-size bitmap.
             foreach (var src in pool.Values)
                 if (src.Still != null && !bindings.Values.Any(b => b.Source == src)) src.ReleaseSurfaces();
+            foreach (var b in bindings.Values) b.InkVisible = inkVisible.Contains(b.Target.Handle);
             Sync();
             if (TrackingChanged != null) TrackingChanged(bindings.Count != 0 && !IsPaused);
         }
@@ -536,6 +548,7 @@ namespace LumaPane
                         b.Window.SyncRegions(p, mode == 1);
                     else b.Window.Sync(mode == 2 ? p.BaseStrength :
                         mode == 1 ? LightTone.Weight(p.Strength) : p.Strength, p.Fit, p.FocusOnly);
+                    SyncText(b, p);
                     if (mode == 2 && b.Window.Presented) State[b.Target.App] =
                         (p.BaseRegions ? "分区打底 · 主区 " : "壁纸打底 · 底色 ") + p.PanelOpacity + "%";
                     else if (mode != 2 && p.OverlayRegions && b.Window.Presented && !b.Source.GpuFailed)
@@ -668,6 +681,8 @@ namespace LumaPane
             internal Source Source;
             internal Overlay Window;
             internal bool CanShow, Blocked;
+            internal bool InkVisible;
+            internal int? InkFailure;
             internal int Mode; // -1 = detached, 0 = plain DWM, 1 = light, 2 = client background mask
 
             internal void Detach()
@@ -698,7 +713,7 @@ namespace LumaPane
         {
             // Never queue an unbounded number of synchronous starts behind the
             // engine command lock. Waiting entries use no worker and can be cancelled.
-            private static readonly SemaphoreSlim Starts = new SemaphoreSlim(5, 5); // three clients, terminal and preview
+            private static readonly SemaphoreSlim Starts = new SemaphoreSlim(5, 5); // bound simultaneous starts, including preview
             internal readonly Wallpaper Item;
             internal readonly int Width;
             internal LightLayer Light;

@@ -170,7 +170,7 @@ namespace LumaPane.Tests
             CheckOpacity(w, config, "codex", 18, "浅色预览");
             var all = (Button)w.FindName("LightingAll");
             Click(all);
-            Require(Preferences.Apps.Take(3).All(id => config.Profiles[id].LightBoost) &&
+            Require(Preferences.DesktopApps.All(id => config.Profiles[id].LightBoost) &&
                 !config.Profiles["terminal"].LightBoost && !config.Profiles.Values.Any(p => p.Enabled) &&
                 config.Profiles["claude"].Strength == 36 && config.Profiles["codex"].Strength == 18, "lighting does not apply or sync wallpapers");
             Click(all);
@@ -461,7 +461,13 @@ namespace LumaPane.Tests
             var scroll = (ScrollViewer)w.FindName("InspectorScroll");
             var editorBrush = hex.Foreground;
             Require(colors.IsVisible && p.TextColor == "" && hex.Text == "" && presets.Length > 0 && hint.IsVisible &&
-                hint.Text.Contains("授权") && hint.Text.Contains("打底") && hint.Text.Contains("分层"), "ordinary color disclosure");
+                hint.Text.Contains("GPU") && !p.TextAllowed, "ordinary color disclosure");
+            var textPermission = (Button)w.FindName("ClientTextPermission");
+            var textStatus = (TextBlock)w.FindName("ClientTextStatus");
+            Require(textPermission.IsVisible && (string)textStatus.Tag == "permission", "text consent controls");
+            Click(presets[0]);
+            Require(!p.TextAllowed && p.TextColor == "", "a color click granted silent permission");
+            p.TextAllowed = true; // Only this in-memory fixture is authorized.
             CheckReachable(scroll, hex, 52);
             // Only inspect the native picker button. Opening a modal OS dialog would break isolation.
             foreach (var button in new[] { apply, reset, (Button)w.FindName("ClientColorPick") }.Concat(presets))
@@ -483,8 +489,11 @@ namespace LumaPane.Tests
             ColorKey(hex, Key.Enter);
             var custom = Color.FromRgb(0xAB, 0x10, 0xC3);
             Require(!error.IsVisible && p.TextColor == "#AB10C3" && hex.Text == p.TextColor && hex.Foreground == editorBrush &&
-                !p.BaseAllowed && !p.UseBase && !p.PageOnly && !p.PageLayer && SampleColor(w, "RegionSampleText") != custom,
-                "ordinary color must be normalized, saved and inactive without permission");
+                !p.BaseAllowed && !p.UseBase && !p.PageOnly && !p.PageLayer && SampleColor(w, "RegionSampleText") == custom,
+                "ordinary color must preview without switching to underlay");
+            Click(textPermission);
+            Require(!p.TextAllowed && !p.BaseAllowed && p.TextColor == "#AB10C3" &&
+                SampleColor(w, "RegionSampleText") != custom, "revoke text alone, preserving color");
             SetCheck((CheckBox)w.FindName("BaseMode"), true);
             Require(!p.UseBase && !p.BaseAllowed && p.TextColor == "#AB10C3", "a saved color bypassed base consent");
             hex.Text = "#112233";
@@ -500,6 +509,7 @@ namespace LumaPane.Tests
             Click((Button)w.FindName("OverlayRegionReset"));
             Require(claude.Strength == 18 && claude.OverlayFooter == 18 && claude.InputWidth == 100 &&
                 p.InputWidth == 68 && p.OverlayFooter == 46, "resetting Claude overwrote Codex appearance");
+            claude.TextAllowed = true;
             hex.Text = preset.ToLowerInvariant();
             Click(apply);
             Require(config.Profiles["claude"].TextColor == preset, "applying a typed color failed on Claude");
@@ -990,6 +1000,12 @@ namespace LumaPane.Tests
                 var f = (WrapPanel)w.FindName("Filters");
                 var apps = (StackPanel)w.FindName("NavApps");
                 var tabs = (StackPanel)w.FindName("NavTerminal");
+                Require(apps.Children.Count == 4 && tabs.Children.Count == 1, "four desktop clients and one terminal");
+                Click((Button)apps.Children[3]);
+                Require(config.SelectedApp == "deepseek" && ((Button)w.FindName("Apply")).Content.ToString().Contains("DeepSeek") &&
+                    !config.Profiles["deepseek"].TextAllowed && !config.Profiles["deepseek"].PageLayer,
+                    "DeepSeek selection must have independent defaults");
+                Click((Button)apps.Children[2]);
                 Require(cards.Children.Count == 36, "page size");
                 Point first = ((FrameworkElement)cards.Children[0]).TranslatePoint(new Point(), cards);
                 Point third = ((FrameworkElement)cards.Children[2]).TranslatePoint(new Point(), cards);
@@ -1031,7 +1047,7 @@ namespace LumaPane.Tests
                 CheckOpacity(w, config, "terminal", 18, "浅色预览");
                 Require(config.SelectedApp == "terminal" && !((Button)w.FindName("All")).IsVisible, "terminal isolation");
                 Click((Button)w.FindName("Preferences"));
-                Require(((Panel)w.FindName("Plugins")).Children.Count == 3, "plugin entries");
+                Require(((Panel)w.FindName("Plugins")).Children.Count == 4, "plugin entries");
                 var levels = (Panel)w.FindName("Qualities");
                 var balance = (CheckBox)w.FindName("AutoBalance");
                 var qualityStatus = (TextBlock)w.FindName("QualityStatus");
@@ -1201,6 +1217,11 @@ namespace LumaPane
             RefreshAppearance();
             require(clientColorBox.Text == "#4fa9c3" && p.TextColor == "", "refresh lost or applied the unfinished drawer color");
             click(applyColorBtn);
+            require(!p.TextAllowed && p.TextColor == "" && textPermissionBtn.Visibility == Visibility.Visible,
+                "drawer silently authorized ordinary text");
+            p.TextAllowed = true;
+            RefreshAppearance();
+            click(applyColorBtn);
             require(p.TextColor == "#4FA9C3" && !p.BaseAllowed && !p.PageOnly && !p.PageLayer &&
                 ((SolidColorBrush)clientColorBox.Foreground).Color == lightInk,
                 "drawer color editing changed grants or mode");
@@ -1211,7 +1232,10 @@ namespace LumaPane
             require(zoneHint.Visibility == Visibility.Visible && zoneHint.Text.Contains("0"),
                 "drawer failed to explain the zero-width tool panel");
             MeasureForTest(new Size(300, 360), require, regionButtons["footer"], regionButtons["tools"],
-                clientColorBox, chooseColorBtn, applyColorBtn, resetColorBtn);
+                clientColorBox, chooseColorBtn, applyColorBtn, resetColorBtn, textPermissionBtn);
+            click(textPermissionBtn);
+            require(!p.TextAllowed && p.TextColor == "#4FA9C3" && colorHint.Text.Contains("尚未授权"),
+                "drawer failed to revoke independently");
             var active = choice;
             choice = new Wallpaper { Title = "Other", Project = @"C:\Fixtures\other\project.json", CanPlay = true };
             UpdateModeControls();

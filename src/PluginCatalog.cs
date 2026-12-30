@@ -69,7 +69,7 @@ namespace LumaPane
 
         internal static string Validate(string host, Dictionary<string, object> request)
         {
-            if (host != "codex" && host != "claude" && host != "antigravity") return "不支持此客户端。";
+            if (!PluginApi.Host(host)) return "不支持此客户端。";
             if (request == null) return "缺少请求。";
             string action = Text(request, "action", null);
             if (!Actions.Contains(action)) return "操作无效。";
@@ -265,6 +265,13 @@ namespace LumaPane
             {
                 result["appearance"] = Appearance.Snapshot(profile, Appearance.Mode(profile));
                 result["overlayHidden"] = profile.OverlayHidden;
+                if (Appearance.Mode(profile) == "overlay")
+                {
+                    result["textAllowed"] = profile.TextAllowed;
+                    result["textStatus"] = !profile.TextAllowed ? "permission" :
+                        String.IsNullOrEmpty(profile.TextColor) ? "default" :
+                        settings.Paused || profile.Hidden ? "paused" : "waiting";
+                }
             }
             // Keep the original three values for older underlay panels.
             if (target == host && profile.BaseAllowed && profile.BaseRegions && !profile.PageOnly && !profile.PageLayer)

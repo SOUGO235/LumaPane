@@ -20,6 +20,16 @@ const TEXT_COLORS = {
   '#202124': '墨黑', '#FFFFFF': '纯白', '#FFEBC2': '暖杏', '#A5D8FF': '浅蓝',
   '#98E6C3': '薄荷', '#8B2948': '莓红', '#2354A4': '深蓝'
 }
+const TEXT_FEEDBACK = {
+  legacy: '旧版普通模式仅保存选色。请更新桌面伴侣并授权，或使用已授权的壁纸打底。',
+  permission: '当前仅预选。请在 LumaPane 桌面伴侣点「允许着色」并确认，再点「刷新」。',
+  default: '已允许着色，选色即可生效。当前使用 Claude 原色。',
+  paused: '着色已暂停。恢复播放并显示壁纸后自动生效。',
+  waiting: '正在等待 Claude 窗口、壁纸或首帧。稍后点「刷新」查看。',
+  active: '文字着色已生效。',
+  unavailable: '文字着色暂不可用，原壁纸不变。可重新应用颜色。',
+  unknown: '无法确认文字着色状态，请点「刷新」。'
+}
 const validColor = text => typeof text === 'string' && /^#[0-9a-fA-F]{6}$/.test(text)
 const TARGETS = { claude: 'Claude 桌面', terminal: '终端窗口' }
 const KINDS = { all: '全部', desktop: '桌面在用', star: '我的收藏', scene: '场景', video: '视频', web: '网页', preset: '预设' }
@@ -85,12 +95,26 @@ function appearanceFor(target, result) {
   return a
 }
 
+// Permission is independent of the underlay. Only the companion can report
+// a successful draw. Neither a saved color nor a successful edit proves it.
+function inkStatus(appearance, result) {
+  if (appearance?.mode !== 'overlay') return null
+  const { textAllowed, textStatus } = result
+  if (textAllowed === undefined && textStatus === undefined) return 'legacy'
+  if (textAllowed === false || textStatus === 'permission') return 'permission'
+  if (textAllowed !== true) return 'unknown'
+  if (textStatus === 'default') return appearance.textColor ? 'unknown' : 'default'
+  if (!appearance.textColor) return 'unknown'
+  if (textStatus === 'paused' || result.paused === true || result.overlayHidden === true) return 'paused'
+  return ['waiting', 'active', 'unavailable'].includes(textStatus) ? textStatus : 'unknown'
+}
+
 function initial(target) {
   return {
     target, query: '', kind: 'all', page: 0, pages: 1, total: 0,
     selected: '', items: [], active: '', enabled: false, paused: false, icon: '', preview: null,
     engine: false, ready: false, busy: false, notice: '', error: false,
-    playback: null, volumeDraft: null, appearance: null, appearanceField: '', overlayHidden: false,
+    playback: null, volumeDraft: null, appearance: null, appearanceField: '', overlayHidden: false, ink: null,
     strength: defaultOpacity(target), savedOpacity: defaultOpacity(target), draft: null,
     lightBoost: false, savedBoost: false, queuedBoost: null,
     baseAllowed: false, baseRegions: false, baseHidden: false,
@@ -163,6 +187,7 @@ function update(state, result, action, loadSettings) {
     state.appearanceField = ''
   }
   state.appearance = appearance
+  state.ink = inkStatus(appearance, result)
   state.overlayHidden = result.overlayHidden === true
   state.active = validId(result.active) ? result.active : ''
   // Consent belongs to the host. Absence or revocation removes all live base controls.
@@ -379,7 +404,10 @@ async function run($, surface, request, loadSettings = false) {
           if (typeof result.enabled === 'boolean' && typeof result.baseAllowed === 'boolean') {
             update(state, result, request.action, false)
           }
-        } else state.appearance = next
+        } else {
+          state.appearance = next
+          state.ink = inkStatus(next, result)
+        }
       }
       readPlayback(state, result, request.action === 'audio')
       if (!state.playback) {
@@ -890,14 +918,16 @@ export function register(on) {
           state.enabled && state.selected === selected.id && state.active === selected.id &&
           (mode !== 'base' || (state.baseAllowed && state.savedBase.baseMode))
         const edit = (field, value) => {
-          if (!current() || appearance[field] === value) return
+          // Reapply a saved color after a failed frame or a new desktop grant.
+          const retry = field === 'textColor' && value && mode === 'overlay' && state.ink !== 'legacy'
+          if (!current() || (appearance[field] === value && !retry)) return
           return run($, surface, {
             action: 'appearance', target: 'claude', id: selected.id, appearanceMode: mode, field, value
           })
         }
         const section = [
           row([button('zones', '分区调节 · ' + (zones ? '开' : '关'), () => edit('zones', !zones)),
-            muted(mode === 'base' ? '界面底色不透明度' : '壁纸不透明度 · 无需捕获')])
+            muted(mode === 'base' ? '界面底色不透明度' : '壁纸不透明度')])
         ]
         if (zones) {
           // The original base picker already handles the sidebar, header and input.
@@ -950,10 +980,12 @@ export function register(on) {
             return edit('textColor', text.toUpperCase())
           }
         })
-        section.push(accent('Claude 客户端文字颜色'),
+        const ink = mode === 'overlay' && state.ink !== 'legacy'
+        section.push(accent(ink ? '普通模式文字着色' : 'Claude 客户端文字颜色'),
           row([presets, button('resetTextColor', '恢复默认', () => edit('textColor', ''), { plain: true })]),
-          hex, muted(mode === 'overlay' ? '普通模式仅保存选色。Claude 需单独授权并开启壁纸打底才会着色。' :
+          hex, muted(mode === 'overlay' ? TEXT_FEEDBACK[state.ink] :
             state.baseHidden ? '壁纸打底已隐藏，文字暂不着色。' : '仅调整接近灰色的文字，部分同色图标也可能变色。'))
+        if (ink) section.push(muted('本机 GPU 逐窗处理，仅给近灰色笔画着色，部分图标也可能变色。'))
         content.push(column(section))
       }
       if (adjustable && !active) content.push(muted('当前为预调值，确认应用后生效。'))

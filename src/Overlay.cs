@@ -7,8 +7,8 @@ using System.Windows.Forms;
 namespace LumaPane
 {
     /// <summary>
-    /// Mirrors the wallpaper HWND. Only an authorized BaseView uses a client
-    /// mask. All calls, including Dispose, belong on the UI thread.
+    /// Mirrors the wallpaper HWND. Only separately authorized BaseView or
+    /// InkView instances use a client mask. All calls belong on the UI thread.
     /// </summary>
     public sealed partial class Overlay : IDisposable
     {
@@ -28,7 +28,7 @@ namespace LumaPane
         internal void UseBase(BaseView view)
         {
             if (view == null) throw new ArgumentNullException("view");
-            if (disposed || thumbnail != IntPtr.Zero || regionTiles != null || backdrop != null)
+            if (disposed || thumbnail != IntPtr.Zero || regionTiles != null || backdrop != null || HasInk)
             {
                 if (view != backdrop) view.Dispose();
                 throw new InvalidOperationException("Cannot reuse an active overlay.");
@@ -135,6 +135,7 @@ namespace LumaPane
                     return;
                 }
                 Place(position, frame, image, crop, (lastStrength * 255 + 50) / 100, client);
+                FollowInk(client, frame);
             }
             catch
             {
@@ -294,8 +295,7 @@ namespace LumaPane
             }
             frame.Offset(-position.X, -position.Y);
             int diameter = CornerDiameter();
-            if (frame != lastFrame || diameter != lastDiameter)
-                ClipCorners(frame, diameter);
+            ClipCorners(Handle, frame, diameter, ref lastFrame, ref lastDiameter);
             // Moving a source, including moving it off-screen, can invalidate
             // DWM's client-area mapping even if its dimensions are unchanged.
             bool remap = switching || move || show || image != lastSource || crop != lastCrop;
@@ -340,23 +340,26 @@ namespace LumaPane
             return Scale(preference == 3 ? 8 : 16, dpi > 0 ? dpi : 96, 96);
         }
 
-        private void ClipCorners(Rectangle frame, int diameter)
+        private static bool ClipCorners(IntPtr hwnd, Rectangle frame, int diameter,
+            ref Rectangle lastFrame, ref int lastDiameter)
         {
+            if (frame == lastFrame && diameter == lastDiameter) return true;
             if (diameter != 0 || lastDiameter != 0)
             {
                 IntPtr region = diameter == 0 ? IntPtr.Zero :
                     CreateRoundRectRgn(frame.Left, frame.Top, frame.Right + 1, frame.Bottom + 1,
                         diameter, diameter);
-                if (diameter != 0 && region == IntPtr.Zero) return;
+                if (diameter != 0 && region == IntPtr.Zero) return false;
                 // SetWindowRgn takes ownership only on success.
-                if (SetWindowRgn(Handle, region, true) == 0)
+                if (SetWindowRgn(hwnd, region, true) == 0)
                 {
                     if (region != IntPtr.Zero) DeleteObject(region);
-                    return;
+                    return false;
                 }
             }
             lastFrame = frame;
             lastDiameter = diameter;
+            return true;
         }
 
         private static void CheckDwm(string function, int result)
@@ -373,6 +376,7 @@ namespace LumaPane
 
         private void Suspend()
         {
+            StopInk();
             if (backdrop != null)
             {
                 lastAlpha = -1;
@@ -404,6 +408,7 @@ namespace LumaPane
         private sealed class Surface : NativeWindow
         {
             private readonly Overlay owner;
+            internal Overlay Owner { get { return owner; } }
 
             internal Surface(Overlay owner)
             {
@@ -428,6 +433,7 @@ namespace LumaPane
                     case 0x84: message.Result = new IntPtr(-1); return; // HTTRANSPARENT
                     case 0x21: message.Result = new IntPtr(3); return;  // MA_NOACTIVATE
                     case SyncMessage:
+                        if (owner.surface != this) return;
                         owner.pending = false;
                         if (owner.lastStrength > 0)
                         {
