@@ -4,7 +4,7 @@
 
 <a id="zh-cn"></a>
 
-## 0.2.3 · 未发布，源码已合入 `main`
+## [0.2.3](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3) · 2026-12-30 · Windows x64
 
 - 桌面伴侣、快捷抽屉和三个插件可调 **Wallpaper Engine 全局音量**（0%–100%），包括桌面壁纸。静音保留原音量，调至 0% 静音，调高恢复声音。切换静音时同步通知引擎，并读回经签名核验的主进程和网页壁纸进程的 Windows 音频会话状态。系统主音量和其他应用保持原样，混音器可能保留修改。
 - 所有客户端共享 **渲染分辨率**，可选 720p、1080p（新配置默认）、1440p 或 4K。切换时重新加载动态壁纸。Codex 和 Antigravity 动态页面分层在 4K 档传送 3840 × 2160 帧，其他三档仍为 1280 × 720。4K 可能降低实际帧率。
@@ -112,7 +112,7 @@
 
 <a id="en"></a>
 
-## 0.2.3 · Unreleased, available on `main`
+## [0.2.3](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3) · 2026-12-30 · Windows x64
 
 - **Global audio** controls in the companion, shortcut drawer and three plugins adjust Wallpaper Engine’s app volume (0–100%), including desktop wallpaper. Mute preserves the previous level. Setting 0% mutes, and raising the level restores sound. LumaPane sends mute transitions to the engine and reads back Windows audio sessions for verified, signed engine and web wallpaper processes. System master volume and other apps stay unchanged. Windows may retain mixer changes.
 - **Rendering resolution** is shared across clients. Choose 720p, 1080p (default for new installations), 1440p or 4K. Switching reloads live wallpapers. Live page layers in Codex and Antigravity send 3840 × 2160 frames at 4K and 1280 × 720 at all three other settings. Actual frame rates may drop at 4K.

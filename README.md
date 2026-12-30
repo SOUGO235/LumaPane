@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · 已发布 0.2.2 · 源码版 0.2.3 尚未发布**
+**Windows 10 / 11 x64 · LumaPane 0.2.3**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -16,18 +16,18 @@
 
 在 **Codex、Antigravity 和 Claude 桌面版** 窗口右上角点一下，就能从本机 **Wallpaper Engine** 壁纸库里换背景。每个客户端都能单独选图和调节不透明度。LumaPane 保留桌面壁纸的选择，不修改客户端程序文件。
 
-> **版本说明**　[Releases](https://github.com/SOUGO235/LumaPane/releases) 当前提供 **0.2.2**。**0.2.3** 已合入 `main`，尚未发布安装包。要试用音量调节、静音修复和 4K，请从 `main` 源码构建。下方的一行安装命令从 `main` 读取脚本，只安装已发布的版本。
+> **[下载 0.2.3 便携包](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip)** · [SHA-256 校验文件](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip.sha256) · [中英文更新说明](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3)
 
-## 安装已发布的 0.2.2
+## 安装 0.2.3
 
 准备好 .NET Framework 4.8 和 Steam 版 [Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html)。启动引擎，确认已下载的壁纸能正常播放。
 
 ### 建议手动下载 ZIP
 
-1. 从 [Releases](https://github.com/SOUGO235/LumaPane/releases) 下载 `LumaPane-0.2.2-win-x64.zip` 和同名 `.sha256` 文件。升级前请先保存工作，右键托盘图标选择 **退出并释放壁纸**，备份 `%LOCALAPPDATA%\LumaPane\settings.json` 和需要保留的其他配置。
+1. 从 [0.2.3 发布页](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3) 下载 `LumaPane-0.2.3-win-x64.zip` 和同名 `.sha256` 文件。升级前请先保存工作，右键托盘图标选择 **退出并释放壁纸**，备份 `%LOCALAPPDATA%\LumaPane\settings.json` 和需要保留的其他配置。
 2. 按下方命令核对摘要。确认来源可信后，将整个 ZIP 解压到独立的新版本目录，再运行 **LumaPane.exe**。当前发布包未做代码签名（提供 SHA-256 校验）；浏览器下载运行若弹出 SmartScreen 提示，核对来源和摘要后点 **更多信息 → 仍要运行** 即可。若 ZIP 中没有项目许可证或签名说明，可在 GitHub 阅读 [MIT 许可证](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE)和[代码签名策略](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md)。
 
-### 0.2.2 的 PowerShell 单行安装命令，仅供首次安装
+### PowerShell 单行安装命令，仅供首次安装
 
 > **已有安装请跳过此命令。** `main` 的[安装脚本](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1)和[卸载脚本](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1)已加入目录校验。请勿使用 v0.2.2 标签中的旧脚本，它们会递归删除目标目录。请只在默认的专用路径 `%LOCALAPPDATA%\LumaPane\App` **尚不存在**时使用下方命令。不要将 `-InstallDir` 指向已有内容的文件夹。旧版 `-Purge` 还会按 `settings.json*` 通配符删除文件，可能误删撤销授权的记录。
 
@@ -39,9 +39,9 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 如需登录 Windows 后自动启动，可在系统托盘菜单勾选 **开机自动启动**。
 
-## 从源码运行 0.2.3
+## 可选的源码构建方式
 
-在 `main` 源码根目录打开 Windows PowerShell 5.1。先从系统托盘退出已安装的版本，再构建并启动。要在客户端内嵌面板看到新控件，还需用本次构建更新对应插件。
+在 `v0.2.3` 标签的源码根目录打开 Windows PowerShell 5.1。先从系统托盘退出已安装的版本，再构建并启动。
 
 ```powershell
 .\build.ps1 -Test
@@ -57,7 +57,7 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 - 默认快捷键 **Ctrl + Alt + Shift + L** 可暂停或恢复全部窗口壁纸。可选的 **会议/录屏自动隐藏** 按进程名识别 OBS、腾讯会议、Zoom、Teams 等，分享敏感内容前请手动确认画面。
 - 右键图标可暂停、静音、打开完整窗口或隐藏快捷按钮。在完整窗口选 **终端窗口 → 绑定窗口**，10 秒内切到目标终端即可单独绑定。
 
-## 音量、静音与 4K · 0.2.3 源码版
+## 音量、静音与 4K · 0.2.3
 
 | 在哪里 | 怎么调 |
 | --- | --- |
@@ -118,7 +118,7 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 **核对已发布包的 SHA-256**　在下载目录运行，将结果与对应的 `.sha256` 文件对比。
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.3-win-x64.zip -Algorithm SHA256
 ```
 
 **命令行**　在程序目录运行。目标可选 `claude`、`antigravity`、`codex` 或 `terminal`。

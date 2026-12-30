@@ -18,7 +18,7 @@
 - [ ] **帧率（选测）。** 动态分层时把 **动态壁纸帧率上限** 从 30 调到 60，每档等待几秒，看客户端名称下的读数。它统计约两秒内页面确认绘制的平均帧率，重复画面也可能计入。打底另有 **流畅打底 · 60 帧**。两种模式都可能受壁纸源和硬件限制。
 - [ ] **恢复。** 试点 **暂停全部 → 恢复全部**。分层用户先点 **断开分层**，需要窗口效果时选 **改用兼容模式**，完全退出客户端后从原图标重开。若用过 Claude 的原生柔光，在 `/lumapane` 中单独点 **停用柔光**，原主题不会自动还原。点 **恢复默认** 清除当前目标的壁纸选择，打底权限需另行撤销。右键托盘图标选 **退出并释放壁纸**，仅关闭主窗口默认仍会在托盘运行。
 
-### 0.2.3 选测 · 未发布，源码已合入 `main`
+### 0.2.3 选测
 
 这些是待核验步骤。建议用独立测试配置。声音操作会影响桌面壁纸，Windows 混音器可能保留修改。开始前记下原设置，测试后手动恢复。
 
@@ -45,7 +45,7 @@ Test with a downloaded, working animated Wallpaper Engine scene in an empty work
 - [ ] **Check speed (optional).** In live page mode, change **动态壁纸帧率上限** from 30 to 60. Allow several seconds at each setting. The readout under the client name averages acknowledged page draws over about two seconds and may count repeats. GPU background mode has its own **流畅打底 · 60 帧** switch. The source and hardware can limit both modes.
 - [ ] **Restore.** Try **暂停全部 → 恢复全部**. For page layers, click **断开分层** and select **改用兼容模式** if you want window effects. Fully quit the client and reopen it from its usual shortcut. If using Claude's color theme, select **停用柔光** in `/lumapane` separately. Previous themes require manual restoration. **恢复默认** clears the selected client's wallpaper. Revoke capture permission separately. Right-click the tray icon and select **退出并释放壁纸** to exit. Closing the main window normally leaves the companion running.
 
-### Optional 0.2.3 checks · Unreleased, available on `main`
+### Optional 0.2.3 checks
 
 These steps are a checklist. Use a separate test profile where possible. Audio controls affect desktop wallpaper, and Windows may retain mixer changes. Note your original settings and restore them manually afterwards.
 

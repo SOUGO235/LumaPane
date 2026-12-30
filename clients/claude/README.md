@@ -14,7 +14,7 @@
 | 壁纸打底 | 仅 Claude 桌面，需在 LumaPane 中授权 | 全窗口底色，或分别调节主区、侧栏、顶部栏、输入区 |
 | 原生柔光 · 封面配色 | 仅本机 Code 桌面会话 | 用户消息、Claude 回复、玻璃底色的不透明度 |
 
-### 全局播放设置 · 0.2.3 未发布，源码已合入 `main`
+### 全局播放设置 · 0.2.3
 
 支持 `AbovePrompt` 的客户端可点输入框上方的 **LumaPane**。快捷按钮会等待其他扩展的异步内容，若未显示可用 `/lumapane`。
 
@@ -72,7 +72,7 @@ On Windows, open the extracted `LumaPane.exe` and choose **客户端插件 → C
 | Wallpaper underlay | Claude Desktop with explicit permission in LumaPane | Whole-window background opacity or separate values for the main area, sidebar, top bar and input area |
 | Native glow | A local desktop Code session | Separate opacity for user messages, Claude replies and panel glass |
 
-### Global playback · 0.2.3 unreleased, available on `main`
+### Global playback · 0.2.3
 
 On clients supporting `AbovePrompt`, select **LumaPane** above the prompt. The shortcut waits for other extensions to render asynchronous content. Use `/lumapane` if the button is missing.
 

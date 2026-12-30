@@ -2,14 +2,14 @@
 
 [中文指南](使用指南.md) · [English README](../README.en.md) · [中文主页](../README.md) · [Security and privacy](../SECURITY.md)
 
-> **Version guide**　Install [the published 0.2.2 release](https://github.com/SOUGO235/LumaPane/releases) directly. The **0.2.3** changes are on `main`. A release package is still pending. The volume controls, mute fix and 4K features marked **0.2.3** require a local build.
+> **[Download LumaPane 0.2.3](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3)**　This release fixes mute and adds volume controls and a 4K option.
 
 ## Install, switch versions or update
 
 1. Prepare Windows 10 or 11 x64, .NET Framework 4.8 and the Steam edition of Wallpaper Engine. Start the engine and make sure your downloaded wallpaper plays.
 2. **Before updating or switching versions**, save your work. Quit any clients whose plugins you plan to update. Right-click the LumaPane tray icon and choose **退出并释放壁纸** (Quit and release wallpapers). Closing the main window usually leaves LumaPane running. Back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you want to keep.
-3. **For the published version**, download and verify `LumaPane-0.2.2-win-x64.zip`. Extract it in full to a new folder for this version and run **LumaPane.exe**. If the ZIP lacks licensing or signing details, see the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
-4. **For the source build**, open Windows PowerShell 5.1 in the `main` source root. Run `.\build.ps1 -Test`, then `.\build\x64\LumaPane.exe`. Both versions use the same local settings. Update the relevant client plugins from this build for the new embedded controls.
+3. **For the published version**, download and verify `LumaPane-0.2.3-win-x64.zip`. Extract it in full to a new folder for this version and run **LumaPane.exe**. If the ZIP lacks licensing or signing details, see the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
+4. **Update embedded panels.** Start 0.2.3, open **客户端插件** (Client plugins), choose **更新** (Update) for each installed plugin and reopen the corresponding clients. Skip this step if you only use the quick drawer in the top right.
 
 ### Windows installer and uninstaller differences
 
@@ -17,7 +17,7 @@
 
 Review the scripts on `main`, save your work and quit LumaPane from the tray before using them.
 
-- **Install or update.** Run `.\install.ps1` in the source root to fetch a published package. To try 0.2.3 features, build from source as described above. A fresh installation needs a dedicated local path that does not exist yet. Even an empty pre-existing directory is rejected. Updating requires a complete, unmodified release with all files matching `SHA256SUMS`. Keep the default path.
+- **Install or update.** Run `.\install.ps1` in the source root to fetch a published package. A fresh installation needs a dedicated local path that does not exist yet. Even an empty pre-existing directory is rejected. Updating requires a complete, unmodified release with all files matching `SHA256SUMS`. Keep the default path.
 - **Uninstall.** Remove unwanted client plugins from the companion, revoke underlay permissions as needed, then quit from the tray. Run `.\uninstall.ps1` in the source root. It verifies the installation before removal. If any files are missing, extra, linked or locked, preserve the original directory and check the message.
 - **Remove settings.** Uninstalling keeps your settings by default. Only a verified default installation accepts the uninstaller's `-Purge` option. It removes only recognized `settings.json` and `settings.json.bak` files. It preserves `.revoked` permission markers and other files.
 
@@ -27,7 +27,7 @@ Open Codex, Antigravity or Claude Desktop. Click the **LumaPane icon** at the to
 
 LumaPane keeps wallpaper selections and appearance settings separate for each client. Standard mode uses Windows compositing and leaves page elements untouched. Experimental page layers temporarily modify the main page in Codex or Antigravity. The desktop wallpaper selection stays the same, while audio controls affect all of Wallpaper Engine.
 
-## Volume and resolution in the 0.2.3 source build
+## Volume and resolution in 0.2.3
 
 ### Find the playback controls
 
@@ -140,7 +140,7 @@ During live page playback the companion shows the rate of confirmed canvas draws
 | Connection failed or dropped | Save your work, fully quit the client and retry **分层启动**. Check the version and signature if the failure persists. If a client update changes the page structure, try a compatibility mode. |
 | Connected but no wallpaper | Apply a wallpaper, resume playback, set the mask below 100% and bring the main window into view. Try **改用静态封面** (Use static cover) if live playback fails. |
 
-Live page layers transfer 1280 × 720 JPEG frames by default. Selecting **4K** in the 0.2.3 source build changes this to 3840 × 2160. Clients that share one wallpaper window can share the encoder. Each connected page still receives and decodes frames separately. If playback stutters, lower the resolution, reduce the cap to 24 or 15 fps or use a static cover. Quitting LumaPane disconnects page layers. Closing the main window leaves the tray app running by default.
+Live page layers transfer 1280 × 720 JPEG frames by default. Selecting **4K** in 0.2.3 changes this to 3840 × 2160. Clients that share one wallpaper window can share the encoder. Each connected page still receives and decodes frames separately. If playback stutters, lower the resolution, reduce the cap to 24 or 15 fps or use a static cover. Quitting LumaPane disconnects page layers. Closing the main window leaves the tray app running by default.
 
 ## Claude Code soft glow
 
@@ -273,7 +273,7 @@ If a project has a readable local cover, check **改用静态封面** (Use stati
 ## Troubleshooting
 
 - **The panel is missing.** Check that the plugin is enabled, then retry the [steps for your client](#open-the-panel-from-a-chat). If the panel loses its connection in Codex or Antigravity, click **重新连接** (Reconnect). This refreshes status without repeating the previous action. If that fails, close and reopen the panel. In Claude Code, use `/plugin` to check whether the Mod loaded. For remote SSH, WSL or cloud sessions, use the local Windows companion.
-- **Volume or 4K controls are missing.** Quit 0.2.2 from the system tray and start the locally built 0.2.3 version. If the drawer has the new controls but the embedded panel does not, update the plugin from this build, restart the client and reopen the panel.
+- **Volume or 4K controls are missing.** Quit the old version from the system tray and start 0.2.3. If the drawer has the new controls but the embedded panel does not, update the plugin under **客户端插件** (Client plugins), restart the client and reopen the panel.
 - **Waiting for the engine or seeing a frozen wallpaper.** In settings, choose **自动检测** (Detect automatically) or **选择程序** (Select executable) and point to the active `wallpaper64.exe` or `wallpaper32.exe`. Confirm that the original project and all preset dependencies play in Wallpaper Engine. Press **F5** and apply again.
 - **No wallpaper after applying.** In normal or enhanced mode, raise wallpaper opacity above 0%. For underlay, lower the relevant area's background opacity below 100% and check region boundaries. For page layers, enter a workspace, verify the connection and set the mask below 100%. Check global pause and **仅在应用处于前台时显示** (Show only in foreground). Restore the target window, bring it to the front and disable Always on Top. For a terminal, check which window is bound.
 - **The plugin cannot enable underlay.** Choose a desktop client. Exit page layers using **改用兼容模式**, or turn off Claude soft glow first. Approve the client in the companion and refresh or reopen the panel. Reapprove capture if LumaPane recovered the settings from a backup.

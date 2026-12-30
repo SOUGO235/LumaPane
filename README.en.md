@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · 0.2.2 released · 0.2.3 available from source**
+**Windows 10 / 11 x64 · LumaPane 0.2.3**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -16,18 +16,18 @@
 
 Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-> **Version guide**　[Releases](https://github.com/SOUGO235/LumaPane/releases) currently offers **0.2.2**. The **0.2.3** changes are on `main`. A release package is still pending. Build from source to try volume controls, the mute fix and 4K. The one-line installer below runs the script from `main` and installs the published version.
+> **[Download the 0.2.3 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3)
 
-## Install the 0.2.2 release
+## Install 0.2.3
 
 You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html). Start the engine and verify that your downloaded wallpapers play.
 
 ### Recommended option · download the ZIP
 
-1. Download `LumaPane-0.2.2-win-x64.zip` and the matching `.sha256` file from [Releases](https://github.com/SOUGO235/LumaPane/releases). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
+1. Download `LumaPane-0.2.3-win-x64.zip` and the matching `.sha256` file from [the 0.2.3 release](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
 2. Compare the checksum using the command below. Once you trust the source, extract the entire ZIP to a new folder for that version and run **LumaPane.exe**. Published releases are currently unsigned (SHA-256 checksums are provided); if SmartScreen prompts for a browser-downloaded ZIP, verify the source and digest, then choose **More info → Run anyway**. If the ZIP lacks the license or signing details, read the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
 
-### One-line PowerShell install for 0.2.2 · first installation only
+### One-line PowerShell command for a first installation
 
 > **Skip this command for existing installations.** The [installer](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1) and [uninstaller](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1) on `main` now check the target directory. Avoid the older scripts in the v0.2.2 tag. They can delete an entire directory. Run the command below only if the dedicated default path `%LOCALAPPDATA%\LumaPane\App` **does not exist yet**. Never point `-InstallDir` at a folder that contains files. The older `-Purge` option also deletes files matching `settings.json*`, which may remove capture permission revocation records.
 
@@ -39,9 +39,9 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 To start LumaPane when you sign in to Windows, check **开机自动启动** (Start at login) in the tray menu.
 
-## Build 0.2.3 from source
+## Optional build from source
 
-Open Windows PowerShell 5.1 in the `main` source root. Quit the installed version from the tray, then build and launch 0.2.3. To see the new controls in embedded panels, update the corresponding plugins from this build.
+Open Windows PowerShell 5.1 in the source root of the `v0.2.3` tag. Quit the installed version from the tray before building and launching LumaPane.
 
 ```powershell
 .\build.ps1 -Test
@@ -57,7 +57,7 @@ Open Windows PowerShell 5.1 in the `main` source root. Quit the installed versio
 - The default **Ctrl + Alt + Shift + L** shortcut pauses or resumes all window wallpapers. Optional **会议/录屏自动隐藏** (Auto-hide during meetings or recording) detects processes such as OBS, Tencent Meeting, Zoom and Teams by name. Check your screen before sharing sensitive content.
 - Right-click the icon to pause, mute, open the full companion or hide the shortcut. In the full window, choose **终端窗口 → 绑定窗口** (Terminal → Bind window) and switch to your terminal within 10 seconds to bind it separately.
 
-## Volume, mute and 4K in the 0.2.3 source build
+## Volume, mute and 4K in 0.2.3
 
 | Where | Controls |
 | --- | --- |
@@ -118,7 +118,7 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 **Verify the published ZIP**　Run this in the download folder and compare the result with the corresponding `.sha256` file.
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.3-win-x64.zip -Algorithm SHA256
 ```
 
 **Command line**　Run from the app directory. Valid targets are `claude`, `antigravity`, `codex` and `terminal`.
