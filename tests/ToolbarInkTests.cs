@@ -37,9 +37,9 @@ namespace LumaPane.Tests
                 using (var fill = new SolidBrush(Color.FromArgb(217, 217, 216)))
                 using (var glyph = new SolidBrush(panel))
                 using (var pen = new Pen(panel, 3.5f))
-                for (int phase = 0; phase < 4; phase++)
+                for (int phase = 0; phase < 8; phase++)
                 {
-                    // Walk all four phases of the downsampled grid in both axes.
+                    // Walk all eight phases of the coarser grid in both axes.
                     int y = 88 + phase, disk = 395 + phase, gear = 267 - phase;
                     g.ResetTransform();
                     g.Clear(panel);
@@ -62,6 +62,13 @@ namespace LumaPane.Tests
                         g.DrawLines(pen, new[] { new Point(disk - 13, y), new Point(disk, y - 13), new Point(disk + 13, y) });
                         g.FillRectangle(glyph, disk - 2, y - 12, 4, 27);
                     }
+                    // The 28-pixel version has little flat area left next to
+                    // the symbol. Check its fill and cutout independently.
+                    int small = 326 + phase;
+                    g.FillEllipse(fill, small-14, y-14, 28, 28);
+                    g.FillRectangle(glyph, small-1, y-6, 2, 13);
+                    using (var stem = new Pen(panel, 2))
+                        g.DrawLines(stem, new[] { new Point(small-6,y), new Point(small,y-6), new Point(small+6,y) });
                     // A solid full-width strip should still receive the wallpaper.
                     g.FillRectangle(fill, 0, 0, area.Width, 18);
                     g.FillRectangle(Brushes.DodgerBlue, 476, y - 10, 3, 20);
@@ -90,6 +97,7 @@ namespace LumaPane.Tests
                             var style = new ReadingStyle(profile, area, size, choice);
                             painter.PaintReading(wall, client, size, view, style, map, mode == 0);
                             var output = ReadPixels(target, stage, area.Size);
+                            int smallFill = 0, smallBody = 0, smallStem = 0, smallHits = 0;
                             int centers = 0, filled = 0, ring = 0, ringHits = 0, body = 0, bodyHits = 0, holes = 0, holeHits = 0;
                             for (int dy = -26; dy <= 26; ++dy)
                             for (int x = 4; x <= disk + 26; ++x)
@@ -100,6 +108,11 @@ namespace LumaPane.Tests
                                 int painted = light ? 255 - output[dst+1] : output[dst+1];
                                 if (x < 214 && value >= 186) { centers++; if (painted >= 192) filled++; }
                                 if (Math.Abs(x - gear) <= 21 && value >= 120) { ring++; if (painted >= 110) ringHits++; }
+                                if ((x-small)*(x-small) + dy*dy <= 12*12)
+                                {
+                                    if (value >= 210) { smallBody++; if (painted >= 185) smallFill++; }
+                                    if (value <= 56) { smallStem++; if (painted <= 87) smallHits++; }
+                                }
                                 if ((x-disk)*(x-disk) + dy*dy > 26*26) continue;
                                 if (value >= 210) { body++; if (painted >= 185) bodyHits++; }
                                 if (value <= 56) { holes++; if (painted <= 87) holeHits++; }
@@ -107,6 +120,10 @@ namespace LumaPane.Tests
                             string where = " phase=" + phase + " light=" + light + " mode=" + mode;
                             Require(centers > 80 && filled >= centers * .98, "hollow tinted text " + filled + "/" + centers + where);
                             Require(ring > 800 && ringHits >= ring * .98, "broken icon " + ringHits + "/" + ring + where);
+                            Require(smallBody > 300 && smallFill >= smallBody * .96,
+                                "compact button fill " + smallFill + "/" + smallBody + where);
+                            Require(smallStem > 15 && smallHits >= smallStem * .95,
+                                "compact symbol " + smallHits + "/" + smallStem + where);
                             Require(body > 1200 && bodyHits >= body * .98, "missing button fill " + bodyHits + "/" + body + where);
                             Require(holes > 90 && holeHits >= holes * .98, "arrow or voice symbol lost " + holeHits + "/" + holes + where);
                             int strip = (8 * area.Width + 250) * 4, link = (y * area.Width + 477) * 4;

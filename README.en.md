@@ -16,9 +16,9 @@
 
 Click the top-right shortcut in **Codex, Antigravity, Claude Desktop or DeepSeek Harness** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-**0.2.6 high-refresh revision R2** · [Smoother scrolling and clearer labels](#standard-text), [independent left and bottom gradients](#reading-layout) and adaptive contrast with or without a custom color. The companion can request a borderless Windows capture session per client.
+**0.2.6 high-refresh revision R3** · [Smoother scrolling and clearer labels](#standard-text), [independent left and bottom gradients](#reading-layout) and adaptive contrast with or without a custom color. The companion can request a borderless Windows capture session per client.
 
-R2 fixes hollow toolbar labels and fragmented button icons. If you already have 0.2.6, download the ZIP and checksum again, then update the companion and client plugins. Look for **0.2.6 高刷修订版 R2** at the bottom of Settings.
+R3 reduces dark spots between letters in sidebars, paragraphs and code. It also improves screenshots opened inside the client, avatars and filled buttons. If you already have 0.2.6, download the ZIP and checksum again, then update the companion and client plugins. Look for **0.2.6 高刷修订版 R3** at the bottom of Settings.
 
 **[DeepSeek Harness for Windows](clients/deepseek/README.md#english)** · After the first run, fully quit Harness. In LumaPane choose **客户端插件 → DeepSeek Harness → 安装** or **更新**. Reopen Harness and click **LumaPane** above Settings in its sidebar. The top-right drawer works on its own.
 
@@ -124,6 +124,8 @@ In the companion or quick drawer, select the active wallpaper and open **客户�
 DeepSeek Harness prefers the embedded plugin’s native label styles by default. **已由 DeepSeek 原生文字样式着色** means the client draws the labels as you scroll. Enabling **自动增强文字对比度** (Adaptive contrast) uses the authorized GPU path. It follows the client theme unless you choose a fixed color. Turn it off to prefer native styles again.
 
 For GPU tinting, Windows supplies each authorized visible main window to the local GPU. The foreground GPU compositor updates text and background together on client frame arrivals. The wallpaper keeps its own cadence. Capture and composition can still add a short delay. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
+
+**Viewing images** · GPU tinting tries to keep previews, avatars, thumbnails and filled buttons in their original colors. Wallpaper and gradients alone do not analyze the client window. Small edges and areas close to the panel color can still show some wallpaper. For a color check, select **暂停全部** (Pause all), then **恢复全部** (Resume all). This changes only the display and leaves the image file intact.
 
 Panel instructions for [Codex](clients/codex/README.md), [Antigravity](clients/antigravity/README.md), [Claude Code](clients/claude/README.md) and [DeepSeek Harness](clients/deepseek/README.md#english).
 

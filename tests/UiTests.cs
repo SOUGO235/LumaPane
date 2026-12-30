@@ -1183,6 +1183,14 @@ namespace LumaPane.Tests
                 ClientAppearance(w, config);
                 shell.SetCatalog(new Library());
                 Require(!((Button)w.FindName("Apply")).IsEnabled, "empty state");
+                var content = (UIElement)w.Content;
+                w.Hide();
+                Pump(50);
+                Require(content.Visibility == Visibility.Collapsed, "tray still measures the picker");
+                w.Show();
+                Pump(85);
+                Require(content.IsVisible && content.RenderSize.Width > 0 && w.FindName("Search") == search,
+                    "restore picker layout and controls");
                 w.Close();
             }
             using (var shell = new Shell(new Preferences(), true, true))
