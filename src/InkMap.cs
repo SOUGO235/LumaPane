@@ -287,16 +287,19 @@ float4 InkPixel(Interpolated input) : SV_Target {
     // crossings even if all four near samples land on the same stroke.
     [branch] if (all(abs(sides - c) < 0.055) &&
         abs(neutralAt(uv + delta.xy * 9.0) - c) < 0.055 &&
-        abs(neutralAt(uv - delta.xy * 9.0) - c) < 0.055) return 0.0;
+        abs(neutralAt(uv - delta.xy * 9.0) - c) < 0.055 &&
+        all(abs(inkCross(uv,delta.xy*10.0)-c) < 0.055)) return 0.0;
 
     // A flat strip next to a different pane can look like a stem if the
     // surrounding ring also crosses into dense type on the other side.
-    // Test the strip itself before allowing the opposite polarity.
+    // Check both distances. A wide horizontal stem can fill the first
+    // seven pixels on both sides and still end inside the second pair.
     [branch] if (all(abs(sides.xy - c) < 0.035)) {
         float2 step = float2(delta.x*14.0,0);
         float2 along = float2(neutralAt(uv-step), neutralAt(uv+step));
         float4 across = inkCorners(uv,delta.xy*float2(8,5));
         if (all(abs(along - c) < 0.035) &&
+            all(abs(float2(neutralAt(uv-2*step),neutralAt(uv+2*step)) - c) < 0.035) &&
             ((abs(sides.z-c) < 0.035 && all(abs(across.xy-c) < 0.035)) ||
              (abs(sides.w-c) < 0.035 && all(abs(across.zw-c) < 0.035)))) return 0.0;
     }
@@ -349,7 +352,7 @@ float4 InkPixel(Interpolated input) : SV_Target {
     float paper = max(min(sides.x,sides.y), min(sides.z,sides.w));
     [branch] if (paper < 0.84) {
         // Find paper on both sides, or in each quadrant at a crossing.
-        // A single step or filled corner must still have one solid quadrant.
+        // Preserve a filled corner even when three quadrants see paper.
         float4 farSide = inkCross(uv, delta.xy * 12.0);
         sides = max(sides, lerp(farSide, 1.0-farSide, invert));
         float4 nearDiag = inkCorners(uv, delta.xy * 4.0);
@@ -372,7 +375,15 @@ float4 InkPixel(Interpolated input) : SV_Target {
             nearCross = lerp(nearCross,1.0-nearCross,invert);
             q = max(q,max(nearCross.xyxy,nearCross.zzww));
             q = max(q,lerp(diagonal,1.0-diagonal,invert));
-            paper = min(min(q.x,q.y), min(q.z,q.w));
+            // At a bold intersection, one quadrant can land entirely
+            // on the glyph. Check its local mean before using the second
+            // weakest vote. A uniform button corner keeps the veto.
+            float2 low = min(q.xy,q.zw), high = max(q.xy,q.zw);
+            float weak = min(low.x,low.y);
+            float next = min(max(low.x,low.y),min(high.x,high.y));
+            float2 dir = float2(low.x < low.y ? -1 : 1, min(q.x,q.y) < min(q.z,q.w) ? -1 : 1);
+            float corner = paperMean(mid+dir*r*2.5);
+            paper = lerp(weak,next,smoothstep(0.02,0.10,lerp(corner,1.0-corner,invert)-v));
         }
     }
     // A tinted glyph's core can be warmer or cooler than its edges.

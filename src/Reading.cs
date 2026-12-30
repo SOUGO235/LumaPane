@@ -197,6 +197,11 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
     // Keep the full silhouettes of pale chart cells. Treating the
     // outlines as text would leave only a few bright corners.
     [branch] if (detail > 0) {
+        // Neutral text can be as dim as a chart cell. Honour a confirmed
+        // stroke when it stands apart from the local fill. Keep coloured
+        // links and the contents of actual previews on their native path.
+        float stroke = smoothstep(0.102,0.161,abs(offset))*smoothstep(0.01,0.14,coverage);
+        detail *= 1.0-stroke*(1.0-smoothstep(0.015,0.048,chroma));
         float shift = offset*(1-smoothstep(0.115,0.18,abs(offset)));
         float3 relief = lerp(saturate(paper+layer.a*shift*1.6),ui.rgb,max(accent,smoothstep(0.119,0.168,abs(offset))));
         if (detail>=0.91) return float4(lerp(relief,ui.rgb,preserve),1);

@@ -71,6 +71,7 @@ namespace LumaPane.Tests
                     CompactToolbar(painter);
                     ReadingGaps(painter);
                     NativeSurfaces(painter);
+                    ReadingPanels(painter);
                     Console.WriteLine("Calibration channels={0}, max error={1}, unscaled={2}, scaled={3}",
                         total,maxError,maxReadError,maxScaledError);
                 }
