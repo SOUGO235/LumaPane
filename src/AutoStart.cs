@@ -47,7 +47,8 @@ namespace LumaPane
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey, false))
                 {
                     if (key == null) return false;
-                    return MatchesCommand(key.GetValue(ValueName) as string, exePath);
+                    var stored = key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    return MatchesCommand(stored as string, exePath) && key.GetValueKind(ValueName) == RegistryValueKind.String;
                 }
             }
             catch (SecurityException) { return false; }
@@ -57,10 +58,15 @@ namespace LumaPane
 
         internal static void Set(bool enabled, string exePath)
         {
-            string command = enabled ? FormatCommand(exePath) : null;
+            string command = FormatCommand(exePath);
             using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
             {
                 if (key == null) throw new IOException("无法打开当前用户的启动项注册表。");
+                var stored = key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (stored != null && (!MatchesCommand(stored as string, exePath) ||
+                    key.GetValueKind(ValueName) != RegistryValueKind.String))
+                    throw new IOException("发现其他路径或程序的同名启动项，已保留原值。");
+                if (enabled == (stored != null)) return;
                 if (enabled) key.SetValue(ValueName, command, RegistryValueKind.String);
                 else key.DeleteValue(ValueName, false);
             }

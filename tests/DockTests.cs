@@ -88,6 +88,9 @@ namespace LumaPane.Tests
             Require(AutoStart.MatchesCommand("  \"d:\\apps\\luma pane\\lumapane.exe\" --resident  ", exe), "case-insensitive trimmed match");
             Require(!AutoStart.MatchesCommand("\"D:\\Other\\LumaPane.exe\" --resident", exe), "different path rejected");
             Require(!AutoStart.MatchesCommand("\"D:\\Apps\\Luma Pane\\LumaPane.exe\"", exe), "missing --resident rejected");
+            Require(!AutoStart.MatchesCommand(cmd + " --extra", exe) &&
+                !AutoStart.MatchesCommand("\"%LOCALAPPDATA%\\LumaPane.exe\" --resident", exe),
+                "preserve startup commands with different arguments or unexpanded variables");
             foreach (string bad in new[] { null, "", "relative\\LumaPane.exe", @"D:\Apps\LumaPane.bat", @"\\server\share\LumaPane.exe", "D:\\Bad\"Quote\\LumaPane.exe" })
             {
                 bool threw = false;
