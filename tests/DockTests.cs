@@ -16,6 +16,7 @@ namespace LumaPane.Tests
             ButtonBounds();
             DrawerBounds();
             AutoStartFormatting();
+            StillSelection();
         }
 
         private static void ButtonBounds()
@@ -93,6 +94,24 @@ namespace LumaPane.Tests
                 catch (ArgumentException) { threw = true; }
                 Require(threw, "invalid executable path accepted");
             }
+        }
+
+        private static void StillSelection()
+        {
+            // Non-playable items always force static cover, even if user unchecked it.
+            Require(DockDrawer.ResolveStill(false, false, false, false, false), "unplayable defaults still");
+            Require(DockDrawer.ResolveStill(false, true, false, true, false), "unplayable overrides unchecked");
+
+            // Switching from an active static wallpaper to a different playable item resets to live.
+            Require(!DockDrawer.ResolveStill(true, false, true, false, true), "switch to different playable item resets live");
+
+            // Staying on the same active static wallpaper keeps profile setting until user toggles.
+            Require(DockDrawer.ResolveStill(true, true, true, false, false), "same active static wallpaper keeps still");
+            Require(!DockDrawer.ResolveStill(true, true, false, false, true), "same active live wallpaper keeps live");
+
+            // Explicit user toggle is respected for playable items.
+            Require(!DockDrawer.ResolveStill(true, true, true, true, false), "user uncheck switches to live");
+            Require(DockDrawer.ResolveStill(true, false, false, true, true), "user check keeps still");
         }
     }
 }

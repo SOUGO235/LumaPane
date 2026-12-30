@@ -59,7 +59,7 @@ namespace LumaPane
         private string baseArea = "panelOpacity";
         private int page, generation;
         private Wallpaper choice;
-        private bool pinned, extraLayersOpen, suppress, disposed, hiding;
+        private bool pinned, extraLayersOpen, suppress, disposed, hiding, userToggledStill;
         private long lastClosedTick;
 
         internal TargetWindow CurrentTarget { get { return target; } }
@@ -98,6 +98,14 @@ namespace LumaPane
             searchDelay.Tick += (s, e) => { searchDelay.Stop(); ApplyFilter(false); };
             noticeTimer.Interval = TimeSpan.FromMilliseconds(3200);
             noticeTimer.Tick += (s, e) => { noticeTimer.Stop(); noticeText.Visibility = Visibility.Collapsed; };
+        }
+
+        internal static bool ResolveStill(bool itemCanPlay, bool isSameAsActive, bool profileStill,
+                                          bool toggled, bool currentChecked)
+        {
+            if (!itemCanPlay) return true;
+            if (toggled) return currentChecked;
+            return isSameAsActive ? profileStill : false;
         }
 
         internal static Rect ComputeBounds(Rect targetFrameDip, Rect workAreaDip, double desiredWidthDip)
@@ -383,8 +391,23 @@ namespace LumaPane
 
             // Fit + Still row
             var modeRow = new DockPanel { Margin = new Thickness(0, 7, 0, 8) };
-            stillBox = new CheckBox { Content = "静态封面", FontSize = 11.5, Foreground = Paint("#4A5160"), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
-            stillBox.Click += (s, e) => UpdateActionButtons();
+            stillBox = new CheckBox {
+                Content = "静态封面", FontSize = 11.5, Foreground = Paint("#4A5160"),
+                VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand,
+                ToolTip = "仅显示静态封面图（无动画、无声音），不启动引擎渲染窗口"
+            };
+            stillBox.Click += (s, e) =>
+            {
+                if (suppress) return;
+                userToggledStill = true;
+                UpdateActionButtons();
+                var p = shell.Settings.Profiles[app];
+                if (choice != null && choice.CanPlay && p.Enabled &&
+                    String.Equals(p.Project, choice.Project, StringComparison.OrdinalIgnoreCase))
+                {
+                    ApplyCurrent();
+                }
+            };
             DockPanel.SetDock(stillBox, Dock.Right);
             modeRow.Children.Add(stillBox);
 
@@ -641,6 +664,7 @@ namespace LumaPane
             bool switched = app != tgt.App;
             target = tgt;
             app = tgt.App;
+            userToggledStill = false;
             if (switched)
             {
                 choice = null;
@@ -715,6 +739,16 @@ namespace LumaPane
                 searchBox.SelectAll();
                 e.Handled = true;
             }
+        }
+
+        internal void RefreshStatus()
+        {
+            if (disposed || !window.IsVisible) return;
+            statusText.Text = shell.AppStatus(app);
+            var p = shell.Settings.Profiles[app];
+            pauseBtn.Content = shell.Settings.Paused ? "恢复全部" : "暂停全部";
+            clearBtn.IsEnabled = p.Enabled;
+            UpdateCardMarkers();
         }
 
         internal void Refresh()
@@ -875,8 +909,13 @@ namespace LumaPane
             card.Frame.Child = stack;
             card.Frame.MouseLeftButtonDown += (s, e) =>
             {
+                var p = shell.Settings.Profiles[app];
+                bool sameAsActive = p.Enabled && String.Equals(p.Project, item.Project, StringComparison.OrdinalIgnoreCase);
                 choice = item;
-                if (!item.CanPlay) stillBox.IsChecked = true;
+                bool prior = suppress;
+                suppress = true;
+                try { stillBox.IsChecked = ResolveStill(item.CanPlay, sameAsActive, p.Still, userToggledStill, stillBox.IsChecked == true); }
+                finally { suppress = prior; }
                 UpdateCardMarkers();
                 UpdateActionButtons();
                 if (e.ClickCount == 2) ApplyCurrent();
@@ -992,7 +1031,11 @@ namespace LumaPane
                     pair.Value.Foreground = Paint(on ? "#1A1D26" : "#5D6370");
                     pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
                 }
-                stillBox.IsChecked = p.Still;
+                stillBox.IsChecked = choice == null
+                    ? p.Still
+                    : ResolveStill(choice.CanPlay,
+                        p.Enabled && String.Equals(p.Project, choice.Project, StringComparison.OrdinalIgnoreCase),
+                        p.Still, userToggledStill, stillBox.IsChecked == true);
                 pauseBtn.Content = shell.Settings.Paused ? "恢复全部" : "暂停全部";
                 clearBtn.IsEnabled = p.Enabled;
             }
@@ -1014,6 +1057,7 @@ namespace LumaPane
             bool still = stillBox.IsChecked == true;
             selectedTitle.Text = choice == null ? "选择一张壁纸" : choice.Title;
             bool ok = choice != null && (still ? !String.IsNullOrEmpty(choice.Preview) : choice.CanPlay);
+            applyBtn.Content = still ? "应用静态封面" : "应用动态壁纸";
             applyBtn.IsEnabled = ok;
             stillBox.IsEnabled = choice != null && choice.CanPlay && !String.IsNullOrEmpty(choice.Preview);
             clearBtn.IsEnabled = shell.Settings.Profiles[app].Enabled;
@@ -1029,7 +1073,8 @@ namespace LumaPane
             {
                 if (shell.DrawerApply(app, choice, still, window))
                 {
-                    ShowNotice("已应用「" + choice.Title + "」。");
+                    userToggledStill = false;
+                    ShowNotice((still ? "已应用静态封面「" : "已应用动态壁纸「") + choice.Title + "」。");
                     Refresh();
                 }
             }

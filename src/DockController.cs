@@ -89,6 +89,12 @@ namespace LumaPane
                 drawer.UpdateBounds();
         }
 
+        internal void RefreshStatus()
+        {
+            if (disposed || isolated || drawer == null || !drawer.IsOpen) return;
+            drawer.RefreshStatus();
+        }
+
         internal void RefreshDrawer()
         {
             if (disposed || isolated || drawer == null || !drawer.IsOpen) return;

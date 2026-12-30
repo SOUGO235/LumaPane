@@ -429,7 +429,7 @@ namespace LumaPane
             if (trayDock != null) trayDock.Checked = settings.DockButton;
             if (trayAutoStart != null && !isolated)
                 trayAutoStart.Checked = AutoStart.IsEnabled(Forms.Application.ExecutablePath);
-            dock.RefreshDrawer();
+            dock.RefreshStatus();
             if (Window == null) return;
             UpdateLayerStatus();
             Btn("LightingAll").Content = AllLight() ? "三端关闭" : "三端开启";

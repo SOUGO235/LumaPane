@@ -188,6 +188,7 @@ namespace LumaPane
             library = data;
             if (!isolated) manager.Catalog(data);
             if (Window != null) DisplayCatalog();
+            dock.RefreshDrawer();
         }
 
         private void DisplayCatalog()
