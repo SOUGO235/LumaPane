@@ -8,6 +8,10 @@ Free code signing for official Windows releases of **LumaPane** is planned via
 > `SIGNPATH_ENABLED` is set to `true` in GitHub Actions repository variables,
 > release builds remain unsigned and publish SHA-256 checksums for manual and
 > installer verification.
+>
+> Upon approval, official releases will carry the attribution: *"Free code
+> signing provided by [SignPath.io](https://signpath.io/), certificate by
+> [SignPath Foundation](https://signpath.org/)."*
 
 ## License
 
@@ -35,10 +39,33 @@ signed.
 
 ## Team Roles & Security
 
-- **Committers & Reviewers**: `SOUGO235` (GitHub repository owner)
-- **Signing Approvers**: `SOUGO235`
+- **Authors / Committers**: `SOUGO235` (GitHub repository owner; authorized to
+  commit source changes)
+- **Reviewers**: `SOUGO235` (reviews all pull requests and release changes)
+- **Approvers**: `SOUGO235` (authorized to approve code signing requests in
+  SignPath for official releases)
 - **Multi-Factor Authentication (MFA)**: Enforced on all GitHub and SignPath
-  accounts with write, release, or approval permissions.
+  accounts with commit, review, release, or signing approval permissions.
+
+## GitHub Actions Signing Configuration
+
+When signing is enabled after SignPath Foundation approval,
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) reads the
+following repository settings:
+
+- **Repository Secret**: `SIGNPATH_API_TOKEN`
+- **Repository Variables**: `SIGNPATH_ENABLED`, `SIGNPATH_ORGANIZATION_ID`,
+  `SIGNPATH_PROJECT_SLUG`, and `SIGNPATH_SIGNING_POLICY_SLUG`
+
+## Privacy Policy
+
+This program will not transfer any information to other networked systems unless
+specifically requested by the user or the person installing or operating it.
+
+LumaPane runs strictly locally and offline, except when the user explicitly
+confirms a Web wallpaper or manually follows installer or documentation links.
+See [`SECURITY.md`](../SECURITY.md) for privacy details and how to report
+security concerns privately.
 
 ## Verification
 
@@ -53,8 +80,3 @@ Once code signing is active, users can verify Authenticode signatures using:
 ```powershell
 Get-AuthenticodeSignature .\LumaPane.exe
 ```
-
-## Privacy & Vulnerability Reporting
-
-See [`SECURITY.md`](../SECURITY.md) for privacy details and how to report
-security concerns privately.

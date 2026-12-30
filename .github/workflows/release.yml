@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -51,7 +52,7 @@ jobs:
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
-          organization-id: '${{ secrets.SIGNPATH_ORGANIZATION_ID }}'
+          organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID || secrets.SIGNPATH_ORGANIZATION_ID }}'
           project-slug: '${{ vars.SIGNPATH_PROJECT_SLUG }}'
           signing-policy-slug: '${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}'
           github-artifact-id: '${{ needs.build.outputs.artifact-id }}'
@@ -80,11 +81,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.sign.result == 'success' && 'signed-lumapane-x64' || 'unsigned-lumapane-x64' }}
-          path: staged
+          path: build/x64
 
       - name: Package portable archive
         shell: powershell
-        run: .\tools\Package.ps1 -ExecutablePath '.\staged\LumaPane.exe' -OutputDirectory '.\dist'
+        run: .\tools\Package.ps1 -ExecutablePath '.\build\x64\LumaPane.exe' -OutputDirectory '.\dist'
 
       - name: Audit release package
         shell: powershell
