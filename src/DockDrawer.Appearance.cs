@@ -324,7 +324,8 @@ namespace LumaPane
             textPermissionBtn.Content = shownTextAllowed ? "撤销着色授权" : "允许着色";
             AutomationProperties.SetName(textPermissionBtn, "普通模式文字着色 · " + textPermissionBtn.Content);
             colorHint.Text = mode == "overlay" ?
-                Shell.ClientTextMessage(shownTextStatus, p) + " 本机 GPU 识别笔画，部分图标也可能着色。" :
+                Shell.ClientTextMessage(shownTextStatus, p) + (shownTextStatus == "native" ? " · 跟随内容滚动" :
+                    " 本机 GPU 着色时，滚动区域暂时显示原字色。") :
                 mode == "base" ? (shownHidden ? "底色完全不透明，文字着色已暂停。" : "调整近中性色文字，也可能影响同色图标。") :
                 !p.PageLayer ? "文字色和底栏设置将在分层连接后生效。" :
                 shownHidden ? "壁纸遮罩为 100%，文字着色已暂停。" : "调整当前客户端的正文颜色。";

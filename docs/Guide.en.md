@@ -25,7 +25,7 @@ Review the scripts on `main`, save your work and quit LumaPane from the tray bef
 
 Open Codex, Antigravity, Claude Desktop or DeepSeek Harness. Click the **LumaPane icon** at the top right, choose a wallpaper and click **应用壁纸** (Apply wallpaper), or double-click a card to apply it. This drawer works without client plugins. If the icon is missing, double-click the LumaPane tray icon, open settings under **客户端插件** (Client plugins), then check **在客户端窗口右上角显示快捷按钮** (Show top-right shortcut) under **播放与窗口** (Playback and windows).
 
-LumaPane keeps wallpaper selections and appearance settings separate for each client. Standard mode uses Windows compositing and leaves page elements untouched. Experimental page layers temporarily modify the main page in Codex or Antigravity. The desktop wallpaper selection stays the same, while audio controls affect all of Wallpaper Engine.
+LumaPane keeps wallpaper selections and appearance settings separate for each client. Windows composes standard wallpapers. The DeepSeek plugin can also set label colors. Experimental page layers temporarily modify the main page in Codex or Antigravity. The desktop wallpaper selection stays the same, while audio controls affect all of Wallpaper Engine.
 
 ## Volume and resolution
 
@@ -156,7 +156,9 @@ In the companion, **恢复分区预设** (Restore region defaults) resets the cu
 
 Each client keeps one text color across modes. Standard and light-enhanced modes require their own approval. Under **客户端文字颜色** in the companion or drawer, choose **允许着色** (Allow tinting). An embedded panel can change the color but cannot grant access. Refresh an already open panel after approval.
 
-Windows provides the authorized main window to the local GPU while a custom color and wallpaper are visible. High-contrast neutral strokes are tinted. Fine text may be missed and some icons may change. Windows may display a capture border. LumaPane does not read conversation text or store or upload frames. **恢复默认** stops processing, and **撤销着色授权** also revokes that client’s standard-mode consent. Underlay permission remains separate.
+In DeepSeek Harness the installed plugin applies the client’s own label colors so text scrolls with the page. **已由 DeepSeek 原生文字样式着色** confirms that the separate GPU tint layer has stopped. Pausing, revoking or quitting the companion clears the style. The authorized GPU path can take over when the plugin disconnects.
+
+For GPU tinting, Windows provides the authorized main window to the local GPU while a custom color and wallpaper are visible. While an area scrolls, GPU tinting lets the client draw its original text there. Tinting resumes once the area settles to reduce ghosting. High-contrast neutral strokes are tinted. Fine text may be missed and some icons may change. Windows may display a capture border. LumaPane does not read conversation text or store or upload frames. **恢复默认** stops processing, and **撤销着色授权** also revokes that client’s standard-mode consent. Underlay permission remains separate.
 
 1. Choose a preset or confirm the color picker. In an authorized standard-mode panel that immediately submits the color. For a typed `#RRGGBB` value, click **应用** (Apply) or press Enter. Try `#24324A` on light backgrounds and `#E8EEF8` on dark backgrounds.
 2. In Claude Desktop, choose **文字预设** (Text preset) or enter a value in **文字色 #RRGGBB** and select **应用**.
@@ -347,6 +349,7 @@ If a project has a readable local cover, check **改用静态封面** (Use stati
 - **The plugin cannot enable underlay.** Choose a desktop client. Exit page layers using **改用兼容模式**, or turn off Claude soft glow first. Approve the client in the companion and refresh or reopen the panel. Reapprove capture if LumaPane recovered the settings from a backup.
 - **Region or text color controls are missing.** In the desktop client's panel, select the wallpaper currently enabled for that client. For manually sized regions, turn on **分区调节**. If controls are still missing, quit the client and exit LumaPane from the tray. Start the companion from the extracted 0.2.5 folder, update the matching plugin under **客户端插件** and reopen the client.
 - **The selected text color has no effect.** Use 0.2.5 or later, choose **允许着色** in the companion and check that the wallpaper is visible. Check [the current mode and permission](#client-regions-and-text-color). Underlay may leave colored text unchanged. Page layers depend on the client's page structure.
+- **Text trails during scrolling.** Update the companion and the client plugins. Fully quit DeepSeek before updating its plugin. GPU tint can lag briefly. Select **恢复默认** to keep the wallpaper and turn off tinting.
 - **High GPU usage.** Check [GPU balancing and sleep](#gpu-balancing-and-sleep) under **客户端插件 → 播放与窗口** (Client plugins → Playback and windows). You can lower the resolution limit, share one live wallpaper across apps or disable enhancement and underlay. For page layers, try a 24 or 15 fps cap.
 - **Installation reports a file conflict.** Inspect and back up the existing folder. Preserve any custom files. Keep the Codex local marketplace in place at `%LOCALAPPDATA%\LumaPane\codex-market`. Remove personal paths from settings before sharing diagnostic information.
 

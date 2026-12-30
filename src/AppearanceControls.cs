@@ -231,6 +231,7 @@ namespace LumaPane
                 case "paused": return p.OverlayHidden ? "已暂停 · 请调高壁纸不透明度。" : "已暂停 · 请恢复壁纸显示。";
                 case "waiting": return !p.Enabled || String.IsNullOrEmpty(p.Project)
                     ? "请先为此客户端应用壁纸。" : "等待壁纸和客户端窗口就绪。";
+                case "native": return "已由 DeepSeek 原生文字样式着色";
                 case "active": return "正在着色";
                 default: return "文字着色暂不可用，原壁纸不受影响。";
             }
@@ -264,7 +265,7 @@ namespace LumaPane
             if (Equals(state.Tag, code) && state.Text == message) return;
             state.Tag = code;
             state.Text = message;
-            state.Foreground = Paint(code == "active" ? "#137653" :
+            state.Foreground = Paint(code == "active" || code == "native" ? "#137653" :
                 code == "unavailable" || code == "paused" ? "#99600E" : "#3153C7");
         }
 
@@ -273,7 +274,8 @@ namespace LumaPane
             string mode = Appearance.Mode(Profile);
             string hex = Appearance.Color(Profile.TextColor);
             Text("ClientColorHint").Text = mode == "overlay"
-                ? "本机 GPU 逐窗识别近中性文字笔画，部分图标也可能着色。"
+                ? (AppId == "deepseek" ? "优先使用已安装的 DeepSeek 插件同步字色，连接前可由本机 GPU 着色。" :
+                   "本机 GPU 识别近中性笔画，滚动中暂时显示原字色，部分图标也可能着色。")
                 : mode == "base"
                 ? (Profile.Hidden ? "底色完全不透明，调低任一区域后才可着色。" : "打底时调整近灰色文字，也可能影响同色图标。")
                 : (Profile.PageLayer ? "仅调整客户端页面的文字颜色。" : "重新启动页面分层后，预选颜色才会生效。");

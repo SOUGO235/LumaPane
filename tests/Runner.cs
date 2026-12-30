@@ -38,6 +38,7 @@ namespace LumaPane.Tests
                         Check("isolated Codex plugin installer", CodexPluginTests.Run);
                         Check("private catalog API", PluginCatalogTests.Run);
                         Check("client colors and independent regions", AppearanceTests.Run);
+                        Check("DeepSeek label sync and reset", DeepSeekToneTests.Run);
                         Check("MCP stdio and panel", McpTests.Run);
                         Check("settings and commands", StateTests.Run);
                         Check("WPF resources", LoadShell);
@@ -48,6 +49,10 @@ namespace LumaPane.Tests
                         break;
                     case "--gpu-tests": Check("GPU source switching and recovery", GpuRuntimeTests.Run); break;
                     case "--base-tests": Check("authorized desktop backgrounds", BaseClientTests.Run); break;
+                    case "--ink-raster":
+                        Check("D3D software pipeline", LightPainterTests.Run);
+                        Check("D3D hardware pipeline", () => LightPainterTests.Run(1));
+                        break;
                     case "--ink-tests":
                         Check("ordinary text layer", OverlayInkTests.Run);
                         break;

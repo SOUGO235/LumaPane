@@ -4,15 +4,80 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useEffect, useRef, useState, useSyncExternalStore } = require('react')
     const endpoint = '/plugins-lumapane/v1'
-    async function request(body) {
+    async function request(body, signal) {
       const res = await fetch(endpoint, {
-        method: 'POST', mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+        signal, method: 'POST', mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
         headers: { 'Content-Type': 'application/json', 'X-LumaPane': 'desktop' },
         body: JSON.stringify(body)
       })
       if (!res.ok) throw new Error('LumaPane unavailable')
       return res.json()
     }
+    // Set only DSH's neutral label tokens. The renderer keeps its own glyphs,
+    // shaping, caret and scrolling. No query or observer touches app content.
+    const isColor = s => typeof s === 'string' && /^#[a-fA-F0-9]{6}$/.test(s)
+    function useLabelColor() {
+      useEffect(() => {
+        const style = document.createElement('style')
+        let visible = '', stopped = false, timer, watchdog, controller
+        function reset() {
+          visible = ''
+          style.remove()
+        }
+        function apply(value) {
+          if (!isColor(value)) return reset()
+          const root = document.getElementById('root')
+          const key = '--dsw-alias-label-primary'
+          if (!root || !getComputedStyle(root).getPropertyValue(key).trim()) return reset()
+          if (visible === value && style.isConnected &&
+              getComputedStyle(root).getPropertyValue(key).trim() === value) return
+          // Do not set foreground, status, brand, code or inverted-button colours.
+          style.textContent = '#root{' +
+            '--dsw-alias-label-primary:' + value + '!important;' +
+            '--dsw-alias-label-secondary:' + value + 'e0!important;' +
+            '--dsw-alias-label-tertiary:' + value + 'bf!important;' +
+            '--dsw-alias-label-quaternary:' + value + 'a6!important;' +
+            '--dsw-alias-label-dimmed:' + value + 'a6!important;}'
+          if (!style.isConnected) document.head.appendChild(style)
+          if (getComputedStyle(root).getPropertyValue(key).trim() !== value)
+            return reset()
+          visible = value
+        }
+        async function poll() {
+          if (stopped || document.hidden) return
+          const shown = visible
+          const current = controller = new AbortController()
+          const timeout = setTimeout(() => current.abort(), 2800)
+          try {
+            const result = await request({ op: 'tone', shown }, current.signal)
+            if (stopped || current !== controller) return
+            clearTimeout(watchdog)
+            apply(result.color)
+            if (visible) watchdog = setTimeout(reset, 3700)
+          } catch {
+            if (current === controller) reset()
+          } finally { clearTimeout(timeout) }
+          if (!stopped && current === controller)
+            timer = setTimeout(poll, visible ? (visible === shown ? 80 : 0) : 850)
+        }
+        function resume() {
+          clearTimeout(timer)
+          clearTimeout(watchdog)
+          controller?.abort()
+          controller = undefined
+          reset()
+          if (!stopped && !document.hidden) poll()
+        }
+        document.addEventListener('visibilitychange', resume)
+        poll()
+        return () => {
+          stopped = true
+          document.removeEventListener('visibilitychange', resume)
+          resume()
+        }
+      }, [])
+    }
+
     function Picker({ close }) {
       const frame = useRef(null)
       const [html, show] = useState('')
@@ -98,6 +163,7 @@ window.__ModuleLoader__.load({
         wide ? 'LumaPane' : null)
       }
       function Overlay() {
+        useLabelColor()
         return useSyncExternalStore(subscribe, snapshot) ? h(Picker, { close: () => toggle(false) }) : null
       }
       for (const [name, Component] of [['sidebar.footer.action', Button], ['shell.overlay', Overlay]]) {

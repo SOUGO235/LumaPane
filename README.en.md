@@ -12,7 +12,7 @@
 <p align="center">
   <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane concept showing top-right shortcuts and the wallpaper drawer on three clients" />
 </p>
-<p align="center"><sub>Concept illustration · Standard mode leaves the page DOM untouched · Experimental page layers add temporary styles and background elements</sub></p>
+<p align="center"><sub>Concept illustration · Windows composes the standard wallpaper · Experimental page layers add temporary styles and background elements</sub></p>
 
 Click the top-right shortcut in **Codex, Antigravity, Claude Desktop or DeepSeek Harness** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
@@ -105,7 +105,9 @@ Under **客户端文字颜色** (Client text color) in the companion, select a p
 
 In the companion or quick drawer, select the active wallpaper and open **客户端文字颜色** (Client text color). Choose **允许着色** (Allow tinting) once per client. Select a preset, confirm a picker color or apply a `#RRGGBB` value. **正在着色** means the window is displaying the tint. This also works with light enhancement and requires no underlay or debug launch.
 
-Windows supplies each authorized visible main window to the local GPU. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
+In DeepSeek Harness the installed plugin applies the client’s own label colors so text scrolls with the page. **已由 DeepSeek 原生文字样式着色** confirms that the separate GPU tint layer has stopped.
+
+For GPU tinting, Windows supplies each authorized visible main window to the local GPU. While an area scrolls, GPU tinting lets the client draw its original text there. Tinting resumes once the area settles to reduce ghosting. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
 
 Panel instructions for [Codex](clients/codex/README.md), [Antigravity](clients/antigravity/README.md), [Claude Code](clients/claude/README.md) and [DeepSeek Harness](clients/deepseek/README.md#english).
 

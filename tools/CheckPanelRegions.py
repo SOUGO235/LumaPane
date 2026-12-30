@@ -576,6 +576,10 @@ def check_appearance(panel):
     panel.next_call(before)
     expect(el("text-hint")).to_contain_text("正在着色")
     request("overlay", "textColor", "#6730F7")
+    if panel.host == "deepseek":
+        panel.refresh("window.inkResult = 'native'")
+        expect(el("text-hint")).to_contain_text("DeepSeek 原生文字样式")
+        expect(el("text-summary")).to_have_text("#6730F7")
     panel.refresh("window.inkResult = 'unavailable'")
     expect(el("text-hint")).to_contain_text("暂时无法着色")
     page.evaluate("window.inkResult = 'active'")

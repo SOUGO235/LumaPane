@@ -51,6 +51,12 @@ try {
   assert.equal((await send(open, owner, { 'x-lumapane': '' })).status, 403)
   assert.equal((await send(open, owner, {}, '192.0.2.1')).status, 403)
   assert.equal((await send({ op: 'x'.repeat(8400) })).status, 413)
+  const tone = { op: 'tone', shown: '' }
+  assert.equal((await send(tone, { principal: { kind: 'guest' } })).status, 403)
+  assert.equal((await send(tone, owner, { origin: 'https://untrusted.invalid' })).status, 403)
+  assert.equal((await send({ ...tone, shown: '#f00;}body{' })).status, 400)
+  assert.equal((await send({ ...tone, target: 'codex' })).status, 400)
+  assert.equal((await send({ ...tone, color: '#ffeeee' })).status, 400)
   const session = await send(open)
   assert.equal(session.status, 200)
   const { html, key } = session.body
@@ -76,6 +82,95 @@ try {
   const slots = []
   client.apply({ slots: { inject: (name, add) => add(), register: item => slots.push(item.name) } })
   assert.deepEqual(slots, ['sidebar.footer.action', 'shell.overlay'])
+  // Exercise the desktop style lifecycle without inspecting any client DOM.
+  let style, closeStyle, visibility, component, paints = 0
+  const effects = [], calls = [], tasks = new Map(), tick = async () => {
+    await delay(0)
+    const t = [...tasks].find(([, x]) => x.ms < 1000)
+    assert(t)
+    tasks.delete(t[0])
+    await t[1].fn()
+  }
+  const root = {}, doc = {
+    hidden: false,
+    createElement(name) {
+      assert.equal(name, 'style')
+      return style = { isConnected: false, textContent: '', remove() { this.isConnected = false } }
+    },
+    getElementById(id) { assert.equal(id, 'root'); return root },
+    head: { appendChild(node) { assert.equal(node, style); node.isConnected = true; ++paints } },
+    addEventListener(name, fn) { assert.equal(name, 'visibilitychange'); visibility = fn },
+    removeEventListener(name, fn) { assert.equal(fn, visibility); visibility = null }
+  }
+  let base = '#0f1115', reply = '#e35f57', serial = 0
+  vm.runInNewContext(await readFile(join(dir, 'client.js'), 'utf8'), {
+    window: { __ModuleLoader__: { load({ factory }) {
+      const app = factory(() => ({
+        useEffect: cb => effects.push(cb), useSyncExternalStore: (_, get) => get()
+      }))
+      app.apply({ slots: { inject: (_, add) => add(), register(item, cb) {
+        if (item.name === 'shell.overlay') component = cb
+      } } })
+    } } },
+    document: doc,
+    getComputedStyle(node) {
+      assert.equal(node, root)
+      return { getPropertyValue(key) {
+        assert.equal(key, '--dsw-alias-label-primary')
+        return style.isConnected ? style.textContent.match(/primary:(#\w{6})!/)[1] : base
+      } }
+    },
+    AbortController,
+    setTimeout(fn, ms) { tasks.set(++serial, { fn, ms }); return serial },
+    clearTimeout(id) { tasks.delete(id) },
+    async fetch(path, options) {
+      assert.equal(path, route.path)
+      assert.equal(options.mode, 'same-origin')
+      assert.equal(options.cache, 'no-store')
+      const payload = JSON.parse(options.body)
+      assert.equal(payload.op, 'tone')
+      calls.push(payload.shown)
+      if (reply === 'offline') throw new Error('offline test')
+      return { ok: true, json: async () => ({ color: reply }) }
+    }
+  })
+  assert.equal(component(), null)
+  closeStyle = effects[0]()
+  await delay(0)
+  assert(style.isConnected && style.textContent.includes('primary:#e35f57!'))
+  assert(!style.textContent.includes('foreground') && !style.textContent.includes('brand'))
+  reply = '#73b4de'
+  await tick()
+  assert(style.textContent.includes('primary:#73b4de!'))
+  await tick()
+  assert.equal(paints, 1)
+  assert.deepEqual(calls, ['', '#e35f57', '#73b4de'])
+  reply = '#abc;}*{color:red}'
+  await tick()
+  assert(!style.isConnected && !style.textContent.includes('red'))
+  reply = '#21abcd'
+  await tick()
+  assert(style.isConnected)
+  doc.hidden = true
+  visibility()
+  assert(!style.isConnected && tasks.size === 0)
+  doc.hidden = false
+  visibility()
+  await delay(0)
+  assert(style.isConnected)
+  reply = 'offline'
+  await tick()
+  assert(!style.isConnected)
+  base = ''
+  reply = '#000000'
+  await tick()
+  assert(!style.isConnected)
+  base = '#ffffff'
+  await tick()
+  assert(style.isConnected)
+  closeStyle()
+  assert(!visibility && !style.isConnected && tasks.size === 0)
+  console.log('PASS DeepSeek native labels, changes, hostile input, visibility, disconnect, unsupported theme and cleanup')
   cleanup()
   cleanup = null
   assert(released)
