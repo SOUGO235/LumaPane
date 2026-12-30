@@ -90,7 +90,8 @@
             !["cover","contain","fill"].includes(fit)) return 0;
         // Gate both optional rules on our own node. With no color or footer
         // selected the application keeps its original cascade and inheritance.
-        canvas.toggleAttribute("data-lp-ink", ink !== "");
+        const auto = protect && !ink;
+        canvas.toggleAttribute("data-lp-ink", ink !== "" || auto);
         canvas.toggleAttribute("data-lp-footer", footer > 0);
         canvas.toggleAttribute("data-lp-fade", shade < 100 && (left > 0 || bottom > 0));
         const rgb = parseInt(ink.slice(1), 16);
@@ -101,7 +102,8 @@
             "%;--lp-bubble:" + bubble + "%;--lp-composer:" + composer + "%;--lp-topbar:" + topbar +
             "%;--lp-tools:" + tools + "%;--lp-footer:" + footer + "%;--lp-blur:" + blur +
             "px;--lp-bleed:" + (fit==="cover" ? 2*blur : 0) + "px;--lp-fit:" + fit +
-            ";--lp-left:" + (left * 0.85) + "%;--lp-bottom:" + (bottom * 0.85) + "%;--lp-shadow:" + shadow +
+            ";--lp-left:" + (left * 0.85) + "%;--lp-bottom:" + (bottom * 0.85) + "%" +
+            (auto ? "" : ";--lp-shadow:" + shadow) +
             (ink ? ";--lp-ink:" + ink : "") + "}";
         return 1;
     }

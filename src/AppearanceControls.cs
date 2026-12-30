@@ -236,13 +236,13 @@ namespace LumaPane
         {
             switch (code)
             {
-                case "permission": return "尚未授权 · 选色时会请你确认。";
-                case "default": return "已允许 · 保留原色，选色即可开启。";
+                case "permission": return p.ThemeText ? "尚未授权 · 点「允许着色」启用自动增强。" : "尚未授权 · 选色时会请你确认。";
+                case "default": return "已允许 · 保留原色，可开启自动增强或选色。";
                 case "paused": return p.OverlayHidden ? "已暂停 · 请调高壁纸不透明度。" : "已暂停 · 请恢复壁纸显示。";
                 case "waiting": return !p.Enabled || String.IsNullOrEmpty(p.Project)
                     ? "请先为此客户端应用壁纸。" : "等待壁纸和客户端窗口就绪。";
                 case "native": return "已由 DeepSeek 原生文字样式着色";
-                case "active": return "正在着色";
+                case "active": return p.ThemeText ? "自动增强已生效 · 跟随界面深浅" : "正在着色";
                 default: return "文字着色暂不可用，原壁纸不受影响。";
             }
         }
@@ -286,7 +286,7 @@ namespace LumaPane
             string hex = Appearance.Color(Profile.TextColor);
             Text("ClientColorHint").Text = mode == "overlay"
                 ? (AppId == "deepseek" ? "关闭自动对比度时优先使用 DeepSeek 原生字色。启用后由本机 GPU 同帧合成。" :
-                   "本机 GPU 同帧合成近中性笔画，部分图标也可能着色。自动对比度为自选字色添加明暗衬底。")
+                   "自动增强跟随界面深浅，也可固定字色。本机 GPU 会处理近中性笔画，部分图标也可能着色。")
                 : mode == "base"
                 ? (Profile.Hidden ? "底色完全不透明，调低任一区域后才可着色。" : "打底时调整近灰色文字，也可能影响同色图标。")
                 : (Profile.PageLayer ? "仅调整客户端页面的文字颜色。" : "重新启动页面分层后，预选颜色才会生效。");

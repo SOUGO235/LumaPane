@@ -114,6 +114,21 @@ function Get-LumaTestHash([byte[]]$Data) {
     try { return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLowerInvariant() }
     finally { $stream.Dispose() }
 }
+# A refreshed release can carry the same version number. Check each
+# installed executable against the exact ZIP the mock served for that step.
+function Test-LumaInstalledImage([byte[]]$Data) {
+    $memory = [IO.MemoryStream]::new($Data,$false)
+    try {
+        $archive = [IO.Compression.ZipArchive]::new($memory,'Read')
+        try {
+            $source = $archive.GetEntry('LumaPane.exe').Open()
+            try { $expected = (Get-FileHash -InputStream $source -Algorithm SHA256).Hash }
+            finally { $source.Dispose() }
+        } finally { $archive.Dispose() }
+    } finally { $memory.Dispose() }
+    $actual = (Get-FileHash -LiteralPath ($target+'\LumaPane.exe') -Algorithm SHA256).Hash
+    Test-LumaAssertion ($expected -eq $actual) 'installed executable matches release bytes'
+}
 function Invoke-RestMethod($Uri,$Headers,[switch]$UseBasicParsing) {
     $mock.Calls++
     [pscustomobject]@{ draft = $false; tag_name = "v$number"; assets = @(
@@ -223,6 +238,7 @@ try {
     & { $setup | Invoke-Expression } 6>$null
     if ($PreviousZip) {
         Test-LumaAssertion ([Diagnostics.FileVersionInfo]::GetVersionInfo($target+'\LumaPane.exe').ProductVersion -eq $number) 'previous version verified'
+        Test-LumaInstalledImage $mock.Data
         $zipName = [IO.Path]::GetFileName($zipPath)
         $number = $zipName -replace '^LumaPane-|-win-x64\.zip$',''
         $mock.Data = $payload
@@ -232,6 +248,7 @@ try {
     & $i -NoLaunch -Version ('v' + $number) -AutoStart 6>$null
     Test-LumaAssertion ($mock.Launches -eq 1 -and $mock.Value -eq $autorun) 'versioned update and login opt-in'
     Test-LumaAssertion ([Diagnostics.FileVersionInfo]::GetVersionInfo($target+'\LumaPane.exe').ProductVersion -eq $number) 'installed version verified'
+    Test-LumaInstalledImage $payload
     $baseline = Get-LumaTestHash ([IO.File]::ReadAllBytes($target+'\SHA256SUMS'))
     $mock.Corrupt = $true
     Test-LumaRefusal { & $i -NoLaunch } 'SHA-256 mismatch'

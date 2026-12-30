@@ -37,6 +37,8 @@
 
 :root[data-lumapane]:not(:has(.onboarding-shell)) body.dark:has(> #root .agy-shell) {
     --lp-ag-paper: #070708;
+    --lp-auto-ink: #fff;
+    --lp-auto-shadow: 0 0 2px #000d;
     --lp-ag-pane: #111114;
     --lp-ag-card: #202024;
 }
@@ -145,8 +147,8 @@
         [contenteditable="true"], [contenteditable="plaintext-only"], textarea,
         input:not([type]), input[type="text"], input[type="search"]
     ):not(:has(> :not(br))) {
-        color: var(--lp-ink) !important;
-        text-shadow: var(--lp-shadow, none) !important;
+        color: var(--lp-ink, var(--lp-auto-ink, #13171d)) !important;
+        text-shadow: var(--lp-shadow, var(--lp-auto-shadow, 0 0 2px #fffd)) !important;
     }
 }
 

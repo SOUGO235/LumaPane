@@ -54,10 +54,11 @@ namespace LumaPane
 
         // A failed or occluded reading layer must leave the ordinary DWM
         // wallpaper usable. The source lease remains with the coordinator.
-        private void SyncText(Binding b, Profile p)
+        private void SyncText(Binding b, Profile p, bool frameOnly = false)
         {
+            bool tint = GpuText(b, p);
             if (!b.CanShow || !NeedsReading(b, p) || b.Mode == 2 || !b.Window.Presented ||
-                b.Source.GpuFailed || b.Source.Light == null || !b.Source.Light.Ready)
+                (tint && (b.Source.GpuFailed || b.Source.Light == null || !b.Source.Light.Ready)))
             {
                 if (b.Window.HasReading) b.Window.StopInk();
                 b.InkFailure = b.Source.GpuFailed && p.UseInk ? (int?)Environment.TickCount : null;
@@ -67,9 +68,13 @@ namespace LumaPane
                 return;
             try
             {
-                bool tint = GpuText(b, p);
+                if (frameOnly)
+                {
+                    if (tint) b.Window.RefreshInk(b.Target, p, b.Source.Light);
+                    return;
+                }
                 if (tint && !b.Window.HasInk && !CheckTextPermission(b.Target.App)) return;
-                b.Window.SyncInk(b.Target, p, b.Source.Light, tint);
+                b.Window.SyncInk(b.Target, p, tint ? b.Source.Light : null, gpu);
                 if (b.Window.HasInk) WantsFastBase = true;
                 b.InkFailure = null;
             }
@@ -78,6 +83,29 @@ namespace LumaPane
                 b.InkFailure = Environment.TickCount;
                 b.Window.StopInk();
                 Warning = "暂时无法为此窗口应用阅读效果，已保留原壁纸。请检查窗口状态后重新选色。";
+            }
+        }
+
+        // Runs on the owner dispatcher. Only refresh the existing foreground
+        // view. Never enumerate windows, advance the wallpaper, or acquire a
+        // new target in response to an asynchronous capture notification.
+        private void RefreshClient(Binding b)
+        {
+            if (disposed || IsPaused || !b.CanShow || b.Mode < 0) return;
+            var p = settings.Profiles[b.Target.App];
+            if (!p.Enabled || p.Hidden || !p.HasText) return;
+            if (b.Mode != 2)
+            {
+                if (b.InkVisible && b.Window.HasInk) SyncText(b, p, true);
+                return;
+            }
+            if (!p.UseBase || b.Blocked || !b.Window.Presented) return;
+            try { b.Window.Sync(p.BaseStrength, p.Fit, p.FocusOnly); }
+            catch (Exception ex)
+            {
+                b.Blocked = true;
+                b.Detach();
+                Warning = "窗口合成暂不可用 · " + ex.Message;
             }
         }
 
@@ -119,7 +147,7 @@ namespace LumaPane
             if (!PluginApi.Host(app)) return "permission";
             var p = settings.Profiles[app];
             if (!p.TextAllowed) return "permission";
-            if (String.IsNullOrEmpty(p.TextColor)) return "default";
+            if (!p.HasText) return "default";
             if (!p.Enabled) return "waiting";
             if (IsPaused || p.Hidden) return "paused";
             if (app == "deepseek" && !p.ProtectText && deepSeekTone.Applied) return "native";

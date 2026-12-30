@@ -156,7 +156,10 @@ namespace LumaPane
             demo.Visibility = page ? Visibility.Visible : Visibility.Collapsed;
             regions.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
             sample.Visibility = previewMode == 0 || split ? Visibility.Collapsed : Visibility.Visible;
-            var ink = PreviewTextColor(page || useBase || (Profile.TextAllowed && PluginApi.Host(AppId)));
+            bool textActive = page || useBase || (Profile.TextAllowed && PluginApi.Host(AppId));
+            var ink = PreviewTextColor(textActive);
+            if (ink == null && textActive && Profile.ThemeText && !Profile.Hidden)
+                ink = Paint(light ? "#13171D" : "#FFFFFF");
             Text("SampleTitle").Foreground = ink ?? Paint(light ? "#1A1D29" : "#F1F3F6");
             Text("SampleBody").Foreground = ink ?? Paint(light ? "#505763" : "#C9CDD7");
             if (split) PreviewRegions(regions, light, useBase);

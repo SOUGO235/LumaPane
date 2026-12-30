@@ -40,7 +40,7 @@
 3. 在 **分区参数** 对齐边界。左右栏占满全高，右栏默认宽 0%，调宽后才可见。输入框居中，宽度和高度可调，两侧归主区，底栏独立。分区按窗口比例估算，布局变化后可手动调整。
 4. 用 **文字预设** 选色，或在 **文字色 #RRGGBB** 输入如 `#E6EDF3` 并点 **应用**。点 **恢复默认** 清除自选色。0.2.6 中，先在桌面伴侣点 **允许着色**，普通和浅色增强即可在本机 GPU 上着色，可随时撤销。Claude 不支持页面分层。普通着色和已授权打底都能调整近灰色笔画，相似颜色的图标也可能变化。若所有区域底色都为 100%，字色也不显示。
 
-**阅读渐变**　点 **套用阅读布局** 按当前主区强度设置六区。在 **向左加深** 和 **向下加深** 输入 0–100 后点 **更新**，点 **自动对比度** 切换文字衬底。隐藏 Windows 捕获黄框的开关仅在桌面伴侣和快捷抽屉中提供，需系统允许。
+**阅读渐变**　点 **套用阅读布局** 按当前主区强度设置六区。在 **向左加深** 和 **向下加深** 输入 0–100 后点 **更新**。普通模式下先允许着色，留空颜色并开启 **自动对比度** 可跟随界面深浅，指定颜色后保留所选色。点 **恢复默认** 关闭增强。隐藏 Windows 捕获黄框的开关仅在桌面伴侣和快捷抽屉中提供，需系统允许。
 
 打底默认关闭。启用后，本机 GPU 处理整个 Claude 窗口，LumaPane 不保存或上传捕获画面。Windows 可能显示捕获边框。处理敏感内容前请关闭打底。
 
@@ -101,7 +101,7 @@ Open `/lumapane` in a local Claude Desktop **Code** tab. Select **Claude 桌面*
 3. Align boundaries under **分区参数**. The side panels run full height. Increase the right panel’s width from its 0% default to show it. The centered input area has adjustable width and height. Its margins belong to the main area. The bottom bar is separate. Adjust these proportions manually after layout changes.
 4. Pick a **文字预设** (Text preset) or enter a color such as `#E6EDF3` under **文字色 #RRGGBB**, then select **应用** (Apply). Select **恢复默认** (Restore default) to clear it. In 0.2.6, choose **允许着色** in the desktop companion to tint neutral text in standard mode and light enhancement on the local GPU. Revoke access there at any time. Claude supports tinting in authorized underlay too. Page layers are unavailable. Similar icons may also change. Setting every background to 100% hides the tint as well.
 
-**Reading gradients**　Choose **套用阅读布局** to set up six regions around the existing main level. Enter 0–100 in **向左加深** and **向下加深**, then click **更新**. Toggle **自动对比度** for a backing behind your custom color. Request a borderless Windows session from the desktop companion or drawer, subject to system permission.
+**Reading gradients**　Choose **套用阅读布局** to set up six regions around the existing main level. Enter 0–100 in **向左加深** and **向下加深**, then click **更新**. After allowing tinting in standard mode, turn on **自动对比度** with no color to follow the client theme. A selected color stays fixed. **恢复默认** turns off adaptive contrast. Request a borderless Windows session from the desktop companion or drawer, subject to system permission.
 
 Underlay starts off. Once enabled, it processes the entire Claude window on the local GPU. LumaPane does not save or upload captured frames. Windows may show a capture border. Disable underlay before handling sensitive content.
 

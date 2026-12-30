@@ -32,6 +32,7 @@ namespace LumaPane.Tests
                         Check("Wallpaper Engine audio ownership and mixer read-back", AudioTests.Run);
                         Check("frame cadence", PlaybackTests.FrameTiming);
                         Check("per-window GPU pacing", BasePacingTests.Run);
+                        Check("client frame notification coalescing and teardown", FrameNoticeTests.Run);
                         Check("wallpaper-only direct copy", DirectCopyTests.Run);
                         Check("page backpressure", PageBackpressureTests.Run);
                         Check("isolated native plugin installer", NativePluginsTests.Run);

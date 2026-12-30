@@ -269,7 +269,7 @@ namespace LumaPane
                 {
                     result["textAllowed"] = profile.TextAllowed;
                     result["textStatus"] = !profile.TextAllowed ? "permission" :
-                        String.IsNullOrEmpty(profile.TextColor) ? "default" :
+                        !profile.HasText ? "default" :
                         settings.Paused || profile.Hidden ? "paused" : "waiting";
                 }
             }

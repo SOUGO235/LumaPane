@@ -35,7 +35,7 @@
 
 在 **客户端文字颜色** 里点预设色，或用拾色器选色、输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。0.2.6 中，先在桌面伴侣点 **允许着色**，普通和浅色增强即可在本机 GPU 上着色，可随时撤销。已授权的打底可给近中性文字着色，颜色相近的图标也可能变化。打底全部区域设为 100% 时不显示自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。
 
-**阅读渐变**　点 **套用阅读布局** 按当前主区强度设置六区。点示意图中的区域定位滑块。分别调节 **向左加深** 和 **向下加深**，给侧栏和输入框加深背景。选好字色后可勾选 **自动增强文字对比度**。隐藏 Windows 捕获黄框的开关仅在桌面伴侣和快捷抽屉中提供，需系统允许。
+**阅读渐变**　点 **套用阅读布局** 按当前主区强度设置六区。点示意图中的区域定位滑块。分别调节 **向左加深** 和 **向下加深**，给侧栏和输入框加深背景。普通模式下先允许着色，留空颜色并开启 **自动增强文字对比度** 可跟随界面深浅，指定颜色后保留所选色。点 **恢复默认** 关闭增强。隐藏 Windows 捕获黄框的开关仅在桌面伴侣和快捷抽屉中提供，需系统允许。
 
 ### 页面分层（实验）
 
@@ -84,7 +84,7 @@ Both modes support the main area, sidebar, top bar, composer, bottom bar and rig
 
 For **客户端文字颜色** (Client text color), select a preset. To use a custom color, choose one with the picker or enter a `#RRGGBB` value such as `#E6EDF3`, then click **应用** (Apply). Select **恢复默认** (Restore default) to clear the color. In 0.2.6, choose **允许着色** in the desktop companion to tint neutral text in standard mode and light enhancement on the local GPU. Revoke access there at any time. An authorized underlay tints near-neutral text and may affect similar icons. Setting all background opacities to 100% also hides the tint. Page layers style body text in supported areas and skip code, links and buttons.
 
-**Reading gradients**　Choose **套用阅读布局** to set up six regions around the existing main level. Click the region diagram to locate a slider. Adjust **向左加深** and **向下加深** to darken the sidebar and composer. Choose a custom text color and turn on **自动增强文字对比度** for adaptive contrast. Request a borderless Windows session from the desktop companion or drawer, subject to system permission.
+**Reading gradients**　Choose **套用阅读布局** to set up six regions around the existing main level. Click the region diagram to locate a slider. Adjust **向左加深** and **向下加深** to darken the sidebar and composer. After allowing tinting in standard mode, turn on **自动增强文字对比度** with no color to follow the client theme. A selected color stays fixed. **恢复默认** turns off adaptive contrast. Request a borderless Windows session from the desktop companion or drawer, subject to system permission.
 
 ### Experimental page layers
 

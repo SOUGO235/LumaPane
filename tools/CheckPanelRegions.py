@@ -59,7 +59,7 @@ HOST = r"""
         overlay: {zones:false, side:22, top:32, input:42, footer:12, tools:48},
         base: {footer:61, tools:74}, surface: {footer:0}
     };
-    const reading = {leftFade:0, bottomFade:0, protectText:true};
+    const reading = {leftFade:0, bottomFade:0, protectText:false};
     let textColor = "";
     function appearance(arg, data) {
         const mode = profile.pageLayer ? "surface" : profile.baseMode ? "base" : "overlay";
@@ -69,7 +69,10 @@ HOST = r"""
             if (arg.id !== profile.active || arg.appearanceMode !== mode ||
                 arg.target === "terminal" || !profile.enabled || profile.pagePending)
                 throw new Error("Appearance drifted to an invalid target");
-            if (field === "textColor") textColor = value;
+            if (field === "textColor") {
+                textColor = value;
+                if (!value) reading.protectText = false;
+            }
             else if (field in reading) reading[field] = value;
             else if (field === "readingPreset" && mode === "overlay" && value === true) {
                 state.zones = true;
@@ -87,7 +90,7 @@ HOST = r"""
         const a = data.appearance = {version:1, mode, textColor, ...state, ...reading};
         if (mode === "overlay" && typeof profile.textAllowed === "boolean")
             data.textStatus = !profile.textAllowed ? "permission" :
-                (!textColor ? "default" : window.inkResult || "active");
+                (!textColor && !reading.protectText ? "default" : window.inkResult || "active");
         if (mode === "surface") return;
         Object.assign(a, geometry);
         if (mode === "base") Object.assign(a, {zones:profile.baseRegions, main:profile.panelOpacity,
@@ -594,10 +597,21 @@ def check_appearance(panel):
     click("text-save", "overlay", "textColor", "#6730F7")
     expect(el("text-hint")).to_contain_text("正在着色")
     click("text-reset", "overlay", "textColor", "")
+    expect(el("protectText")).not_to_be_checked()
+    click("protectText", "overlay", "protectText", True)
+    expect(el("text-summary")).to_have_text("自动增强")
+    expect(el("text-hint")).to_contain_text("自动增强已生效")
+    expect(el("text-hex")).to_have_value("")
+    click("text-reset", "overlay", "textColor", "")
+    expect(el("protectText")).not_to_be_checked()
+    expect(el("text-summary")).to_have_text("跟随客户端")
     panel.refresh("delete profile.textAllowed")
     expect(el("text-hint")).to_contain_text("预选")
     moved("overlay", "leftFade", 96)
     moved("overlay", "bottomFade", 92)
+    expect(el("zone-leftFade")).to_have_value("96")
+    click("protectText", "overlay", "protectText", True)
+    expect(el("protect-title")).to_contain_text("需允许着色")
     click("protectText", "overlay", "protectText", False)
     click("reading-preset", "overlay", "readingPreset", True)
     expect(el("reading-map")).to_be_visible()

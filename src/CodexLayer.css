@@ -6,6 +6,8 @@
 
 :root[data-lumapane][data-theme="dark"] {
     --lp-paper-fallback: #181818;
+    --lp-auto-ink: #fff;
+    --lp-auto-shadow: 0 0 2px #000d;
 }
 
 :root[data-lumapane] body {
@@ -239,8 +241,8 @@
         [contenteditable="true"], [contenteditable="plaintext-only"], textarea,
         input:not([type]), input[type="text"], input[type="search"]
     ):not(:has(> :not(br))) {
-        color: var(--lp-ink) !important;
-        text-shadow: var(--lp-shadow, none) !important;
+        color: var(--lp-ink, var(--lp-auto-ink, #13171d)) !important;
+        text-shadow: var(--lp-shadow, var(--lp-auto-shadow, 0 0 2px #fffd)) !important;
     }
 }
 

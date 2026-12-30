@@ -42,7 +42,18 @@ namespace LumaPane.Tests
             var c = current.Profiles["codex"];
             c.TextColor = "";
             Check(!c.UseInk && c.TextAllowed, "clear leaves consent");
-            c.TextColor = "#223344";
+            Check(!c.ThemeText && !c.ContrastEnabled && !(bool)Appearance.Snapshot(c,"overlay")["protectText"],
+                "legacy true preference shown as enabled");
+            Appearance.Set(c,"overlay","protectText",true);
+            Check(c.UseInk && c.ThemeText && (bool)Appearance.Snapshot(c,"overlay")["protectText"],"explicit automatic");
+            current.Save(path);
+            var saved = Read(path).Profiles["codex"];
+            Check(saved.ThemeText && saved.UseInk && saved.TextColor == "", "automatic setting did not persist");
+            Appearance.Set(c,"overlay","textColor","");
+            Check(!c.ThemeText && !c.UseInk && c.TextAllowed, "clear automatic");
+            Appearance.Set(c,"overlay","protectText",true);
+            Appearance.Set(c,"overlay","textColor","#223344");
+            Check(c.UseInk && !c.AutoText && c.ContrastEnabled, "custom color did not replace automatic");
             c.Strength = 0;
             Check(!c.UseInk, "hidden");
             c.Strength = 24;
@@ -56,8 +67,10 @@ namespace LumaPane.Tests
             c.BaseAllowed = c.BaseMode = false;
             c.LightBoost = true;
             Check(c.UseInk, "enhanced mode");
+            Appearance.Set(c, "overlay", "textColor", "");
+            Appearance.Set(c, "overlay", "protectText", true);
             current.RevokeText("codex");
-            Check(!c.UseInk && !c.TextAllowed && current.TextRevocationPending, "immediate revoke");
+            Check(!c.UseInk && !c.TextAllowed && c.ThemeText && current.TextRevocationPending, "immediate revoke");
             current.Save(path);
             Check(!current.TextRevocationPending && first.ObserveTextDenial("codex"), "active revocation");
             first.Save(path);

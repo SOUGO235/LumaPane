@@ -1311,6 +1311,30 @@ test('overlay zones use bounded single edits on a narrow desktop and retain the 
   await ui.unmount()
 })
 
+test('automatic contrast works and resets without a custom colour', async ($, on) => {
+  const writes: any[] = []
+  const appearance = { ...APPEARANCE, leftFade: 0, bottomFade: 0, protectText: false }
+  const status = { ...STATUS, active: ID, enabled: true, appearance, textAllowed: true, textStatus: 'default' }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    writes.push(req)
+    appearance.protectText = req.field === 'protectText' && req.value
+    status.textStatus = appearance.protectText ? 'active' : 'default'
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'protectText' })
+  expect(await ui.find({ type: 'Text', text: /自动增强已生效/ })).toBeDefined()
+  await ui.press({ key: 'resetTextColor' })
+  expect(await ui.find({ type: 'Text', text: /已允许着色/ })).toBeDefined()
+  expect(writes).toEqual([liveEdit('overlay', 'protectText', true), liveEdit('overlay', 'textColor', '')])
+  await ui.unmount()
+})
+
 test('ordinary tint reports active, unavailable, and revoked states without changing permissions', async ($, on) => {
   const writes: any[] = []
   const appearance = { ...APPEARANCE }

@@ -17,7 +17,7 @@ namespace LumaPane
             internal readonly LightLayer Wallpaper;
             private LightSwap fade;
             private ReadingStyle previous;
-            private int frames;
+            private LightDevice shadeDevice;
             internal readonly object Identity;
             internal InkView View;
             internal Rectangle Client, Clip;
@@ -32,23 +32,30 @@ namespace LumaPane
                 Popup = new Surface(owner);
             }
 
-            internal void DrawFade(Rectangle client)
+            internal void DrawFade(Rectangle client, Size image, LightDevice gpu)
             {
-                var style = new ReadingStyle(Profile, new Rectangle(Point.Empty, client.Size), Wallpaper.SurfaceSize, 0);
-                if (previous.Matches(style) && frames == Wallpaper.Frames) return;
-                if (fade == null) fade = new LightSwap(Popup.Handle, Wallpaper.Gpu.Device, client.Width, client.Height);
+                var style = new ReadingStyle(Profile, new Rectangle(Point.Empty, client.Size), image, 0);
+                if (previous.Matches(style)) return;
+                if (fade == null)
+                {
+                    gpu.Acquire();
+                    shadeDevice = gpu;
+                    fade = new LightSwap(Popup.Handle, gpu.Device, client.Width, client.Height);
+                }
                 else if (previous.View.Size != client.Size) fade.Resize(client.Width, client.Height);
-                Wallpaper.Gpu.Painter.PaintReading(Wallpaper.Texture, IntPtr.Zero, Size.Empty,
-                    fade.RenderTargetView, style, null, false);
+                shadeDevice.Painter.PaintFade(fade.RenderTargetView, style);
                 fade.Present();
                 previous = style;
-                frames = Wallpaper.Frames;
             }
 
             internal void Close()
             {
-                if (View != null) View.Dispose();
-                if (fade != null) fade.Dispose();
+                try
+                {
+                    if (View != null) View.Dispose();
+                    if (fade != null) fade.Dispose();
+                }
+                finally { if (shadeDevice != null) shadeDevice.Release(); }
             }
 
             internal void Hide()
@@ -75,6 +82,38 @@ namespace LumaPane
         }
         internal IntPtr Anchor { get { return ReadingShown ? ink.Popup.Handle : Handle; } }
 
+        // The regular coordinator owns focus, visibility and subscription
+        // lifetime. A notification can never create a new capture session.
+        internal void FollowClient(Action refresh)
+        {
+            if (disposed) return;
+            if (GetForegroundWindow() != target) refresh = null;
+            if (HasInk) ink.View.Listen(refresh);
+            else if (backdrop != null) backdrop.Listen(refresh);
+        }
+
+        // Do not reposition HWNDs or create layers on the frame callback.
+        // Let the next geometry tick handle any move, resize or focus change.
+        internal void RefreshInk(object identity, Profile profile, LightLayer wallpaper)
+        {
+            if (disposed || syncing || !InkShown || ink.Identity != identity ||
+                ink.Profile != profile || ink.Wallpaper != wallpaper) return;
+            Rectangle client, frame;
+            if (TargetState(target, profile.FocusOnly, out client, out frame).Length != 0)
+            {
+                StopInk();
+                return;
+            }
+            Rectangle relative = frame;
+            relative.Offset(-client.X, -client.Y);
+            var current = ink;
+            if (current == null || current.View == null) return;
+            if (client == current.Client && relative == current.Clip && current.View.Draw(client, frame, wallpaper)) return;
+            if (ink != current) return;
+            current.Hide();
+            CoverThumbnail(false);
+        }
+
         // A second predecessor is valid only if both popups are ours and the
         // first one belongs to this exact target. Never jump over a dialog.
         internal static bool IsAnchor(IntPtr target, IntPtr candidate)
@@ -88,7 +127,7 @@ namespace LumaPane
                 wallpaper.Owner.Handle == first && wallpaper.Owner.Anchor == candidate;
         }
 
-        internal void SyncInk(TargetWindow window, Profile profile, LightLayer wallpaper, bool tint)
+        internal void SyncInk(TargetWindow window, Profile profile, LightLayer wallpaper, LightDevice gpu)
         {
             if (window == null || window.Handle != target || !PluginApi.Host(window.App) ||
                 window.Thread != targetThread || window.Pid != targetPid)
@@ -96,7 +135,7 @@ namespace LumaPane
                 StopInk();
                 return;
             }
-            SyncInkCore(window, profile, wallpaper, tint);
+            SyncInkCore(window, profile, wallpaper, gpu);
         }
 
 #if LUMAPANE_TESTS
@@ -104,16 +143,17 @@ namespace LumaPane
         {
             if (chart == null || chart.IsDisposed || !chart.IsHandleCreated || chart.Handle != target ||
                 Control.FromHandle(target) != chart) throw new ArgumentException("Expected an in-process calibration window.");
-            SyncInkCore(chart, profile, wallpaper, profile.UseInk);
+            SyncInkCore(chart, profile, profile.UseInk ? wallpaper : null, wallpaper.Gpu);
         }
 #endif
 
-        private void SyncInkCore(object identity, Profile profile, LightLayer wallpaper, bool tint)
+        private void SyncInkCore(object identity, Profile profile, LightLayer wallpaper, LightDevice gpu)
         {
+            bool tint = wallpaper != null;
             Rectangle client, frame;
             if (disposed || profile == null || !profile.Enabled || profile.Hidden || profile.UseBase ||
                 profile.PageLayer || profile.PageOnly || (tint ? !profile.UseInk : !profile.HasFade) ||
-                wallpaper == null || !wallpaper.Ready || backdrop != null ||
+                (tint && !wallpaper.Ready) || backdrop != null ||
                 thumbnail == IntPtr.Zero || !Presented || !Matches(target, targetThread, targetPid) ||
                 GetWindow(target, 3) != Handle || TargetState(target, profile.FocusOnly, out client, out frame).Length != 0)
             {
@@ -138,7 +178,7 @@ namespace LumaPane
                             ink.View = new InkView(hwnd, (TargetWindow)identity, profile, wallpaper.Gpu);
                     }
                 }
-                if (!tint) ink.DrawFade(client);
+                if (!tint) ink.DrawFade(client, lastSource.Size, gpu);
                 else if (!ink.View.Draw(client, frame, wallpaper))
                 {
                     ink.Hide();
@@ -146,7 +186,7 @@ namespace LumaPane
                     return;
                 }
                 if ((tint && !profile.UseInk) || !PlaceInk(client, frame)) StopInk();
-                else CoverThumbnail(true);
+                else CoverThumbnail(tint);
             }
             catch
             {

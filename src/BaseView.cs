@@ -62,6 +62,11 @@ namespace LumaPane
 
         private int MaskRate { get { return profile.FastBase ? 60 : 30; } }
 
+        internal void Listen(Action refresh)
+        {
+            if (mask != null) mask.Listen(refresh, MaskRate);
+        }
+
         internal BaseView(IntPtr hwnd, TargetWindow window, Profile permission, LightLayer source)
         {
             if (hwnd == IntPtr.Zero || source == null || permission == null ||
@@ -145,12 +150,12 @@ namespace LumaPane
             }
             if (position.Width <= 0 || position.Height <= 0 || !frame.Contains(position)) return false;
             var clientCrop = new Rectangle(position.X - frame.X, position.Y - frame.Y, position.Width, position.Height);
-            if (parsedColor != profile.TextColor)
+            if (parsedColor != profile.RenderColor)
             {
-                string hex = Appearance.Color(profile.TextColor);
+                string hex = Appearance.Color(profile.RenderColor);
                 textArgb = String.IsNullOrEmpty(hex) ? 0 :
                     unchecked((int)0xff000000) | Convert.ToInt32(hex.Substring(1), 16);
-                parsedColor = profile.TextColor;
+                parsedColor = profile.RenderColor;
             }
             BaseRegionLayout regions = default(BaseRegionLayout);
             if (profile.BaseRegions)
@@ -179,11 +184,14 @@ namespace LumaPane
                 mask.FrameSize == imageSize && viewSize == position.Size && lastClient == clientCrop &&
                 lastWallpaper == imageCrop && dark == profile.DarkBase && lastSoftness == profile.Softness &&
                 lastRegions.Matches(regions) && lastStyle.Matches(style);
-            int fps = MaskRate;
-            mask.SetMaskRate(fps);
-            // A different client can advance the shared source at 60 Hz. Only
-            // reuse an aligned, still-authorized result until our own deadline.
-            if (!cadence.TryPoll(clock.ElapsedTicks, fps, !reusable)) return true;
+            if (!mask.Following)
+            {
+                int fps = MaskRate;
+                mask.SetMaskRate(fps);
+                // Untinted backgrounds and inactive clients keep their own
+                // deadline even when they share a faster wallpaper source.
+                if (!cadence.TryPoll(clock.ElapsedTicks, fps, !reusable)) return true;
+            }
             IntPtr texture = mask.TryGetTexture();
             bool changed = texture != IntPtr.Zero;
             if (changed)
@@ -202,7 +210,7 @@ namespace LumaPane
                 return false;
             }
             waiting = clock.ElapsedMilliseconds;
-            if (!changed && reusable && lastFrame == layer.Frames) return true;
+            if (!changed && reusable && (lastFrame == layer.Frames || mask.RecentClientFrame)) return true;
             if (output == null)
                 output = new LightSwap(destination, layer.Gpu.Device, position.Width, position.Height);
             else if (viewSize != position.Size) output.Resize(position.Width, position.Height);

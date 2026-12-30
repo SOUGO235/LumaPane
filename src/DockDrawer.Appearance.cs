@@ -20,7 +20,7 @@ namespace LumaPane
         private TextBox clientColorBox;
         private Button chooseColorBtn, applyColorBtn, resetColorBtn, textPermissionBtn;
         private string shownTextStatus;
-        private bool shownTextAllowed;
+        private bool shownTextAllowed, shownContrast;
         private string selectedZone = "main";
         private string appearanceApp, appearanceMode, appearanceProject, shownColor;
         private Profile appearanceProfile;
@@ -245,7 +245,7 @@ namespace LumaPane
             if (appearanceProfile != p || appearanceMode != Appearance.Mode(p) || appearanceApp != app ||
                 appearanceProject != (active ? p.Project : null) ||
                 overlayPanel.IsEnabled != (PluginApi.Host(app) && (!p.Enabled || active))) return true;
-            if (appearanceProject != null && (shownColor != p.TextColor ||
+            if (appearanceProject != null && (shownColor != p.TextColor || shownContrast != p.ContrastEnabled ||
                 (appearanceMode == "overlay" && (shownTextAllowed != p.TextAllowed || shownTextStatus != shell.TextStatus(app))) ||
                 (appearanceMode != "overlay" && shownHidden != p.Hidden))) return true;
             if (appearanceMode == "surface")
@@ -338,6 +338,7 @@ namespace LumaPane
 
         private void RefreshClientColor(Profile p, string mode)
         {
+            shownContrast = p.ContrastEnabled;
             shownHidden = p.Hidden;
             shownTextAllowed = p.TextAllowed;
             shownTextStatus = mode == "overlay" ? shell.TextStatus(app) : null;
@@ -351,6 +352,7 @@ namespace LumaPane
                 !p.PageLayer ? "文字色和底栏设置将在分层连接后生效。" :
                 shownHidden ? "壁纸遮罩为 100%，文字着色已暂停。" : "调整当前客户端的正文颜色。";
             AutomationProperties.SetHelpText(clientColorBox, colorHint.Text);
+            colorSample.ToolTip = p.ThemeText ? "自动跟随界面深浅" : p.HasText ? p.TextColor : "客户端默认颜色";
             if (shownColor == p.TextColor) return; // Preserve unsubmitted input on routine refreshes.
             string hex = Appearance.Color(p.TextColor);
             shownColor = hex;
@@ -365,7 +367,6 @@ namespace LumaPane
             colorSample.Background = sample;
             colorSample.BorderThickness = new Thickness(sample == null ? 0 : 1);
             pickerGlyph.Visibility = sample == null ? Visibility.Visible : Visibility.Collapsed;
-            colorSample.ToolTip = hex.Length == 0 ? "客户端默认颜色" : hex;
             foreach (Button chip in colorPresets.Children)
             {
                 bool on = (string)chip.Tag == hex;
@@ -413,7 +414,12 @@ namespace LumaPane
                 else if (shell.SetLocalTextColor(id, mode, hex, current)) shownColor = null;
             }
             finally { writingAppearance = false; pinned = wasPinned; }
-            if (current()) RefreshClientColor(p, mode);
+            if (current())
+            {
+                RefreshClientColor(p, mode);
+                readingControls.Refresh(p, true, isDark, app == "deepseek");
+                shell.ShowCaptureBorderStatus(readingControls, app);
+            }
         }
 
         private sealed class ColorOwner : Forms.IWin32Window

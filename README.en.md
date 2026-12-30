@@ -16,7 +16,9 @@
 
 Click the top-right shortcut in **Codex, Antigravity, Claude Desktop or DeepSeek Harness** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-**New in 0.2.6** · [Keep text color stable when scrolling](#standard-text), [darken the left and bottom edges](#reading-layout) and add contrast behind custom text. A desktop switch requests a borderless Windows capture session.
+**0.2.6 high-refresh revision** · [Smoother scrolling and clearer labels](#standard-text), [independent left and bottom gradients](#reading-layout) and adaptive contrast with or without a custom color. The companion can request a borderless Windows capture session per client.
+
+If you installed the original 0.2.6, download the ZIP and checksum again. Update the companion and client plugins. Look for **0.2.6 高刷修订版** at the bottom of Settings.
 
 **[DeepSeek Harness for Windows](clients/deepseek/README.md#english)** · After the first run, fully quit Harness. In LumaPane choose **客户端插件 → DeepSeek Harness → 安装** or **更新**. Reopen Harness and click **LumaPane** above Settings in its sidebar. The top-right drawer works on its own.
 
@@ -106,20 +108,22 @@ Standard mode, light enhancement and underlay divide the window by proportion in
 
 1. Select the active wallpaper and choose **套用阅读布局** (Reading layout). This keeps the main level and sets up independent left, right, top, composer and footer levels. It replaces region boundaries, the five outer levels and both gradients. To keep a custom layout, change the sliders individually.
 2. In **阅读渐变** (Reading gradients), raise **向左加深** or **向下加深** to darken the task list towards the left or the composer towards the bottom. Set either to 0% to turn that direction off. Gradients alone in standard mode need no client capture.
-3. Pick a color in **客户端文字颜色**. Enable **自动增强文字对比度** (Adaptive contrast) to add a dark backing behind light strokes on bright backgrounds, or a light backing behind dark strokes on dark backgrounds. The selected color stays fixed.
+3. In standard mode, choose **客户端文字颜色 → 允许着色** (Allow tinting). Leave the color empty and enable **自动增强文字对比度** (Adaptive contrast) to follow light and dark client surfaces. Pick a fixed color to keep that color and adjust only the backing. **恢复默认** (Restore default) clears the color and turns enhancement off.
+
+In Antigravity, open the top-right drawer, select the active wallpaper, then enable the switch under **阅读渐变**. When **自动增强已生效** appears, switch themes to check the result. A checked default in an older profile without a color does not start window processing on upgrade. Enable the switch once to opt in.
 
 In the desktop companion or top-right drawer, enable **阅读渐变 → 隐藏捕获黄框** to request a borderless capture session for this client. It defaults to off. It grants no access and leaves system privacy settings unchanged. [Windows may still show the border](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100) if permission is unavailable or another app requires it.
 
-Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint.
+Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it and turn off adaptive contrast. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint.
 
 <a id="standard-text"></a>
 ### Text tinting in standard mode
 
 In the companion or quick drawer, select the active wallpaper and open **客户端文字颜色** (Client text color). Choose **允许着色** (Allow tinting) once per client. Select a preset, confirm a picker color or apply a `#RRGGBB` value. **正在着色** means the window is displaying the tint. This also works with light enhancement and requires no underlay or debug launch.
 
-DeepSeek Harness prefers the embedded plugin’s native label styles by default. **已由 DeepSeek 原生文字样式着色** means the client draws the labels as you scroll. For a custom color, turning on **自动增强文字对比度** (Adaptive contrast) switches to the authorized GPU path. Turn it off to prefer native styles again.
+DeepSeek Harness prefers the embedded plugin’s native label styles by default. **已由 DeepSeek 原生文字样式着色** means the client draws the labels as you scroll. Enabling **自动增强文字对比度** (Adaptive contrast) uses the authorized GPU path. It follows the client theme unless you choose a fixed color. Turn it off to prefer native styles again.
 
-For GPU tinting, Windows supplies each authorized visible main window to the local GPU. The GPU composites text and wallpaper using one client frame. The color stays on while you scroll, so strokes from an older position cannot overlap the next live row. Capture and composition can still add a short delay. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
+For GPU tinting, Windows supplies each authorized visible main window to the local GPU. The foreground GPU compositor updates text and background together on client frame arrivals. The wallpaper keeps its own cadence. Capture and composition can still add a short delay. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
 
 Panel instructions for [Codex](clients/codex/README.md), [Antigravity](clients/antigravity/README.md), [Claude Code](clients/claude/README.md) and [DeepSeek Harness](clients/deepseek/README.md#english).
 

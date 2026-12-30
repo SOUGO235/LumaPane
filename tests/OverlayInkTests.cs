@@ -60,6 +60,94 @@ namespace LumaPane.Tests
             return Color.FromArgb(c & 255, (c >> 8) & 255, (c >> 16) & 255);
         }
 
+        // No periodic polling here. Exercise the actual free-threaded WinRT
+        // handler, including late callbacks across focus loss and revocation.
+        private static void Arrival(Chart chart, Profile p, LightLayer wallpaper)
+        {
+            using (var sink = new Form { ShowInTaskbar = false })
+            using (var view = new InkView(sink.Handle, chart, p, wallpaper.Gpu))
+            {
+                var owner = Thread.CurrentThread;
+                int notifications = 0;
+                Action draw = () =>
+                {
+                    Check(Thread.CurrentThread == owner, "capture used the wrong renderer");
+                    ++notifications;
+                    view.Draw(chart.Bounds, chart.Bounds, wallpaper);
+                };
+                foreach (bool protect in new[] { false, true })
+                {
+                    p.ProtectText = protect;
+                    Check(view.Listen(draw), "FrameArrived registration");
+                    int before = view.Draws;
+                    var timer = Stopwatch.StartNew();
+                    do
+                    {
+                        chart.Stroke = chart.Stroke == 75 ? 33 : 75;
+                        chart.Refresh();
+                        Pump(20);
+                    } while (view.Draws <= before + 2 && timer.ElapsedMilliseconds < 3000);
+                    Check(view.Draws > before + 2, "client refresh required the wallpaper pulse");
+                    view.Listen(null);
+                    int paused = notifications;
+                    chart.Refresh();
+                    Pump(60);
+                    Check(notifications == paused, "queued frame after leaving foreground");
+                }
+                Check(view.Listen(draw), "resubscribe");
+                chart.Refresh();
+                int atStop = notifications;
+                p.TextAllowed = false;
+                view.Dispose();
+                Pump(50);
+                Check(notifications == atStop, "callback after revocation");
+            }
+        }
+
+        // A low-strength thumbnail must not be swapped out for a captured
+        // copy when a reading slider crosses zero, including on HDR desktops.
+        private static void FadeSweep(Overlay overlay, Chart target, Profile p, LightLayer wallpaper)
+        {
+            p.Fit = "cover";
+            p.Strength = 18;
+            p.BottomFade = p.LeftFade = 0;
+            overlay.Sync(p.Strength, p.Fit, false);
+            overlay.SyncInk(target, p, wallpaper);
+            bool caption = p.UseInk;
+            if (caption)
+            {
+                var timer = Stopwatch.StartNew();
+                while (!overlay.InkShown && timer.ElapsedMilliseconds < 2400)
+                {
+                    Pump(25);
+                    overlay.SyncInk(target, p, wallpaper);
+                }
+                Check(overlay.InkShown, "automatic contrast did not start with an empty colour");
+            }
+            Pump(50);
+            var anchor = overlay.Anchor;
+            Color middle = Swatch(target, 84, 57), left = Swatch(target, 2, 57), bottom = Swatch(target, 84, 117);
+            foreach (bool horizontal in new[] { true, false })
+            foreach (int value in new[] { 0, 1, 94, 100, 7, 0 })
+            {
+                if (horizontal) p.LeftFade = value;
+                else p.BottomFade = value;
+                overlay.Sync(p.Strength, p.Fit, false);
+                overlay.SyncInk(target, p, wallpaper);
+                Pump(28);
+                bool shade = caption || value != 0;
+                Check(overlay.HasInk == caption && overlay.ReadingShown == shade &&
+                    wallpaper.Gpu.Users == (shade ? 2 : 1), "unexpected capture or missing shade");
+                if (caption) Check(overlay.Anchor == anchor, "slider restarted text capture");
+                Color c = Swatch(target, 84, 57), x = Swatch(target, 2, 57), y = Swatch(target, 84, 117);
+                Check(Math.Abs(c.R - middle.R) <= 2 && Math.Abs(c.G - middle.G) <= 2 &&
+                    Math.Abs(c.B - middle.B) <= 2, "shade replaced the centre of the thumbnail");
+                if (!horizontal || value == 0) Check(Math.Abs(x.G - left.G) <= 2, "bottom changed the left");
+                if (horizontal || value == 0) Check(Math.Abs(y.G - bottom.G) <= 2, "left changed the bottom");
+                if (value == 100) Check(horizontal ? x.G + 18 < left.G : y.G + 18 < bottom.G, "edge did not darken");
+            }
+        }
+
         internal static void Run()
         {
             Rectangle work = Screen.PrimaryScreen.WorkingArea;
@@ -152,13 +240,22 @@ namespace LumaPane.Tests
                     p.LeftFade = 80;
                     overlay.SyncInk(target, p, wallpaper);
                     Pump(75);
-                    Check(overlay.ReadingShown && !overlay.HasInk && gpu.Users == 1 &&
+                    Check(overlay.ReadingShown && !overlay.HasInk && gpu.Users == 2 &&
                         Swatch(target, 5, 60).G < Swatch(target, 127, 60).G, "wallpaper-only fade opened client capture or failed");
+                    FadeSweep(overlay, target, p, wallpaper);
                     p.TextAllowed = true;
+                    Appearance.Set(p,"overlay","textColor","");
+                    Appearance.Set(p,"overlay","protectText",true);
+                    FadeSweep(overlay, target, p, wallpaper);
+                    Appearance.Set(p,"overlay","textColor","");
+                    overlay.SyncInk(target, p, wallpaper);
+                    Check(!overlay.HasInk && p.TextAllowed, "reset keeps consent without capture");
+                    Appearance.Set(p,"overlay","textColor","#0000FF");
                     overlay.SyncInk(target, p, wallpaper);
                     Check(overlay.HasInk, "restart after consent");
                     overlay.Hide();
                     Check(!overlay.HasInk && !overlay.Visible && gpu.Users == 1, "hide releases the capture before first frame");
+                    Arrival(target, p, wallpaper);
                 }
                 Check(gpu.Users == 0, "no shared device leak");
             }

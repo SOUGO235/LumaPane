@@ -93,6 +93,11 @@ async function exercise(ag) {
     assert.equal(await render(2, [...zones, 0, "#FFFFFF", 80, 100, true]), 1);
     assert.equal(nodes.canvas.fade, true);
     assert.match(nodes.style.textContent, /--lp-left:68%;--lp-bottom:85%;--lp-shadow:0 0 2px #000d/);
+    assert.equal(await render(2, [...zones, 0, "", 0, 0, true]), 1);
+    assert.equal(nodes.canvas.customColor, true, "automatic ink needs no fixed color");
+    assert.doesNotMatch(nodes.style.textContent, /--lp-ink:|--lp-shadow:/);
+    assert.equal(await render(2, [...zones, 0, "", 0, 0, false]), 1);
+    assert.equal(nodes.canvas.customColor, false);
     assert.equal(await render(2, [...zones, 0, "", -1, 0, true]), 0);
     assert.equal(await render(2, [...zones, 0, "", 0, 101, true]), 0);
     assert.equal(await render(2, [...zones, 0, "", 0, 0, "true"]), 0);

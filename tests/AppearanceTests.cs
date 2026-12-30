@@ -20,7 +20,7 @@ namespace LumaPane.Tests
                 ""antigravity"":{""BaseRegions"":true,""BottomPercent"":2,""RegionBottom"":8,""TextColor"":""#1122ee""},
                 ""claude"":{""BaseRegions"":true,""BottomPercent"":0,""TextColor"":""#123456;""},
                 ""terminal"":{""BaseMode"":true,""BaseAllowed"":true,""OverlayRegions"":true,""LeftFade"":80,""BottomFade"":70,
-                    ""Borderless"":true,""TextColor"":""#1133FF""}}}");
+                    ""Borderless"":true,""AutoText"":true,""TextColor"":""#1133FF""}}}");
             string warning;
             var settings = Preferences.Load(path, out warning);
             Check(String.IsNullOrEmpty(warning), "legacy load");
@@ -33,7 +33,7 @@ namespace LumaPane.Tests
             Check(a.BottomPercent == 0 && a.FooterPercent == 2 && a.RegionFooter == 8 &&
                 a.TextColor == "#1122EE", "short bottom strip");
             Check(d.BottomPercent == 0 && d.FooterPercent == 0 && d.TextColor == "", "disabled bottom stays off");
-            Check(!terminal.UseBase && !terminal.OverlayRegions && !terminal.HasFade && !terminal.Borderless && terminal.TextColor == "", "terminal isolation");
+            Check(!terminal.UseBase && !terminal.OverlayRegions && !terminal.HasFade && !terminal.AutoText && !terminal.Borderless && terminal.TextColor == "", "terminal isolation");
             Check(c.ProtectText && !c.Borderless && !c.HasFade && !settings.Profiles["deepseek"].ProtectText,
                 "migration keeps direct DeepSeek labels, does not grant borderless access");
             Appearance.Set(c, "overlay", "leftFade", 93);

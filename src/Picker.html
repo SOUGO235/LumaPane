@@ -500,7 +500,7 @@ footer button {font-size:12px;color:var(--quiet)}
           <div id="fade-fields"></div>
           <label id="protect-line" class="row spread toggle"><span id="protect-title">自动增强文字对比度</span>
             <input type="checkbox" role="switch" id="protectText"></label>
-          <p class="sub">自选字色时增强对比度。渐变调到 0% 即可关闭。</p>
+          <p class="sub">未选字色时跟随界面深浅，选色后保护所选色。渐变调到 0% 关闭。</p>
         </section>
         <details id="text-controls" hidden>
           <summary>客户端文字颜色<span id="text-summary"></span></summary>
@@ -910,7 +910,10 @@ footer button {font-size:12px;color:var(--quiet)}
     if(!a) return null;
     const values={...a};
     const overlay=job=>{
-      if(job?.action==="appearance" && currentLive(job)) values[job.value.field]=job.value.value;
+      if(job?.action==="appearance" && currentLive(job)) {
+        values[job.value.field]=job.value.value;
+        if(job.value.field==="textColor" && !job.value.value && "protectText" in values) values.protectText=false;
+      }
     };
     overlay(liveFlight?.change);
     queued.forEach(overlay);
@@ -946,7 +949,9 @@ footer button {font-size:12px;color:var(--quiet)}
     const key="appearance:"+field, now=performance.now();
     const retryInk=field==="textColor" && value && a.mode==="overlay" && prefs.textAllowed===true &&
       ["unavailable","waiting"].includes(prefs.textStatus) && !hasAppearanceEdits();
-    if(value===appearanceValues()[field] && !retryInk) {
+    const shown=appearanceValues();
+    const clearAuto=field==="textColor" && value==="" && shown.protectText;
+    if(value===shown[field] && !retryInk && !clearAuto) {
       if(immediate && queued.has(key)) {queued.get(key).due=now;scheduleLive();}
       detail();
       return;
@@ -1258,14 +1263,18 @@ footer button {font-size:12px;color:var(--quiet)}
     $("reading-preset").hidden=!reading || a.mode==="surface";
     $("reading-map").hidden=!a?.zones;
     $("protectText").checked=!!a?.protectText;
-    $("protect-title").textContent=host==="deepseek" && a?.mode==="overlay"?"自动增强文字对比度 · GPU":"自动增强文字对比度";
+    const automatic=a?.protectText && !a.textColor, ordinary=a?.mode==="overlay";
+    $("protect-title").textContent="自动增强文字对比度"+(
+      ordinary && a.protectText && prefs.textAllowed!==true?" · 需允许着色":
+      automatic?" · 跟随主题":host==="deepseek" && ordinary?" · GPU":"");
     frame.style.setProperty("--fade-left",reading && !hidden?a.leftFade*.85+"%":"0%");
     frame.style.setProperty("--fade-bottom",reading && !hidden?a.bottomFade*.85+"%":"0%");
     $("zone-fields").hidden=!a || (a.mode!=="surface" && !a.zones);
     $("zone-boundaries").hidden=!a?.zones;
     $("appearance-status").hidden=!a || !hasAppearanceEdits();
     frame.classList.toggle("zoned",!!a?.zones && !!frame.querySelector("img"));
-    frame.style.color=a && (a.mode!=="overlay" || prefs.textAllowed===true) && !hidden?a.textColor:"";
+    frame.style.color=a && (!ordinary || prefs.textAllowed===true) && !hidden?
+      (automatic?(frame.classList.contains("dark")?"#FFFFFF":"#13171D"):a.textColor):"";
     frame.style.setProperty("--footer",String(a?.mode==="surface"?a.footer/100:0));
     if(!a) {
       $("zone-boundaries").open=$("text-controls").open=false;
@@ -1304,12 +1313,12 @@ footer button {font-size:12px;color:var(--quiet)}
       colorError(false);
     }
     press("text-presets",a.textColor);
-    $("text-summary").textContent=a.textColor || "跟随客户端";
+    $("text-summary").textContent=a.textColor || (automatic?"自动增强":"跟随客户端");
     const inkHint=prefs.textAllowed===true?({
       default:host==="deepseek"?"已允许。开启自动对比度时使用本机 GPU，关闭时优先使用 DeepSeek 原生字色。":"已允许，选色后在本机 GPU 上着色。",
       native:"已由 DeepSeek 原生文字样式着色，跟随内容滚动。",
-      active:"正在着色 · 本机 GPU 同帧合成。部分同色图标也可能变色。",
-      waiting:"已选色，等待客户端窗口和壁纸就绪。",
+      active:automatic?"自动增强已生效 · 跟随界面深浅。":"正在着色 · 本机 GPU 同帧合成。部分同色图标也可能变色。",
+      waiting:"等待客户端窗口和壁纸就绪。",
       paused:"已暂停，恢复壁纸显示后生效。",
       unavailable:"暂时无法着色，请让客户端窗口可见后重新选色。"
     }[prefs.textStatus] || "请刷新面板以确认文字着色状态。"):prefs.textAllowed===false?

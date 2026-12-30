@@ -9,16 +9,17 @@ namespace LumaPane
         private IntPtr blockPixel;
 
         // One source frame, never two. Cache its spatial summaries and
-        // one byte of stroke coverage per client pixel while wallpaper animates.
+        // one byte of coverage per pixel. Auto mode also caches the native
+        // theme polarity so the ink never flashes as the wallpaper changes.
         internal sealed class InkMap : IDisposable
         {
             private sealed class Plane : IDisposable
             {
                 internal IntPtr Sample, Target;
-                internal Plane(LightPainter owner, Size size)
+                internal Plane(LightPainter owner, Size size, bool pair = false)
                 {
                     var desc = new TextureDesc { Width = (uint)size.Width, Height = (uint)size.Height,
-                        Mips = 1, ArraySize = 1, Format = 61, // DXGI_FORMAT_R8_UNORM
+                        Mips = 1, ArraySize = 1, Format = pair ? 49u : 61u, // RG8 or R8 UNORM
                         Samples = 1, Bind = ShaderInput | 32 };
                     var device = owner.device;
                     IntPtr tex = IntPtr.Zero;
@@ -40,16 +41,24 @@ namespace LumaPane
             }
 
             private Plane means, strokes;
+            private bool paired;
             private Rectangle area;
             private IntPtr device;
 
             internal IntPtr Prepare(LightPainter owner, IntPtr client, Rectangle crop, bool changed, ref Uniforms data)
             {
                 if (crop != area || device != owner.device) Dispose();
+                bool pair = data.Protect > 1.5f;
+                if (pair != paired && strokes != null)
+                {
+                    strokes.Dispose();
+                    strokes = null;
+                }
                 if (!changed && strokes != null) return strokes.Sample;
+                paired = pair;
                 area = crop;
                 device = owner.device;
-                if (strokes == null) strokes = new Plane(owner, crop.Size);
+                if (strokes == null) strokes = new Plane(owner, crop.Size, pair);
                 Raster(owner, client, strokes.Target, crop, ref data);
                 return strokes.Sample;
             }
@@ -83,8 +92,12 @@ namespace LumaPane
         private const string InkShader = Common + @"
 Texture2D<float4> blocks : register(t0);
 float4 inkSample(float2 uv) {
-    return client.SampleLevel(linearClamp,
+    float4 sample = client.SampleLevel(linearClamp,
         clamp(uv, bounds.xy + delta.xy, bounds.xy + bounds.zw - delta.xy), 0);
+    // WGC stores partially transparent chrome premultiplied. Compare its
+    // straight colour, otherwise thin labels disappear as panel alpha drops.
+    sample.rgb = saturate(sample.rgb / max(sample.a, 0.14));
+    return sample;
 }
 float gray(float3 rgb) { return dot(rgb, float3(0.2126, 0.7152, 0.0722)); }
 float4 InkBlocks(Interpolated input) : SV_Target {
@@ -104,7 +117,7 @@ float neutralAt(float2 uv) {
     float4 s = inkSample(uv);
     float lo = min(s.r, min(s.g, s.b));
     float hi = max(s.r, max(s.g, s.b));
-    float neutral = saturate((0.50 - (hi - lo)) * 6.0) * saturate((s.a - 0.8) * 5.0);
+    float neutral = saturate((0.50 - (hi - lo)) * 6.0) * saturate(s.a * 7.0);
     return lerp(0.5, (lo + hi) * 0.5, neutral);
 }
 
@@ -126,7 +139,7 @@ float4 InkPixel(Interpolated input) : SV_Target {
     float4 s = inkSample(uv);
     float lo = min(s.r, min(s.g, s.b)), hi = max(s.r, max(s.g, s.b));
     float chroma = hi - lo;
-    [branch] if (s.a < 0.95 || chroma >= 0.69) return 0.0;
+    [branch] if (s.a < 0.04 || chroma >= 0.69) return 0.0;
     float c = gray(s.rgb);
     float4 sides = inkCross(uv, delta.xy * 6.0);
     // Reject unbroken fills before testing the surrounding type. Keep wide
@@ -197,8 +210,8 @@ float4 InkPixel(Interpolated input) : SV_Target {
             paper = min(min(q.x,q.y), min(q.z,q.w));
         }
     }
-    float neutral = 1.0 - smoothstep(0.065,0.14,chroma);
-    [branch] if (chroma > 0.065) {
+    float neutral = 1.0 - smoothstep(0.10,0.18,chroma);
+    [branch] if (chroma > 0.10) {
         // A one-pixel RGB fringe can border a neutral ClearType stem. Do
         // not promote isolated coloured symbols, code or syntax highlighting.
         float3 l = inkSample(uv-float2(2*delta.x,0)).rgb;
@@ -212,9 +225,21 @@ float4 InkPixel(Interpolated input) : SV_Target {
         edge = max(edge, smoothstep(0.001,0.005,opposite));
         neutral = max(neutral,edge*ramp*(1.0-smoothstep(0.51,0.69,chroma)));
     }
-    float alpha = neutral * smoothstep(0.0,0.055,abs(surround-0.5)) *
-                  smoothstep(0.51,0.72,paper) * smoothstep(0.055,0.57,paper-v);
-    return alpha;
+    float diff = paper - v;
+    float alpha = smoothstep(0.035, 0.56, diff);
+    [branch] if (diff > 0.03 && diff < 0.56 && neutral > 0.0) {
+        // A dim stem and a bright stem's antialiased edge can have exactly
+        // the same grey. Normalize by the local peak only for the former.
+        float4 local = inkCross(uv, delta.xy * 2.0);
+        local = lerp(local, 1.0-local, invert);
+        float peak = paper - min(v, min(min(local.x, local.y), min(local.z, local.w)));
+        float relative = smoothstep(0.03, clamp(0.96*peak,0.17,0.56),diff);
+        alpha = lerp(alpha,relative,0.88);
+    }
+    float coverage = neutral * smoothstep(0.0,0.055,abs(surround-0.5)) *
+                     smoothstep(0.51,0.72,paper) * alpha;
+    if (reading.z > 1.5) return float4(coverage,invert,coverage,coverage);
+    return coverage;
 }";
     }
 }

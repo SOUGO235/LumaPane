@@ -23,6 +23,10 @@ namespace LumaPane
         private readonly int thread = Thread.CurrentThread.ManagedThreadId;
         private readonly IntPtr maskWindow;
         private int sourceRate;
+        private FrameNotice notice;
+        private long token;
+        private bool notificationUnavailable;
+        private long lastClientFrame;
         private Size size, requested;
         private int lastChange;
         private bool settling;
@@ -177,6 +181,65 @@ namespace LumaPane
             }
         }
 
+        // Only already-authorized client views can follow the free-threaded
+        // pool. Never accelerate the shared wallpaper or the page encoder.
+        internal bool Following { get { return notice != null; } }
+
+        // Prefer the next client frame to an extra wallpaper-only present
+        // within 8 ms of a client update. With no new input, the regular
+        // coordinator will still present the wallpaper on its next tick.
+        internal bool RecentClientFrame
+        {
+            get { return Following && System.Diagnostics.Stopwatch.GetTimestamp() - lastClientFrame <
+                System.Diagnostics.Stopwatch.Frequency / 125; }
+        }
+
+        internal bool Listen(Action refresh, int fallback = 60)
+        {
+            VerifyThread();
+            if (disposed || !IsMask) return false;
+            if (refresh == null)
+            {
+                Unlisten();
+                SetMaskRate(fallback);
+                return false;
+            }
+            if (Following || notificationUnavailable) return Following;
+            var sink = new FrameNotice(refresh);
+            IntPtr listener = IntPtr.Zero;
+            try
+            {
+                listener = Marshal.GetComInterfaceForObject(sink, typeof(IFrameArrived));
+                if (Method<Subscribe>(pool, 8)(pool, listener, out token) < 0) return false;
+                notice = sink;
+                // No additional interval on top of the compositor's cadence.
+                // The dispatcher drains only the newest complete frame.
+                HintRate(0);
+                return true;
+            }
+            catch (COMException) { return Following; }
+            catch (ArgumentException) { return false; }
+            catch (InvalidCastException) { return false; }
+            catch (NotSupportedException) { return false; }
+            finally
+            {
+                if (notice == null)
+                {
+                    notificationUnavailable = true;
+                    sink.Stop(); // Remain on the regular polling path.
+                }
+                Release(ref listener);
+            }
+        }
+
+        private void Unlisten()
+        {
+            if (notice == null) return;
+            notice.Stop(); // Invalidate any queued work before closing the pool.
+            notice = null;
+            if (Method<Unsubscribe>(pool, 9)(pool, token) < 0) notificationUnavailable = true;
+        }
+
         internal void SetWallpaperRate(int fps)
         {
             VerifyThread();
@@ -199,7 +262,7 @@ namespace LumaPane
             try
             {
                 if (Marshal.QueryInterface(session, ref iid, out hint) >= 0)
-                    Method<SetInterval>(hint, 7)(hint, new Duration { Ticks = 10000000L / fps });
+                    Method<SetInterval>(hint, 7)(hint, new Duration { Ticks = fps == 0 ? 0 : 10000000L / fps });
             }
             finally { Release(ref hint); }
         }
@@ -269,6 +332,7 @@ namespace LumaPane
                 if (PendingResize(bounds)) return IntPtr.Zero;
             }
             if (!CopyLatest(null)) return IntPtr.Zero;
+            if (Following) lastClientFrame = System.Diagnostics.Stopwatch.GetTimestamp();
             Marshal.AddRef(texture);
             return texture;
         }
@@ -339,6 +403,7 @@ namespace LumaPane
             if (disposed) return;
             VerifyThread();
             disposed = true;
+            Unlisten();
             Close(ref session); Close(ref pool);
             Release(ref item); Release(ref texture); Release(ref context); Close(ref device); Release(ref nativeDevice);
             if (initialized) { initialized = false; RoUninitialize(); }
@@ -413,6 +478,10 @@ namespace LumaPane
         private delegate int ResizePool(IntPtr self, IntPtr device, int format, int count, Size size);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int NewPool(IntPtr self, IntPtr device, int format, int count, Size size, out IntPtr value);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int Subscribe(IntPtr self, IntPtr listener, out long token);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int Unsubscribe(IntPtr self, long token);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int NewSession(IntPtr self, IntPtr item, out IntPtr value);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
