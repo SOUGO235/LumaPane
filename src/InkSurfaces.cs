@@ -31,12 +31,13 @@ float4 tileAt(float2 p) { return blocks.SampleLevel(linearClamp,p,0); }
 
 // Look for repeated panel colours. XY requires an almost exact match,
 // ZW tolerates small shade changes between panes in the same theme.
-float4 panelMatch(float2 level, float2 at) {
-    float4 other = tileAt(at);
+float4 matchTile(float2 level, float4 other) {
     float2 dist = min(abs(level-other.x)+0.48*saturate(0.35-other.z),
                       abs(level-other.y)+0.48*saturate(0.35-other.w));
     return 1.0-smoothstep(float4(0.0039,0.0039,0.06,0.06),float4(0.0117,0.0117,0.14,0.14),dist.xyxy);
 }
+
+float4 panelMatch(float2 level, float2 at) { return matchTile(level,tileAt(at)); }
 
 float4 InkSurfaces(Interpolated input) : SV_Target {
     float2 p = input.uv, r = tuning.yz*2;
@@ -56,15 +57,51 @@ float4 InkSurfaces(Interpolated input) : SV_Target {
     float4 strongest = max(max(west,north),max(south,east));
     float4 same = max(smoothstep(float4(10,10,7,7),float4(15,15,11,11),count),
                       smoothstep(float4(5,5,4,4),float4(7,7,6,6),strongest));
-    float4 side = panelMatch(home.xy,float2(p.x,0.01))+panelMatch(home.xy,float2(p.x,0.99))
-                + panelMatch(home.xy,float2(0.01,p.y))+panelMatch(home.xy,float2(0.99,p.y));
+    // A raised card or composer is usually a few shades lighter than a
+    // dark page or darker than a light page. Require both a consistent
+    // nearby fill and a small shift towards mid-grey at a window edge.
+    // A matching tone in the picture alone is not enough.
+    float4 side = 0;
+    float2 raised = 0, shade = min(home.xy,1.0-home.xy);
+    float2 edgeUV[4] = {float2(p.x,0.01),float2(p.x,0.99),float2(0.01,p.y),float2(0.99,p.y)};
+    [unroll] for (int edge=0; edge<4; ++edge) {
+        float4 other = tileAt(edgeUV[edge]);
+        side += matchTile(home.xy,other);
+        float2 lift = shade-min(other.x,1.0-other.x);
+        raised += smoothstep(0.006,0.025,lift) * (1.0-smoothstep(0.11,0.19,abs(home.xy-other.x)))
+                * smoothstep(0.24,0.45,other.z);
+    }
+    // A narrow composer may have a gentle gradient and just one
+    // attachment. Follow the tint in either direction for three samples
+    // 96 pixels apart. A thumbnail alone cannot establish the strip.
+    float2 band = 0;
+    [branch] if (any(raised>0.62)) {
+        [unroll] for (int d=-1; d<=1; d+=2) {
+            float2 along = 0;
+            [unroll] for (int i=1; i<=3; ++i) {
+                float4 nextTile = tileAt(p+float2(d*i*12,0)*r);
+                float2 dist = min(abs(nextTile.x-home.xy)+0.2*saturate(0.28-nextTile.z),
+                                  abs(nextTile.y-home.xy)+0.2*saturate(0.28-nextTile.w));
+                along += 1.0-smoothstep(0.012,0.033,dist);
+            }
+            band = max(band,along);
+        }
+    }
+    float2 panel = smoothstep(0.80,1.92,strongest.xy)*smoothstep(0.17,0.98,raised);
     // A wide toolbar may have its own fill. A slightly different sheet
     // surrounded by the same panel on all sides can be an open screenshot.
     float4 left = panelMatch(home.xy,p-float2(0.38,0))+panelMatch(home.xy,p-float2(0.55,0));
     float4 right = panelMatch(home.xy,p+float2(0.38,0))+panelMatch(home.xy,p+float2(0.55,0));
-    float2 ribbon = 1.0-smoothstep(2.80,3.9,side.zw);
-    same.xy = max(same.xy,same.zw*ribbon*smoothstep(1.10,1.60,max(left.xy,right.xy)));
-    float4 weight = home.zwzw*saturate(same+side);
+    float2 ribbon = (1.0-smoothstep(2.80,3.9,side.zw))*smoothstep(1.10,1.60,max(left.xy,right.xy));
+    float2 strip = smoothstep(2.01,2.87,band)*smoothstep(0.62,1.93,raised);
+    panel = max(panel,strip);
+    same.zw = max(same.zw,strip);
+    same.xy = max(same.xy,same.zw*max(panel,ribbon));
+    // Dense glyphs may leave only a few samples of known paper in a tile.
+    // Strengthen the loose vote without bridging a screenshot's interior.
+    float2 support = max(smoothstep(0.35,1.20,side.xy),panel);
+    float2 fill = home.zw+saturate(0.75-home.zw)*smoothstep(0.04,0.18,home.zw)*support;
+    float4 weight = float4(lerp(home.zw,fill,panel),fill)*saturate(same+side);
     // Loose and strict panel scores, probable panel shade and opposite shade.
     return float4(max(weight.z,weight.w),max(weight.x,weight.y),weight.z>=weight.w ? home.xy : home.yx);
 }
@@ -98,6 +135,8 @@ float4 InkBridge(Interpolated input) : SV_Target {
     float compact = (1.0-smoothstep(0.29,0.46,near))*smoothstep(1.85,3.30,empty);
     mark = max(mark,compact*smoothstep(0.45,0.60,range)*(1-smoothstep(0.75,0.9,range)));
     float grid = smoothstep(0.024,0.051,range)*(1.0-smoothstep(0.088,0.105,range));
+    // A long, flat step between two panels is not a row of chart cells.
+    grid *= 1.0-smoothstep(0.62,0.82,precise);
     float filled = smoothstep(0.16,0.30,1-precise)*smoothstep(0.12,0.26,1-wide);
     grid = max(grid,filled*(1-smoothstep(0.48,0.58,range)));
     [branch] if (precise<0.80 && range<0.80) {
@@ -108,8 +147,13 @@ float4 InkBridge(Interpolated input) : SV_Target {
                      + vivid(uv-h)+vivid(uv+h)+vivid(uv-v)+vivid(uv+v);
         grid = max(grid,smoothstep(0.61,1.7,groups));
     }
+    // Use the paper in the current tile first. At a seam, a more distant
+    // tile can belong to the other side of an attachment or input field.
+    float4 focal = tileAt(p);
+    reference = lerp(reference,focal.z,smoothstep(0.11,0.36,focal.x));
     float base = low+high>1 ? high : low;
-    return float4(mark,1.0-lerp(precise,tileAt(p).y,0.50),lerp(reference,base,grid),grid);
+    float paper = lerp(reference,base,grid*(1.0-smoothstep(0.12,0.24,range)));
+    return float4(mark,1.0-lerp(precise,focal.y,0.50),paper,grid);
 }
 
 // Join opposite sides across neutral areas inside a picture. Short
@@ -202,7 +246,11 @@ float4 InkEdges(Interpolated input) : SV_Target {
             if (support>best) { best = support; floorLevel = outer.z; }
         }
     }
-    return float4(center,max(s.x,nearby),lerp(s.z,floorLevel,best),s.w);
+    // A neighbouring graphic cannot override a confirmed panel. Keep
+    // low-confidence boundaries local even when the icon moves by a pixel.
+    float outline = max(s.x,nearby)*smoothstep(0.085,0.25,s.y);
+    float paper = lerp(s.z,floorLevel,best*smoothstep(0.17,0.33,s.y));
+    return float4(center,outline,paper,s.w);
 }";
     }
 }

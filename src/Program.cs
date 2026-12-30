@@ -128,18 +128,20 @@ namespace LumaPane
             }
         }
 
-        // Hide() keeps the visual tree alive. A status change or a new
-        // thumbnail can still invalidate text in a hidden ScrollViewer.
-        // Collapse just the root so controls and bindings survive a tray
-        // round trip, then allow a single fresh layout on restore.
+        // Collapsing a WPF parent does not stop its descendants from
+        // scheduling their own Measure passes. Detach the existing tree
+        // while hidden. The window's name scope still resolves the controls,
+        // and reattaching the same instances presents the latest values.
         internal static void SuspendHiddenLayout(Window window)
         {
             var root = (UIElement)window.Content;
             Action update = () =>
             {
-                var next = window.IsVisible && window.WindowState != WindowState.Minimized
-                    ? Visibility.Visible : Visibility.Collapsed;
-                if (root.Visibility != next) root.Visibility = next;
+                if (window.IsVisible && window.WindowState != WindowState.Minimized)
+                {
+                    if (window.Content == null) window.Content = root;
+                }
+                else if (ReferenceEquals(window.Content, root)) window.Content = null;
             };
             window.IsVisibleChanged += (s, e) => update();
             window.StateChanged += (s, e) => update();

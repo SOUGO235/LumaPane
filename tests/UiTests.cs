@@ -1034,6 +1034,20 @@ namespace LumaPane.Tests
                     "DeepSeek selection must have independent defaults");
                 Click((Button)apps.Children[2]);
                 Require(cards.Children.Count == 36, "page size");
+                var scroller = (ScrollViewer)w.FindName("CardsScroll");
+                scroller.ScrollToVerticalOffset(44);
+                Pump(60);
+                double offset = scroller.VerticalOffset;
+                var firstCard = cards.Children[0];
+                w.Hide();
+                Pump(60);
+                w.Show();
+                Pump(100);
+                Require(offset > 0 && Math.Abs(scroller.VerticalOffset - offset) < 1 &&
+                    cards.Children.Count == 36 && cards.Children[0] == firstCard,
+                    "tray round trip lost the current library page or scroll position");
+                scroller.ScrollToTop();
+                Pump(50);
                 Point first = ((FrameworkElement)cards.Children[0]).TranslatePoint(new Point(), cards);
                 Point third = ((FrameworkElement)cards.Children[2]).TranslatePoint(new Point(), cards);
                 if (w.ActualWidth >= 1150) Require(first.Y == third.Y && third.X > first.X, "three columns on desktop");
@@ -1184,13 +1198,26 @@ namespace LumaPane.Tests
                 shell.SetCatalog(new Library());
                 Require(!((Button)w.FindName("Apply")).IsEnabled, "empty state");
                 var content = (UIElement)w.Content;
-                w.Hide();
-                Pump(50);
-                Require(content.Visibility == Visibility.Collapsed, "tray still measures the picker");
-                w.Show();
-                Pump(85);
-                Require(content.IsVisible && content.RenderSize.Width > 0 && w.FindName("Search") == search,
-                    "restore picker layout and controls");
+                var status = (TextBlock)w.FindName("EngineDetail");
+                foreach (bool minimize in new[] { false, true, false })
+                {
+                    if (minimize) w.WindowState = WindowState.Minimized;
+                    else w.Hide();
+                    Pump(50);
+                    Require(w.Content == null && w.FindName("EngineDetail") == status, "hidden picker tree or name scope");
+                    for (int i = 0; i < 24; i++)
+                    {
+                        status.Text = "Status " + i;
+                        w.UpdateLayout();
+                        Require(!status.IsMeasureValid, "hidden status was measured");
+                    }
+                    if (minimize) w.WindowState = WindowState.Normal;
+                    else w.Show();
+                    Pump(85);
+                    Require(w.Content == content && content.IsVisible && content.RenderSize.Width > 0 &&
+                        w.FindName("Search") == search && status.Text == "Status 23" && status.IsMeasureValid,
+                        "restore picker layout and controls");
+                }
                 w.Close();
             }
             using (var shell = new Shell(new Preferences(), true, true))
@@ -1203,8 +1230,8 @@ namespace LumaPane.Tests
 
 namespace LumaPane
 {
-    // Compiled into the test runner only. Use the detached content tree, never
-    // Open, a target handle, the system theme, or the native picker dialog.
+    // Compiled into the test runner only. Never use Open, a target handle,
+    // the system theme, or the native picker dialog.
     internal sealed partial class DockDrawer
     {
         private void MeasureForTest(Size size, Action<bool, string> require, params FrameworkElement[] controls)
@@ -1365,6 +1392,25 @@ namespace LumaPane
             require(colorPanel.Visibility == Visibility.Collapsed && zonePanel.Visibility == Visibility.Collapsed &&
                 !terminal.OverlayRegions && terminal.TextColor == "" && terminal.Footer == 0 && p.Footer == 64,
                 "hidden drawer controls edited the terminal or a previous client");
+
+            // Exercise the actual WPF visibility events without a target,
+            // foreground activation or a visible drawer on the user's screen.
+            var original = window.Content;
+            window.ShowActivated = false;
+            window.Opacity = 0;
+            window.Left = window.Top = -12000;
+            for (int cycle = 0; cycle < 2; cycle++)
+            {
+                window.Show();
+                window.UpdateLayout();
+                require(window.Content == original && searchBox.IsMeasureValid && searchBox.ActualWidth > 0,
+                    "drawer layout not restored");
+                window.Hide();
+                searchBox.InvalidateMeasure();
+                window.UpdateLayout();
+                require(window.Content == null && !searchBox.IsMeasureValid && CurrentTarget == null,
+                    "hidden drawer measured content");
+            }
         }
     }
 }

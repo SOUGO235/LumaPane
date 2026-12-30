@@ -6,12 +6,13 @@
 
 ## [0.2.6](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6) · 2026-12-30 · Windows x64
 
+- **R4 卡片和文字**　修复个人页卡片和带附件的输入框出现大块不透明底色的问题，改善窄面板上按钮周围的黑边。减少工具状态、统计标签和中英文粗体笔画局部发灰。固定字色和跟随主题都使用这项修复。
+- **R4 托盘性能**　修复设置窗口隐藏、最小化或快捷抽屉关闭后，状态文字仍然反复排版的问题。重新打开时保留控件和最新数值。
 - **R3 文字与图片**　减少侧栏、正文和代码间的黑斑。显卡文字着色会尽量保留截图预览、头像、缩略图和按钮原色，改善图表浅色格子只剩边角的问题。只换壁纸时复用上次的图像区域，客户端画面更新后重新计算。极小图块和接近背景的边缘仍可能误判。
-- 桌面伴侣与快捷抽屉隐藏时暂停内容排版，重新打开时保留控件状态。
 - **底栏修复**　修复高壁纸强度下「完全访问」等浅色文字只剩轮廓的问题。设置图标、语音按钮和发送箭头保留内部明暗差异。
 - **高刷修订版**　前台显卡着色随客户端新帧刷新，合并积压的刷新通知，改善滚动和输入的流畅度。壁纸继续按原来的帧率播放。优化半透明工具栏上的浅灰文字、细线图标和高不透明度下的彩色标签。
 - 修复 Antigravity 等客户端未选字色时增强开关没有效果的问题。授权后可开启跟随主题的自动增强。拖动渐变时，仅使用普通壁纸的窗口保留原显示路径，避免中间亮度跳变和归零闪黑。
-- 仍使用 0.2.6 版本号。请重新下载 ZIP 和校验文件并更新插件。设置页底部显示 **0.2.6 高刷修订版 R3**。
+- 仍使用 0.2.6 版本号。请重新下载 ZIP 和校验文件并更新插件。设置页底部显示 **0.2.6 高刷修订版 R4**。
 - 修复快速滚动和输入时旧字残留、字色来回切换的问题。普通模式的 GPU 着色将笔画与底图放在同一帧合成。静止时复用笔画覆盖图，壁纸可继续播放。
 - 新增 **套用阅读布局**。保留主区强度，分别调整左栏、顶栏、对话、输入框、底栏和右栏。**向左加深** 与 **向下加深** 可以独立调节或关闭。
 - 选用自定义字色后，可启用 **自动增强文字对比度**。亮壁纸上的浅色字会有深色衬底，暗背景上的深色字则相反。减少高不透明度下彩色链接变淡、分区交界处误着色的问题。
@@ -146,12 +147,13 @@
 
 ## [0.2.6](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6) · 2026-12-30 · Windows x64
 
+- **R4 panels and text** · Reduced patches of opaque fill on profile cards and composers with attachments, including dark edges around controls in narrow panels. Tool status lines, metric labels and bold strokes keep a more consistent color in fixed and automatic modes.
+- **R4 tray performance** · Stop measuring status labels in hidden or minimized settings and the closed quick drawer. Restore the same controls with their latest values when reopened.
 - **R3 text and images** · Reduced dark spots in sidebars, paragraphs and code. GPU tinting better preserves reopened images, avatars, thumbnails, buttons and pale chart cells. Image regions are reused across wallpaper-only changes and rebuilt for new client frames. Small areas or edges close to the background can still be misclassified.
-- Suspend content layout in the hidden companion and quick drawer while keeping their controls ready for the next open.
 - **Toolbar fix** · Lightly tinted labels such as Full access keep solid strokes at high wallpaper opacity. Settings icons, voice buttons and send arrows retain their internal contrast.
 - **High-refresh revision** · Foreground GPU tinting follows new client frames and coalesces queued updates. Wallpaper speed stays independent. Improved dim labels, thin controls on translucent bars and colored badges at high opacity.
 - Fixed the inactive contrast switch in Antigravity and other panels when no color was selected. Enable it after approval to follow the client theme. Gradients alone now keep the original wallpaper surface, preventing center brightness shifts and black flashes at zero.
-- The version remains 0.2.6. Download the new ZIP and checksum, then update the client plugins. Look for **0.2.6 高刷修订版 R3** in Settings.
+- The version remains 0.2.6. Download the new ZIP and checksum, then update the client plugins. Look for **0.2.6 高刷修订版 R4** in Settings.
 - Fixed stale strokes and color changes during scrolling and typing. GPU tinting now uses one client frame for text and background. When only the wallpaper changes, the renderer reuses the stroke map.
 - Added **Reading layout**. Keep the main wallpaper level and adjust the sidebar, top bar, conversation, composer, footer and right pane separately. Darken the left and bottom edges independently, or set either fade to zero.
 - **Adaptive contrast** adds local backing for a chosen text color on bright or dark wallpaper. High-opacity backgrounds preserve colored links better, with fewer false strokes along pane boundaries.
