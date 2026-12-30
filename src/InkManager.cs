@@ -10,7 +10,7 @@ namespace LumaPane
         private void SyncDeepSeekTone()
         {
             var p = settings.Profiles["deepseek"];
-            if (!IsPaused && p.UseInk)
+            if (!IsPaused && p.UseInk && !p.ProtectText)
                 foreach (var b in bindings.Values)
                     if (b.Target.App == "deepseek" && b.CanShow && b.InkVisible && b.Mode != 2 && b.Window.Presented)
                     {
@@ -40,30 +40,44 @@ namespace LumaPane
                 }
         }
 
-        // The text layer never requests, resizes or advances wallpaper frames.
-        // Its failure must not change the original compositor or another window.
+        private bool GpuText(Binding b, Profile p)
+        {
+            return p.UseInk && b.InkVisible &&
+                !(b.Target.App == "deepseek" && !p.ProtectText && deepSeekTone.Connected);
+        }
+
+        private bool NeedsReading(Binding b, Profile p)
+        {
+            return !p.UseBase && !p.PageOnly && !p.PageLayer && PluginApi.Host(b.Target.App) &&
+                (p.HasFade || GpuText(b, p));
+        }
+
+        // A failed or occluded reading layer must leave the ordinary DWM
+        // wallpaper usable. The source lease remains with the coordinator.
         private void SyncText(Binding b, Profile p)
         {
-            if ((b.Target.App == "deepseek" && deepSeekTone.Connected) ||
-                !p.UseInk || !b.CanShow || !b.InkVisible || b.Mode == 2 || !b.Window.Presented)
+            if (!b.CanShow || !NeedsReading(b, p) || b.Mode == 2 || !b.Window.Presented ||
+                b.Source.GpuFailed || b.Source.Light == null || !b.Source.Light.Ready)
             {
-                if (b.Window.HasInk) b.Window.StopInk();
-                b.InkFailure = null;
+                if (b.Window.HasReading) b.Window.StopInk();
+                b.InkFailure = b.Source.GpuFailed && p.UseInk ? (int?)Environment.TickCount : null;
                 return;
             }
             if (b.InkFailure.HasValue && unchecked((uint)(Environment.TickCount - b.InkFailure.Value)) < 15000u)
                 return;
             try
             {
-                if (!b.Window.HasInk && !CheckTextPermission(b.Target.App)) return;
-                b.Window.SyncInk(b.Target, p, gpu);
+                bool tint = GpuText(b, p);
+                if (tint && !b.Window.HasInk && !CheckTextPermission(b.Target.App)) return;
+                b.Window.SyncInk(b.Target, p, b.Source.Light, tint);
+                if (b.Window.HasInk) WantsFastBase = true;
                 b.InkFailure = null;
             }
             catch (Exception)
             {
                 b.InkFailure = Environment.TickCount;
                 b.Window.StopInk();
-                Warning = "暂时无法在此窗口给文字着色，已保留原壁纸。请检查窗口状态后重新选色。";
+                Warning = "暂时无法为此窗口应用阅读效果，已保留原壁纸。请检查窗口状态后重新选色。";
             }
         }
 
@@ -76,9 +90,28 @@ namespace LumaPane
                     b.InkFailure = null;
                     if (b.Window.HasInk) active = true;
                 }
-            if (!settings.Profiles[app].UseInk || IsPaused) StopText(app);
+            if (!settings.Profiles[app].UseInk || IsPaused)
+            {
+                StopText(app);
+                Reconcile();
+            }
             else if (active && CheckTextPermission(app)) Sync();
             else Reconcile(); // Resolve visibility before first capture.
+        }
+
+        // Report only a live result. Windows can still require the border
+        // for another app's capture session on the same window.
+        internal bool? BorderStatus(string app)
+        {
+            bool? accepted = null;
+            foreach (var b in bindings.Values)
+            {
+                if (b.Target.App != app || !b.CanShow || b.Mode < 0 || !b.Window.Presented ||
+                    (b.Mode != 2 && !b.Window.InkShown)) continue;
+                if (!b.Window.BorderlessApplied) return false;
+                accepted = true;
+            }
+            return accepted;
         }
 
         internal string TextStatus(string app)
@@ -89,7 +122,7 @@ namespace LumaPane
             if (String.IsNullOrEmpty(p.TextColor)) return "default";
             if (!p.Enabled) return "waiting";
             if (IsPaused || p.Hidden) return "paused";
-            if (app == "deepseek" && deepSeekTone.Applied) return "native";
+            if (app == "deepseek" && !p.ProtectText && deepSeekTone.Applied) return "native";
             bool failed = false;
             foreach (var b in bindings.Values)
             {

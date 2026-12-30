@@ -67,7 +67,7 @@ namespace LumaPane
                 using (var zip = new ZipArchive(destination, ZipArchiveMode.Create, true, Encoding.UTF8))
                 {
                     Add(zip, "plugin.json", json.Serialize(new {
-                        name = "lumapane-local", displayName = "LumaPane Local", version = "0.2.5", logo = "assets/logo.svg",
+                        name = "lumapane-local", displayName = "LumaPane Local", version = "0.2.6", logo = "assets/logo.svg",
                         description = "A local dark theme with a wallpaper cover for Home and Chat. For personal use on this computer."
                     }));
                     Add(zip, "assets/logo.svg", Logo);

@@ -379,6 +379,20 @@
                       <TextBlock Name="SampleBody" FontFamily="Cascadia Mono, Consolas" Margin="0,7,0,0" FontSize="13"/>
                     </StackPanel>
                     <Border Name="DemoArt" CornerRadius="12" IsHitTestVisible="False"/>
+                    <Border Name="DemoLeftFade" CornerRadius="12" IsHitTestVisible="False">
+                      <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0.46,0">
+                          <GradientStop Offset="0" Color="#D9000000"/><GradientStop Offset="1" Color="#00000000"/>
+                        </LinearGradientBrush>
+                      </Border.Background>
+                    </Border>
+                    <Border Name="DemoBottomFade" CornerRadius="12" IsHitTestVisible="False">
+                      <Border.Background>
+                        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0.54">
+                          <GradientStop Offset="0" Color="#D9000000"/><GradientStop Offset="1" Color="#00000000"/>
+                        </LinearGradientBrush>
+                      </Border.Background>
+                    </Border>
                   </Grid>
                 </Border>
                 <DockPanel Margin="0,7,0,0">
@@ -498,6 +512,7 @@
                       FontSize="12" Padding="3,4" Margin="0,3,0,0" Foreground="#3153C7" ToolTip="还原六区壁纸不透明度与共用边界，保留文字颜色"/>
                 </StackPanel>
                 </StackPanel>
+                <StackPanel Name="ReadingContainer"/>
                 <StackPanel Name="ClientColors" Visibility="Collapsed" Margin="0,0,0,13">
                   <DockPanel Margin="0,0,0,5">
                     <Button DockPanel.Dock="Right" Name="ClientColorReset" Style="{StaticResource Ghost}" Content="恢复默认"
@@ -649,7 +664,7 @@
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="置顶窗口会隐藏背景。网页项目可能联网，动态壁纸可能播放声音。退出 LumaPane 可停止所有效果。"/>
                 </StackPanel>
               </Border>
-              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.5    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
+              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.6    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
               <Button Name="Ofl" Content="Google Sans 字体许可" Style="{StaticResource Ghost}" Padding="4,4" Foreground="#3159DA" HorizontalAlignment="Left" FontSize="12"/>
             </StackPanel>
           </Grid>

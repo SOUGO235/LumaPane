@@ -4,6 +4,14 @@
 
 <a id="zh-cn"></a>
 
+## [0.2.6](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6) · 2026-12-30 · Windows x64
+
+- 修复快速滚动和输入时旧字残留、字色来回切换的问题。普通模式的 GPU 着色将笔画与底图放在同一帧合成。静止时复用笔画覆盖图，壁纸可继续播放。
+- 新增 **套用阅读布局**。保留主区强度，分别调整左栏、顶栏、对话、输入框、底栏和右栏。**向左加深** 与 **向下加深** 可以独立调节或关闭。
+- 选用自定义字色后，可启用 **自动增强文字对比度**。亮壁纸上的浅色字会有深色衬底，暗背景上的深色字则相反。减少高不透明度下彩色链接变淡、分区交界处误着色的问题。
+- **DeepSeek Harness** 可在原生文字样式和已授权的 GPU 对比度增强间切换。Codex、Claude Code、Antigravity 和 DeepSeek 的插件均可调整阅读设置。
+- 桌面伴侣和快捷抽屉新增按客户端保存的 **隐藏捕获黄框**。仅在 Windows 允许时生效，默认关闭。只用普通模式渐变无需处理客户端画面。
+
 ## [0.2.5](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5) · 2026-12-30 · Windows x64
 
 - 新增 **DeepSeek Harness** Windows 桌面支持。右上角抽屉可直接换壁纸。在桌面伴侣中安装本地插件后，还能从 DeepSeek 侧栏底部打开右侧面板。四端独立保存壁纸、分区和文字颜色。
@@ -129,6 +137,14 @@
 页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
 
 <a id="en"></a>
+
+## [0.2.6](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6) · 2026-12-30 · Windows x64
+
+- Fixed stale strokes and color changes during scrolling and typing. GPU tinting now uses one client frame for text and background. When only the wallpaper changes, the renderer reuses the stroke map.
+- Added **Reading layout**. Keep the main wallpaper level and adjust the sidebar, top bar, conversation, composer, footer and right pane separately. Darken the left and bottom edges independently, or set either fade to zero.
+- **Adaptive contrast** adds local backing for a chosen text color on bright or dark wallpaper. High-opacity backgrounds preserve colored links better, with fewer false strokes along pane boundaries.
+- **DeepSeek Harness** can switch between native labels and authorized GPU contrast. Reading controls are available in the Codex, Claude Code, Antigravity and DeepSeek integrations.
+- The desktop companion and quick drawer can request a **borderless capture** per client when Windows permits it. This setting defaults to off. Standard gradients alone need no client capture.
 
 ## [0.2.5](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5) · 2026-12-30 · Windows x64
 

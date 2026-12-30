@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -14,7 +13,8 @@ namespace LumaPane
     {
         private StackPanel zonePanel, colorPanel, colorPresets;
         private CheckBox zonesBox;
-        private UniformGrid regionTabRow;
+        private Grid regionTabRow;
+        private ReadingControls readingControls;
         private TextBlock zoneHint, colorHeading, colorHint, colorPlaceholder, pickerGlyph;
         private Border colorSample, colorField;
         private TextBox clientColorBox;
@@ -49,15 +49,22 @@ namespace LumaPane
             AutomationProperties.SetLiveSetting(zoneHint, AutomationLiveSetting.Polite);
             header.Children.Add(zoneHint);
             zonePanel.Children.Add(header);
-            regionTabRow = new UniformGrid { Columns = 6, Margin = new Thickness(0, 4, 0, 0) };
-            regionTabRow.SizeChanged += (s, e) => regionTabRow.Columns = e.NewSize.Width < 246 ? 3 : 6;
+            regionTabRow = new Grid { Margin = new Thickness(0, 5, 0, 2) };
+            foreach (int w in new[] { 24, 52, 24 })
+                regionTabRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
+            foreach (int h in new[] { 22, 34, 25, 22 })
+                regionTabRow.RowDefinitions.Add(new RowDefinition { Height = new GridLength(h) });
+            int[] columns = { 1, 1, 0, 1, 1, 2 }, rows = { 1, 0, 0, 2, 3, 0 };
             string[] ids = { "main", "top", "side", "input", "footer", "tools" };
-            string[] labels = { "主区", "顶栏", "侧栏", "输入框", "底栏", "右栏" };
+            string[] labels = { "对话", "顶栏", "任务栏", "输入框", "底栏", "右栏" };
             for (int i = 0; i < ids.Length; ++i)
             {
                 string field = ids[i];
                 var b = MakeFlatButton(labels[i], "调节" + labels[i] + "不透明度", 11, new Thickness(0, 3, 0, 3));
                 b.Margin = new Thickness(1);
+                Grid.SetColumn(b, columns[i]);
+                Grid.SetRow(b, rows[i]);
+                if (columns[i] != 1) Grid.SetRowSpan(b, 4);
                 b.Click += (s, e) =>
                 {
                     if (!CanEditAppearance(appearanceMode) || appearanceMode == "surface" ||
@@ -70,6 +77,18 @@ namespace LumaPane
             }
             zonePanel.Children.Add(regionTabRow);
             return zonePanel;
+        }
+
+        private UIElement BuildReadingControls()
+        {
+            readingControls = new ReadingControls((field, value) =>
+            {
+                if (suppress || !CanEditAppearance(appearanceMode)) return;
+                if (field == "borderless") shell.SetCaptureBorder(app, (bool)value);
+                else if (!WriteAppearance(appearanceMode, field, value)) return;
+                UpdateModeControls();
+            });
+            return readingControls;
         }
 
         private UIElement BuildClientColors()
@@ -253,6 +272,8 @@ namespace LumaPane
             bool regional = active && mode != "surface";
             bool enabled = regional && (bool)Appearance.Get(p, mode, "zones");
             if (!enabled) selectedZone = "main";
+            readingControls.Refresh(p, active, isDark, app == "deepseek");
+            shell.ShowCaptureBorderStatus(readingControls, app);
             zonePanel.Visibility = regional ? Visibility.Visible : Visibility.Collapsed;
             zonesBox.IsChecked = enabled;
             regionTabRow.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
@@ -325,7 +346,7 @@ namespace LumaPane
             AutomationProperties.SetName(textPermissionBtn, "普通模式文字着色 · " + textPermissionBtn.Content);
             colorHint.Text = mode == "overlay" ?
                 Shell.ClientTextMessage(shownTextStatus, p) + (shownTextStatus == "native" ? " · 跟随内容滚动" :
-                    " 本机 GPU 着色时，滚动区域暂时显示原字色。") :
+                    " 本机 GPU 将文字和壁纸同帧合成。") :
                 mode == "base" ? (shownHidden ? "底色完全不透明，文字着色已暂停。" : "调整近中性色文字，也可能影响同色图标。") :
                 !p.PageLayer ? "文字色和底栏设置将在分层连接后生效。" :
                 shownHidden ? "壁纸遮罩为 100%，文字着色已暂停。" : "调整当前客户端的正文颜色。";

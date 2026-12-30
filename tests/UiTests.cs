@@ -422,6 +422,31 @@ namespace LumaPane.Tests
             sliders[3].Value = 77;
             SetCheck(zones, true);
             Require(!p.Hidden && p.OverlayFooter == 44 && sliders[3].Value == 44, "hidden edit changed the saved footer");
+            var reading = (Panel)((Panel)w.FindName("ReadingContainer")).Children[0];
+            var edits = reading.Children.OfType<DockPanel>().SelectMany(row => row.Children.Cast<UIElement>()).ToArray();
+            var fades = edits.OfType<Slider>().ToArray();
+            var optionsRead = reading.Children.OfType<CheckBox>().ToArray();
+            Require(reading.IsVisible && fades.Length == 2 && optionsRead.Length == 2 &&
+                p.ProtectText && !p.Borderless, "reading options or defaults");
+            main.Value = 52;
+            Click(edits.OfType<Button>().Single());
+            Require(p.Strength == 52 && p.OverlaySide == 22 && p.OverlayBottom == 23 && p.OverlayTools == 28 &&
+                p.LeftFade == 62 && p.BottomFade == 72 && fades[0].Value == 62 && fades[1].Value == 72,
+                "reading preset or slider refresh");
+            fades[0].Value = 99;
+            fades[1].Value = 51;
+            SetCheck(optionsRead[0], false);
+            SetCheck(optionsRead[1], true);
+            Require(p.LeftFade == 99 && p.BottomFade == 51 && p.Borderless && !p.ProtectText &&
+                !p.BaseAllowed && !p.TextAllowed && !p.Enabled, "reading controls changed permissions");
+            ((ReadingControls)reading).SetBorderStatus(false);
+            Require(optionsRead[1].Content.ToString().Contains("未接受") && p.Borderless, "border refusal feedback");
+            ((ReadingControls)reading).SetBorderStatus(true);
+            Require(optionsRead[1].Content.ToString().Contains("已接受"), "border acceptance feedback");
+            SetCheck(optionsRead[1], false);
+            Require((string)optionsRead[1].Content == "隐藏捕获黄框", "stale border acceptance");
+            SetCheck(optionsRead[0], true);
+            fades[0].Value = fades[1].Value = 0;
             Click((Button)w.FindName("OverlayRegionReset"));
             Require(p.Strength == 18 && sliders.Select(s => (int)s.Value).SequenceEqual(
                 new[] { 18, 18, 18, 18, 18, 24, 8, 18, 4, 0, 100 }), "ordinary zone reset");

@@ -14,7 +14,7 @@ namespace LumaPane.Tests
         private const string DisabledEntry = "[plugins.\"lumapane@lumapane-local\"]\nenabled = false\n";
         private const string Skill = @"skills\lumapane\SKILL.md";
         private const string Manifest = @".codex-plugin\plugin.json";
-        private static readonly string[] PriorReleases = { "0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4" };
+        private static readonly string[] PriorReleases = { "0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.2.5" };
 
         private static void Check(bool ok, string label)
         {

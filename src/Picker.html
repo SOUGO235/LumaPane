@@ -217,6 +217,22 @@ input[type="range"] {width:100%;accent-color:var(--blue);cursor:pointer;margin:9
 #zone-boundaries summary,#text-controls summary {cursor:pointer;padding:9px 0;font-size:12px;font-weight:600}
 #zone-boundaries p,#text-controls p {padding:2px 0 10px;line-height:1.55}
 #appearance {margin:0 0 12px}
+#preview::after {content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to right,rgb(0 0 0 / var(--fade-left,0%)),transparent 46%),
+    linear-gradient(to top,rgb(0 0 0 / var(--fade-bottom,0%)),transparent 46%)}
+#reading-options {margin:12px 0 6px}
+#reading-options strong {font-size:12px;font-weight:600}
+#reading-preset {padding:4px 6px;font-size:12px;color:var(--blue)}
+#reading-map {display:grid;gap:3px;grid-template-columns:24fr 52fr 24fr;grid-template-rows:25px 45px 29px 25px;
+  grid-template-areas:"side top tools" "side main tools" "side input tools" "side footer tools";
+  padding:5px;margin:5px 0 10px;border-radius:12px;background:linear-gradient(140deg,#254382,#568bbc 46%,#9c769e)}
+#reading-map button {display:flex;gap:5px;align-items:center;justify-content:center;min-width:0;
+  border:1px solid #ffffff24;color:#fff;font-size:11px;line-height:1.2;padding:0;box-shadow:none;
+  background:rgb(8 15 36 / var(--depth,50%));border-radius:7px;font-variant-numeric:tabular-nums}
+#reading-map button:is(:hover,:focus-visible) {border-color:#fff;outline-offset:-2px}
+#reading-map button[data-area=side],#reading-map button[data-area=tools] {flex-direction:column}
+#reading-map small {font-size:10px;color:#dbeafe}
+#protect-line {font-size:12px}
 #appearance-status {color:var(--blue);margin-bottom:6px}
 #text-summary {font-weight:400;color:var(--quiet);margin-left:6px;font-variant-numeric:tabular-nums}
 #text-entry {display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:5px}
@@ -458,6 +474,7 @@ footer button {font-size:12px;color:var(--quiet)}
       </div>
       <div id="appearance" hidden>
         <label class="row spread toggle" id="zones-toggle" hidden>分区调节<input id="zones" type="checkbox" role="switch" aria-controls="zone-fields zone-boundaries"></label>
+        <div id="reading-map" role="group" aria-label="点击分区调节对应滑块" hidden></div>
         <div id="region-sliders" role="group" aria-label="其他分区底色不透明度" hidden>
           <label for="regionSide">侧栏</label>
           <input type="range" id="regionSide" min="0" max="100" step="1" value="56" aria-describedby="base-regions base-state">
@@ -476,6 +493,15 @@ footer button {font-size:12px;color:var(--quiet)}
           <div id="zone-sizes"></div>
           <p class="sub">按窗口比例估算。左右栏贯穿全高，宽度或高度为 0 时关闭。输入框在两栏之间居中，两侧沿用主区。</p>
         </details>
+        <section id="reading-options" hidden>
+          <div class="row spread"><strong>阅读渐变</strong>
+            <button type="button" id="reading-preset" title="重设分区边界和渐变，保留主区、字色和授权">套用阅读布局</button>
+          </div>
+          <div id="fade-fields"></div>
+          <label id="protect-line" class="row spread toggle"><span id="protect-title">自动增强文字对比度</span>
+            <input type="checkbox" role="switch" id="protectText"></label>
+          <p class="sub">自选字色时增强对比度。渐变调到 0% 即可关闭。</p>
+        </section>
         <details id="text-controls" hidden>
           <summary>客户端文字颜色<span id="text-summary"></span></summary>
           <div id="text-entry">
@@ -849,7 +875,10 @@ footer button {font-size:12px;color:var(--quiet)}
     const expected=layered(data)?"surface":canBase(data) && data.baseMode===true?"base":"overlay";
     const within=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
     if(a.mode!==expected || !within(a.footer,0,expected==="overlay"?85:100)) return null;
-    if(expected==="surface") return {version:1,mode:expected,footer:a.footer,textColor:a.textColor.toUpperCase()};
+    const reading=within(a.leftFade,0,100) && within(a.bottomFade,0,100) && typeof a.protectText==="boolean";
+    if(!reading) {delete a.leftFade;delete a.bottomFade;delete a.protectText;}
+    if(expected==="surface") return {version:1,mode:expected,footer:a.footer,textColor:a.textColor.toUpperCase(),
+      ...(reading?{leftFade:a.leftFade,bottomFade:a.bottomFade,protectText:a.protectText}:{})};
     if(expected==="overlay" && data.baseMode!==false) return null;
     if(typeof a.zones!=="boolean" || (expected==="base" &&
        (a.zones!==data.baseRegions || (a.zones && !canAdjustRegions(data))))) return null;
@@ -869,6 +898,8 @@ footer button {font-size:12px;color:var(--quiet)}
   function canSetField(a,field) {
     if(!a) return false;
     if(field==="textColor") return true;
+    if(field==="readingPreset") return a.mode!=="surface" && typeof a.protectText==="boolean";
+    if(["leftFade","bottomFade","protectText"].includes(field)) return typeof a.protectText==="boolean";
     if(a.mode==="surface") return field==="footer";
     if(field==="zones") return true;
     return a.zones && (field in boundaries || field in zoneLabels &&
@@ -898,16 +929,18 @@ footer button {font-size:12px;color:var(--quiet)}
   function editAppearance(field,value,immediate) {
     const a=activeAppearance();
     if(!canSetField(a,field) || busy || closed || afterEdits) return;
-    if(field==="zones") {
-      if(typeof value==="boolean" && value!==a.zones)
+    if(field==="zones" || field==="readingPreset") {
+      if(field==="readingPreset"?value===true:typeof value==="boolean" && value!==a.zones)
         mutate("appearance",{id:chosen.id,appearanceMode:a.mode,field,value});
       return;
     }
     if(field==="textColor") {
       if(typeof value!=="string" || value!=="" && !colorPattern.test(value)) return;
       value=value.toUpperCase();
+    } else if(field==="protectText") {
+      if(typeof value!=="boolean") return;
     } else {
-      const [,min,max]=boundaries[field] || [null,0,a.mode==="overlay"?85:100];
+      const [,min,max]=boundaries[field] || [null,0,a.mode==="overlay" && !field.endsWith("Fade")?85:100];
       if(!Number.isInteger(value) || value<min || value>max) return;
     }
     const key="appearance:"+field, now=performance.now();
@@ -1127,15 +1160,39 @@ footer button {font-size:12px;color:var(--quiet)}
     output.setAttribute("for",input.id);
     label.textContent=caption;
     line.append(label,input,output);
-    $(field in boundaries?"zone-sizes":"zone-fields").append(line);
+    $(field.endsWith("Fade")?"fade-fields":field in boundaries?"zone-sizes":"zone-fields").append(line);
     input.oninput=()=>editAppearance(field,Number(input.value),false);
     input.onchange=()=>editAppearance(field,Number(input.value),true);
     return {field,line,label,input,output};
   }
   const zoneControls=[
     ...Object.entries(zoneLabels).map(([k,v])=>zoneControl(k,v,0,100)),
-    ...Object.entries(boundaries).map(([k,v])=>zoneControl(k,...v))
+    ...Object.entries(boundaries).map(([k,v])=>zoneControl(k,...v)),
+    zoneControl("leftFade","向左加深",0,100),zoneControl("bottomFade","向下加深",0,100)
   ];
+  $("reading-preset").onclick=()=>editAppearance("readingPreset",true,true);
+  $("protectText").onchange=()=>editAppearance("protectText",$("protectText").checked,true);
+  const areaButtons={};
+  for(const [key,title] of Object.entries({side:"任务栏",top:"顶栏",main:"对话",input:"输入框",footer:"底栏",tools:"右栏"})){
+    const button=document.createElement("button"), value=document.createElement("small");
+    button.type="button";
+    button.dataset.area=key;
+    button.style.gridArea=key;
+    button.append(title,value);
+    button.onclick=()=>{
+      const a=activeAppearance();
+      if(!a?.zones || busy || closed || afterEdits) return;
+      const empty=key!=="main" && !a[key+"Percent"];
+      if(empty) $("zone-boundaries").open=true;
+      const base=a.mode==="base";
+      const id=empty?"zone-"+key+"Percent":key==="main"?(base?"panelOpacity":"level"):
+        (base && {side:"regionSide",top:"regionTop",input:"regionBottom"}[key]) || "zone-"+key;
+      $(id).focus();
+      $(id).scrollIntoView({block:"nearest"});
+    };
+    $("reading-map").append(button);
+    areaButtons[key]={button,title,value};
+  }
   $("zones").onchange=()=>editAppearance("zones",$("zones").checked,true);
   function colorError(invalid) {
     $("text-error").hidden=!invalid;
@@ -1196,6 +1253,14 @@ footer button {font-size:12px;color:var(--quiet)}
     $("appearance").hidden=!a && !legacy;
     $("text-controls").hidden=!a;
     $("zones-toggle").hidden=!a || a.mode==="surface";
+    const reading=typeof a?.protectText==="boolean";
+    $("reading-options").hidden=!reading;
+    $("reading-preset").hidden=!reading || a.mode==="surface";
+    $("reading-map").hidden=!a?.zones;
+    $("protectText").checked=!!a?.protectText;
+    $("protect-title").textContent=host==="deepseek" && a?.mode==="overlay"?"自动增强文字对比度 · GPU":"自动增强文字对比度";
+    frame.style.setProperty("--fade-left",reading && !hidden?a.leftFade*.85+"%":"0%");
+    frame.style.setProperty("--fade-bottom",reading && !hidden?a.bottomFade*.85+"%":"0%");
     $("zone-fields").hidden=!a || (a.mode!=="surface" && !a.zones);
     $("zone-boundaries").hidden=!a?.zones;
     $("appearance-status").hidden=!a || !hasAppearanceEdits();
@@ -1220,6 +1285,12 @@ footer button {font-size:12px;color:var(--quiet)}
       input.setAttribute("aria-valuetext",output.textContent);
     }
     if(a.zones) {
+      for(const [key,{title,button,value}] of Object.entries(areaButtons)){
+        const empty=key!=="main" && !a[key+"Percent"];
+        value.textContent=empty?"未划分":a[key]+"%";
+        button.title=empty?"点击设置"+title+"边界":title+(base?"底色":"壁纸")+"不透明度";
+        button.style.setProperty("--depth",(empty?76:32+(base?a[key]:100-a[key])*.53)+"%");
+      }
       const map=$("zone-map").style;
       const span=(100-a.sidePercent-a.toolsPercent)*a.inputWidth/100;
       for(const [name,value] of Object.entries({left:a.sidePercent,right:a.toolsPercent,span,
@@ -1235,9 +1306,9 @@ footer button {font-size:12px;color:var(--quiet)}
     press("text-presets",a.textColor);
     $("text-summary").textContent=a.textColor || "跟随客户端";
     const inkHint=prefs.textAllowed===true?({
-      default:host==="deepseek"?"已允许，优先使用 DeepSeek 原生样式，也可由本机 GPU 着色。":"已允许，选色后在本机 GPU 上着色。",
+      default:host==="deepseek"?"已允许。开启自动对比度时使用本机 GPU，关闭时优先使用 DeepSeek 原生字色。":"已允许，选色后在本机 GPU 上着色。",
       native:"已由 DeepSeek 原生文字样式着色，跟随内容滚动。",
-      active:"正在着色 · 本机 GPU 在滚动区域暂时显示原字色。部分图标也可能变色。",
+      active:"正在着色 · 本机 GPU 同帧合成。部分同色图标也可能变色。",
       waiting:"已选色，等待客户端窗口和壁纸就绪。",
       paused:"已暂停，恢复壁纸显示后生效。",
       unavailable:"暂时无法着色，请让客户端窗口可见后重新选色。"
@@ -1536,7 +1607,7 @@ footer button {font-size:12px;color:var(--quiet)}
     try {
       if(!bridgeReady) {
         const hello=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
-          appInfo:{name:"LumaPane",version:"0.2.5"},
+          appInfo:{name:"LumaPane",version:"0.2.6"},
           appCapabilities:{availableDisplayModes:["inline","fullscreen"]}},6500);
         if(closed) return;
         // Some hosts omit optional context or echo another compatible version.

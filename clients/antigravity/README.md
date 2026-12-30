@@ -16,7 +16,7 @@ CLI 和 IDE 提供文字提示。缺少内嵌界面支持时，`open_lumapane` �
 
 内嵌面板中断时点 **重新连接**。重连只检查状态，不会重复提交之前的操作。若仍未连接，请关闭面板再打开。松开滑块时，面板会提交尚未发送的最后一个数值。
 
-### 全局播放设置 · 0.2.5
+### 全局播放设置 · 0.2.6
 
 展开 **Wallpaper Engine 播放**。**音量**（0%–100%）和 **静音** 会影响整个 Wallpaper Engine，包括桌面壁纸。静音保留原音量，调至 0% 静音，调高恢复。系统主音量和其他应用不变，Windows 混音器可能保留修改。快速拖动后以最后一次调整为准，若显示等待音频确认，请先检查引擎是否在播放有声壁纸。
 
@@ -31,7 +31,9 @@ CLI 和 IDE 提供文字提示。缺少内嵌界面支持时，`open_lumapane` �
 
 两种方式都可分别调节主区、侧栏、顶部栏、输入框、底栏和右栏。在 **分区边界** 按窗口比例对齐。左右栏占满全高，右栏默认宽 0%，调宽后才可见。输入框居中，宽度和高度可调，两侧归主区。
 
-在 **客户端文字颜色** 里点预设色，或用拾色器选色、输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。0.2.5 中，先在桌面伴侣点 **允许着色**，普通和浅色增强即可在本机 GPU 上着色，可随时撤销。已授权的打底可给近中性文字着色，颜色相近的图标也可能变化。打底全部区域设为 100% 时不显示自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。
+在 **客户端文字颜色** 里点预设色，或用拾色器选色、输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。0.2.6 中，先在桌面伴侣点 **允许着色**，普通和浅色增强即可在本机 GPU 上着色，可随时撤销。已授权的打底可给近中性文字着色，颜色相近的图标也可能变化。打底全部区域设为 100% 时不显示自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。
+
+**阅读渐变**　点 **套用阅读布局** 按当前主区强度设置六区。点示意图中的区域定位滑块。分别调节 **向左加深** 和 **向下加深**，给侧栏和输入框加深背景。选好字色后可勾选 **自动增强文字对比度**。隐藏 Windows 捕获黄框的开关仅在桌面伴侣和快捷抽屉中提供，需系统允许。
 
 ### 页面分层（实验）
 
@@ -59,7 +61,7 @@ The CLI and IDE provide text instructions. Without embedded UI support, `open_lu
 
 If the panel disconnects, select **重新连接** (Reconnect). This checks the current state without resubmitting the previous action. If needed, close and reopen the panel. When you release a slider, the panel submits the final value if it is still pending.
 
-### Global playback · 0.2.5
+### Global playback · 0.2.6
 
 Expand **Wallpaper Engine 播放** (Playback). **音量** (Volume, 0–100%) and **静音** (Mute) affect all of Wallpaper Engine, including desktop wallpaper. Mute preserves the previous level. Setting 0% mutes, and raising the level restores sound. System master volume and other apps stay unchanged. Windows may retain mixer changes. After a rapid drag, the last adjustment takes priority. If audio confirmation is pending, check that a wallpaper with sound is playing.
 
@@ -74,7 +76,9 @@ Select **浏览本机壁纸** (Browse local wallpapers) and choose the wallpaper
 
 Both modes support the main area, sidebar, top bar, composer, bottom bar and right panel. Under **分区边界** (Region boundaries), align them by window proportions. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. The centered composer has adjustable width and height. Its margins belong to the main area.
 
-For **客户端文字颜色** (Client text color), select a preset. To use a custom color, choose one with the picker or enter a `#RRGGBB` value such as `#E6EDF3`, then click **应用** (Apply). Select **恢复默认** (Restore default) to clear the color. In 0.2.5, choose **允许着色** in the desktop companion to tint neutral text in standard mode and light enhancement on the local GPU. Revoke access there at any time. An authorized underlay tints near-neutral text and may affect similar icons. Setting all background opacities to 100% also hides the tint. Page layers style body text in supported areas and skip code, links and buttons.
+For **客户端文字颜色** (Client text color), select a preset. To use a custom color, choose one with the picker or enter a `#RRGGBB` value such as `#E6EDF3`, then click **应用** (Apply). Select **恢复默认** (Restore default) to clear the color. In 0.2.6, choose **允许着色** in the desktop companion to tint neutral text in standard mode and light enhancement on the local GPU. Revoke access there at any time. An authorized underlay tints near-neutral text and may affect similar icons. Setting all background opacities to 100% also hides the tint. Page layers style body text in supported areas and skip code, links and buttons.
+
+**Reading gradients**　Choose **套用阅读布局** to set up six regions around the existing main level. Click the region diagram to locate a slider. Adjust **向左加深** and **向下加深** to darken the sidebar and composer. Choose a custom text color and turn on **自动增强文字对比度** for adaptive contrast. Request a borderless Windows session from the desktop companion or drawer, subject to system permission.
 
 ### Experimental page layers
 

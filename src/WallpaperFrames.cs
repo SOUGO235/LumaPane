@@ -15,6 +15,9 @@ namespace LumaPane
         private static readonly Guid SurfaceAccess = new Guid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1");
         private static readonly Guid Texture2D = new Guid("6F15AAF2-D208-4E89-9AB4-489535D34F9C");
         private static readonly Guid Closable = new Guid("30D5A829-7FA4-4026-83BB-D75BAE4EA99E");
+        private static readonly Guid Border = new Guid("F2CDD966-22AE-5EA1-9596-3A289344C3BE");
+        private bool borderRequested;
+        internal bool BorderlessApplied { get; private set; }
         private static readonly Guid Cursor = new Guid("2C39AE40-7D2E-5044-804E-8B6799D4CF9E");
         private static readonly Guid RateLimit = new Guid("67C0EA62-1F85-5061-925A-239BE0AC09CB");
         private readonly int thread = Thread.CurrentThread.ManagedThreadId;
@@ -40,17 +43,18 @@ namespace LumaPane
             Start(hwnd, d3d11Device);
         }
 
-        private WallpaperFrames(IntPtr hwnd, IntPtr d3d11Device, int rate)
+        private WallpaperFrames(IntPtr hwnd, IntPtr d3d11Device, int rate, bool borderless)
         {
             if (rate != 30 && rate != 60) throw new ArgumentOutOfRangeException("rate");
             maskWindow = hwnd;
+            borderRequested = borderless;
             sourceRate = rate;
             Start(hwnd, d3d11Device);
         }
 
-        internal static WallpaperFrames ForMask(IntPtr handle, IntPtr device, int rate = 60)
+        internal static WallpaperFrames ForMask(IntPtr handle, IntPtr device, int rate = 60, bool borderless = false)
         {
-            return new WallpaperFrames(handle, device, rate);
+            return new WallpaperFrames(handle, device, rate, borderless);
         }
 
         internal bool IsMask { get { return maskWindow != IntPtr.Zero; } }
@@ -112,11 +116,64 @@ namespace LumaPane
                 // IGraphicsCaptureSession5 is optional. Keep the default interval
                 // if Windows has no setter or rejects this per-session hint.
                 HintRate(sourceRate);
+                if (borderRequested) ApplyBorder();
                 Check(Method<Simple>(session, 6)(session));
             }
             finally
             {
                 Release(ref factory); Release(ref dxgi); Release(ref options);
+            }
+        }
+
+        // Only the desktop UI may opt a client into this request. No change
+        // to OS privacy policy and no permission prompts from the render loop.
+        internal void SetBorderless(bool enabled)
+        {
+            if (disposed || !IsMask || enabled == borderRequested) return;
+            VerifyThread();
+            borderRequested = enabled;
+            ApplyBorder();
+        }
+
+        private void ApplyBorder()
+        {
+            BorderlessApplied = false;
+            IntPtr options = IntPtr.Zero;
+            Guid iid = Border;
+            try
+            {
+                if (Marshal.QueryInterface(session, ref iid, out options) < 0) return;
+                bool hide = borderRequested && BorderAllowed();
+                byte required;
+                if (Method<SetFlag>(options, 7)(options, (byte)(hide ? 0 : 1)) >= 0 &&
+                    Method<GetFlag>(options, 6)(options, out required) >= 0)
+                    BorderlessApplied = hide && required == 0;
+            }
+            finally { Release(ref options); }
+        }
+
+        // AppCapability.CheckAccess is read-only. Desktop builds without this
+        // capability continue to show the system border, even if opted in.
+        private static bool BorderAllowed()
+        {
+            const string type = "Windows.Security.Authorization.AppCapabilityAccess.AppCapability";
+            const string capability = "graphicsCaptureWithoutBorder";
+            var iid = new Guid("7C353E2A-46EE-44E5-AF3D-6AD3FC49BD22");
+            IntPtr key = IntPtr.Zero, name = IntPtr.Zero, factory = IntPtr.Zero, app = IntPtr.Zero;
+            try
+            {
+                int status;
+                return WindowsCreateString(type, type.Length, out key) >= 0 &&
+                    RoGetActivationFactory(key, ref iid, out factory) >= 0 &&
+                    WindowsCreateString(capability, capability.Length, out name) >= 0 &&
+                    Method<CreateCapability>(factory, 8)(factory, name, out app) >= 0 &&
+                    Method<CheckCapability>(app, 9)(app, out status) >= 0 && status == 4; // Allowed
+            }
+            finally
+            {
+                Release(ref app); Release(ref factory);
+                if (name != IntPtr.Zero) WindowsDeleteString(name);
+                if (key != IntPtr.Zero) WindowsDeleteString(key);
             }
         }
 
@@ -358,6 +415,12 @@ namespace LumaPane
         private delegate int NewPool(IntPtr self, IntPtr device, int format, int count, Size size, out IntPtr value);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int NewSession(IntPtr self, IntPtr item, out IntPtr value);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int CreateCapability(IntPtr self, IntPtr name, out IntPtr value);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int CheckCapability(IntPtr self, out int status);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int GetFlag(IntPtr self, out byte value);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int SetFlag(IntPtr self, byte value);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]

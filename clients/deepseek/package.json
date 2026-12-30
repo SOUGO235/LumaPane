@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-lumapane",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Wallpaper Engine controls for DeepSeek Harness Desktop on Windows",
   "private": true,
   "license": "MIT",

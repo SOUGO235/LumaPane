@@ -133,7 +133,11 @@ namespace LumaPane
             {
                 bool fast=on && !isolated && !disposed && manager.WantsFastBase;
                 align.IsEnabled=on && !fast;
-                if (fast && pulse==null) pulse=new BasePulse(Ui,manager.Sync);
+                if (fast && pulse==null) pulse=new BasePulse(Ui, () =>
+                {
+                    manager.Sync();
+                    dock.Sync(manager.OverlayHandle);
+                });
                 else if (!fast && pulse!=null) { pulse.Dispose(); pulse=null; }
             };
             align.Interval = TimeSpan.FromMilliseconds(40);

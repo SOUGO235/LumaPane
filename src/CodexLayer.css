@@ -240,5 +240,18 @@
         input:not([type]), input[type="text"], input[type="search"]
     ):not(:has(> :not(br))) {
         color: var(--lp-ink) !important;
+        text-shadow: var(--lp-shadow, none) !important;
     }
+}
+
+/* One screen-aligned shade under the shell. No per-frame DOM edits. */
+:root[data-lumapane] body:has(> #root [data-app-shell-frame]):has(> canvas#lumapane-wall[data-lp-fade])::after {
+    content: "" !important;
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    pointer-events: none !important;
+    z-index: -1 !important;
+    background: linear-gradient(to right, rgb(0 0 0 / var(--lp-left, 0%)), transparent 46%),
+                linear-gradient(to top, rgb(0 0 0 / var(--lp-bottom, 0%)), transparent 46%) !important;
 }

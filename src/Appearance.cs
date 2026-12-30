@@ -54,10 +54,19 @@ namespace LumaPane
             return value is int && (int)value >= min && (int)value <= max;
         }
 
+        internal static readonly string[] ReadingFields = { "leftFade", "bottomFade", "protectText" };
+        internal static bool IsReading(string field)
+        {
+            return field == "readingPreset" || Array.IndexOf(ReadingFields, field) >= 0;
+        }
+
         internal static bool Valid(string mode, string field, object value)
         {
             if (mode != "base" && mode != "overlay" && mode != "surface") return false;
             if (field == "textColor") return ValidColor(value as string);
+            if (field == "leftFade" || field == "bottomFade") return Range(value, 0, 100);
+            if (field == "protectText") return value is bool;
+            if (field == "readingPreset") return mode != "surface" && Object.Equals(value, true);
             if (mode == "surface") return field == "footer" && Range(value, 0, 100);
             switch (field)
             {
@@ -76,13 +85,17 @@ namespace LumaPane
         internal static bool Editable(Profile p, string mode, string field, object value)
         {
             if (Mode(p) != mode || !Valid(mode, field, value)) return false;
-            if (mode == "surface" || field == "textColor" || field == "main" || field == "zones") return true;
+            if (IsReading(field) || mode == "surface" || field == "textColor" || field == "main" || field == "zones") return true;
             return mode == "base" ? p.BaseRegions : p.OverlayRegions;
         }
 
         internal static object Get(Profile p, string mode, string field)
         {
             if (field == "textColor") return Color(p.TextColor);
+            if (field == "leftFade") return p.LeftFade;
+            if (field == "bottomFade") return p.BottomFade;
+            if (field == "protectText") return p.ProtectText;
+            if (field == "readingPreset") return false;
             if (mode == "surface")
             {
                 if (field == "footer") return p.Footer;
@@ -115,15 +128,47 @@ namespace LumaPane
                 { "version", 1 }, { "mode", mode }, { "textColor", Color(p.TextColor) },
                 { "footer", Get(p, mode, "footer") }
             };
+            foreach (string field in ReadingFields) result.Add(field, Get(p, mode, field));
             if (mode != "surface")
                 foreach (string field in RegionKeys) result.Add(field, Get(p, mode, field));
             return result;
+        }
+
+        // One explicit gesture. Preserve the chosen wallpaper, main level,
+        // palette and permissions. Never turn a hidden wallpaper back on.
+        private static void ReadingPreset(Profile p, string mode)
+        {
+            p.SidePercent = 20; p.ToolsPercent = 18; p.TopPercent = 7;
+            p.BottomPercent = 14; p.FooterPercent = 3; p.InputWidth = 74;
+            p.LeftFade = 62; p.BottomFade = 72;
+            if (mode == "base")
+            {
+                p.BaseRegions = true;
+                p.RegionSide = Math.Max(70, p.PanelOpacity);
+                p.RegionTop = Math.Max(45, p.PanelOpacity);
+                p.RegionBottom = Math.Max(68, p.PanelOpacity);
+                p.RegionFooter = Math.Max(72, p.PanelOpacity);
+                p.RegionTools = Math.Max(60, p.PanelOpacity);
+            }
+            else
+            {
+                p.OverlayRegions = p.OverlayConfigured = true;
+                p.OverlaySide = (p.Strength * 42 + 50) / 100;
+                p.OverlayTop = (p.Strength * 72 + 50) / 100;
+                p.OverlayBottom = (p.Strength * 44 + 50) / 100;
+                p.OverlayFooter = (p.Strength * 35 + 50) / 100;
+                p.OverlayTools = (p.Strength * 54 + 50) / 100;
+            }
         }
 
         internal static void Set(Profile p, string mode, string field, object value)
         {
             if (!Editable(p, mode, field, value)) throw new ArgumentException("显示模式、分区或参数已变化。");
             if (field == "textColor") { p.TextColor = Color((string)value); return; }
+            if (field == "leftFade") { p.LeftFade = (int)value; return; }
+            if (field == "bottomFade") { p.BottomFade = (int)value; return; }
+            if (field == "protectText") { p.ProtectText = (bool)value; return; }
+            if (field == "readingPreset") { ReadingPreset(p, mode); return; }
             if (mode == "surface") { p.Footer = (int)value; return; }
             bool b = mode == "base";
             if (field == "zones")

@@ -323,9 +323,19 @@ namespace LumaPane
             lastCrop = crop;
         }
 
+        // Preserve DWM as a ready fallback. Never show a second wallpaper
+        // through a transparent fade or a contain-mode margin.
+        private bool covered;
+        private void CoverThumbnail(bool hide)
+        {
+            if (covered == hide) return;
+            covered = hide;
+            if (lastAlpha >= 0 && thumbnail != IntPtr.Zero) SetAlpha(lastAlpha);
+        }
+
         private void SetAlpha(int value)
         {
-            if (!SetLayeredWindowAttributes(Handle, 0, (byte)value, 2))
+            if (!SetLayeredWindowAttributes(Handle, 0, (byte)(covered ? 0 : value), 2))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             lastAlpha = value;
         }

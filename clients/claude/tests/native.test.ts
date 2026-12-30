@@ -1229,6 +1229,34 @@ test('invalid playback data and unconfirmed requests never display invented host
   await ui.unmount()
 })
 
+test('reading controls validate native input and cannot modify desktop capture permissions', async ($, on) => {
+  const writes: any[] = []
+  const appearance = { ...APPEARANCE, leftFade: 0, bottomFade: 0, protectText: true }
+  const status = { ...STATUS, active: ID, enabled: true, appearance }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    writes.push(req)
+    if (req.field === 'readingPreset') appearance.zones = true
+    else Object.assign(appearance, { [req.field]: req.value })
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 30 } })
+  expect(await ui.find({ key: 'borderless' })).toBeUndefined()
+  await ui.input({ key: 'reading-leftFade', text: '101' })
+  await ui.input({ key: 'reading-bottomFade', text: '-5' })
+  expect(writes).toEqual([])
+  await ui.input({ key: 'reading-leftFade', text: '88' })
+  await ui.input({ key: 'reading-bottomFade', text: '100' })
+  await ui.press({ key: 'protectText' })
+  await ui.press({ key: 'readingPreset' })
+  expect(writes).toEqual([liveEdit('overlay', 'leftFade', 88), liveEdit('overlay', 'bottomFade', 100),
+    liveEdit('overlay', 'protectText', false), liveEdit('overlay', 'readingPreset', true)])
+})
+
 test('overlay zones use bounded single edits on a narrow desktop and retain the original main opacity action', async ($, on) => {
   const writes: any[] = []
   const appearance = { ...APPEARANCE }

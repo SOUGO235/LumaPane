@@ -193,14 +193,16 @@ css => {
 """
 
 TUNE = """
-([dim, main, panel, bubble, blur, fit, editor = bubble, top = 38, tools = 56, footer = 0, ink = ""]) => {
+([dim, main, panel, bubble, blur, fit, editor = bubble, top = 38, tools = 56, footer = 0, ink = "", left = 0, bottom = 0]) => {
     document.getElementById("lumapane-wall").toggleAttribute("data-lp-ink", ink !== "");
     document.getElementById("lumapane-wall").toggleAttribute("data-lp-footer", footer > 0);
+    document.getElementById("lumapane-wall").toggleAttribute("data-lp-fade", left > 0 || bottom > 0);
     document.getElementById("fixture-controls").textContent =
         ":root[data-lumapane]{--lp-dim:" + dim + "%;--lp-main:" + main +
         "%;--lp-panel:" + panel + "%;--lp-bubble:" + bubble +
         "%;--lp-composer:" + editor + "%;--lp-topbar:" + top + "%;--lp-tools:" + tools +
         "%;--lp-footer:" + footer + "%;--lp-blur:" + blur + "px;--lp-fit:" + fit +
+        ";--lp-left:" + left + "%;--lp-bottom:" + bottom + "%;--lp-shadow:0 0 2px #000d" +
         (ink ? ";--lp-ink:" + ink : "") + "}";
 }
 """
@@ -240,7 +242,7 @@ async png => {
     const context = pad.getContext("2d");
     context.drawImage(bitmap, 0, 0);
     bitmap.close();
-    const points = [[65,100],[302,100],[302,157],[302,237],[620,100],[302,8],[418,12],[418,305],[302,386],[302,374]];
+    const points = [[65,100],[302,100],[302,157],[302,237],[620,100],[302,8],[418,12],[418,305],[302,386],[302,374],[320,360]];
     return points.map(([x,y]) => Array.from(context.getImageData(x,y,1,1).data).slice(0,3));
 }
 """
@@ -317,6 +319,24 @@ def exercise(page, client, theme, css, login):
     state = page.evaluate(WALL_STATE)
     check(state[:3] == ["fixed", "none", "-1"], "Canvas must stay behind controls")
     check(state[3] == ("none" if login else "block"), "Unexpected canvas visibility")
+    neutral = [0, 0, 0, 0, 0, "cover", 0, 0, 0, 0, ""]
+    page.evaluate(TUNE, neutral + [80, 80])
+    pseudo = page.evaluate("""() => {
+        const s = getComputedStyle(document.body, '::after');
+        return [s.content, s.pointerEvents, s.display];
+    }""")
+    if login:
+        check(pseudo[0] == "none" or pseudo[2] == "none", "Gradient on a login page")
+    else:
+        check(pseudo[1:] == ["none", "block"], "Gradient is missing or blocking clicks")
+        colors = samples(page)
+        check(colors[0][2] < 130 and colors[10][2] < 110, "Sidebar and bottom gradient directions")
+        pixel(colors[1], WALL, "reading gradient obscured the middle")
+        page.evaluate(TUNE, neutral + [0, 80])
+        pixel(samples(page)[0], WALL, "bottom gradient altered left edge")
+        page.evaluate(TUNE, neutral + [80, 0])
+        pixel(samples(page)[10], WALL, "left gradient altered bottom edge")
+    page.evaluate(TUNE, neutral)
     if login:
         page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover", 50, 15, 25, 76, "#922345"])
         after = page.evaluate(SNAPSHOT)
@@ -387,14 +407,17 @@ def exercise(page, client, theme, css, login):
             check(page.evaluate(SNAPSHOT)["ink"] == native["ink"], "Blur affected foreground")
         page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover", 54, 24, 35, 64, "#922345"])
         tinted = page.evaluate(SNAPSHOT)
+        check(page.locator("#body-copy").evaluate("el => getComputedStyle(el).textShadow") != "none",
+              "Adaptive text backing missing")
         check(len(tinted["ink"]) == 6 and all(item[0] == "rgb(146, 35, 69)" for item in tinted["ink"]),
               f"Custom body, navigation or input color missing: {tinted['ink']}")
         check(all(tinted[key] == native[key] for key in ("safety", "protected")),
               "Custom color changed a link, image, button, code, dialog or warning")
         click(page)
         field = page.locator("#input [contenteditable]")
-        field.fill("Test")
-        check(field.inner_text() == "Test", "Editor did not accept input")
+        for draft in ("ni", "你好", "你好，窗口", "你", "Test"):
+            field.fill(draft)
+            check(field.inner_text() == draft, "Editor did not accept input")
         page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover", 54, 24, 35, 64, ""])
         check(page.evaluate(SNAPSHOT)["ink"] == native["ink"], "Clearing custom color did not restore the theme")
         if codex:

@@ -5,16 +5,15 @@ using System.Runtime.InteropServices;
 
 namespace LumaPane
 {
-    // A separate, premultiplied foreground for one authorized window. The
-    // capture and the output never leave the dispatcher's shared D3D device.
+    // Wallpaper-only fades do not create an InkView. This path requires
+    // the existing client-specific permission before every acquisition.
     internal sealed class InkView : IDisposable
     {
-        private const int Rate = 30;
+        private const int Rate = 60;
         private readonly IntPtr destination, source;
         private readonly TargetWindow target;
         private readonly Profile profile;
         private readonly Stopwatch clock = Stopwatch.StartNew();
-        private BaseView.Cadence cadence;
         private LightDevice gpu;
         private WallpaperFrames capture;
         private LightSwap output;
@@ -23,9 +22,11 @@ namespace LumaPane
         private Rectangle painted;
         private string color;
         private int argb;
-        private long waiting, lastDraw;
-        private bool settle;
-        private readonly LightPainter.InkHistory history = new LightPainter.InkHistory();
+        private long waiting;
+        private int lastWallpaper;
+        private ReadingStyle lastStyle;
+        private readonly LightPainter.InkMap strokes = new LightPainter.InkMap();
+        internal bool BorderlessApplied { get { return capture != null && capture.BorderlessApplied; } }
 
         internal InkView(IntPtr destination, TargetWindow window, Profile profile, LightDevice shared)
         {
@@ -97,18 +98,21 @@ namespace LumaPane
                 shared.Acquire();
                 gpu = shared;
                 Verify();
-                capture = WallpaperFrames.ForMask(source, gpu.Device, Rate);
+                capture = WallpaperFrames.ForMask(source, gpu.Device, Rate, profile.Borderless);
                 Verify();
             }
             catch { Dispose(); throw; }
         }
 
-        internal bool Draw(Rectangle client, Rectangle frame)
+        internal bool Draw(Rectangle client, Rectangle frame, LightLayer wallpaper)
         {
             if (capture == null) throw new ObjectDisposedException("InkView");
             try
             {
                 Verify();
+                if (wallpaper == null || !wallpaper.Ready || wallpaper.Gpu != gpu)
+                    throw new InvalidOperationException("壁纸帧不可用。");
+                capture.SetBorderless(profile.Borderless);
                 if (client.Width <= 0 || client.Height <= 0 || !frame.Contains(client))
                     throw new InvalidOperationException("客户端文字区域无法对齐。");
                 // Coordinates supplied by Overlay are absolute. Screen motion
@@ -117,24 +121,22 @@ namespace LumaPane
                 if (expected != frame.Size)
                 {
                     DropTexture();
-                    history.Dispose();
+                    strokes.Dispose();
                     expected = frame.Size;
                     waiting = clock.ElapsedMilliseconds;
                 }
 
-                bool fresh = false;
-                if (cadence.TryPoll(clock.ElapsedTicks, Rate, false))
-                {
+                // The dispatcher coalesces to the 60 Hz pulse. A second
+                // software deadline here would skip alternate frames.
 #if LUMAPANE_TESTS
-                    ++Polls;
+                ++Polls;
 #endif
-                    IntPtr next = capture.TryGetTexture();
-                    if (next != IntPtr.Zero)
-                    {
-                        DropTexture();
-                        texture = next;
-                        fresh = true;
-                    }
+                IntPtr next = capture.TryGetTexture();
+                bool fresh = next != IntPtr.Zero;
+                if (fresh)
+                {
+                    DropTexture();
+                    texture = next;
                 }
                 // Resize can temporarily suspend WGC. Never reuse a texture
                 // with a different frame size or stretch its glyphs to fit.
@@ -153,20 +155,17 @@ namespace LumaPane
                     argb = unchecked((int)0xff000000) | Convert.ToInt32(hex.Substring(1), 16);
                     color = profile.TextColor;
                 }
-                // WGC need not send an identical frame after scrolling stops.
-                // Re-evaluate the retained texture once after the quiet period.
-                else if (!fresh && painted == client && (!settle || clock.ElapsedMilliseconds - lastDraw < 125)) return true;
-
+                var style = new ReadingStyle(profile, client, wallpaper.SurfaceSize, argb);
+                if (!fresh && lastWallpaper == wallpaper.Frames && lastStyle.Matches(style)) return true;
                 if (output == null) output = new LightSwap(destination, gpu.Device, client.Width, client.Height);
                 else if (painted.Size != client.Size) output.Resize(client.Width, client.Height);
-                long now = clock.ElapsedMilliseconds;
-                gpu.Painter.PaintInk(texture, output.RenderTargetView, client, expected, client.Size, argb,
-                    history, (int)Math.Min(1000L, now - lastDraw));
-                settle = !painted.IsEmpty && (fresh || (settle && now - lastDraw < 125));
-                lastDraw = now;
+                gpu.Painter.PaintReading(wallpaper.Texture, texture, expected, output.RenderTargetView,
+                    style, strokes, fresh || painted != client);
                 Verify();
                 output.Present();
                 painted = client;
+                lastWallpaper = wallpaper.Frames;
+                lastStyle = style;
 #if LUMAPANE_TESTS
                 ++Draws;
 #endif
@@ -197,7 +196,7 @@ namespace LumaPane
             {
                 try
                 {
-                    history.Dispose();
+                    strokes.Dispose();
                     DropTexture();
                     if (oldCapture != null) oldCapture.Dispose();
                 }

@@ -96,6 +96,17 @@ namespace LumaPane
             catch { Dispose(); throw; }
         }
 
+#if LUMAPANE_TESTS
+        internal LightLayer(LightDevice shared, Bitmap chart)
+        {
+            shared.Acquire();
+            gpu = shared;
+            size = chart.Size;
+            try { texture = gpu.Painter.Upload(chart); Frames = 1; }
+            catch { Dispose(); throw; }
+        }
+#endif
+
         private void CreateSurface()
         {
             int x, y;

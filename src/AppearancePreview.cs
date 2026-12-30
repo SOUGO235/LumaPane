@@ -160,7 +160,10 @@ namespace LumaPane
             Text("SampleTitle").Foreground = ink ?? Paint(light ? "#1A1D29" : "#F1F3F6");
             Text("SampleBody").Foreground = ink ?? Paint(light ? "#505763" : "#C9CDD7");
             if (split) PreviewRegions(regions, light, useBase);
-            Panel.SetZIndex(sample, page || useBase ? 2 : 0);
+            bool themed = previewMode != 0 && !Profile.Hidden && PluginApi.Host(AppId);
+            Get<Border>("DemoLeftFade").Opacity = themed ? Profile.LeftFade / 100.0 : 0;
+            Get<Border>("DemoBottomFade").Opacity = themed ? Profile.BottomFade / 100.0 : 0;
+            Panel.SetZIndex(sample, page || useBase || ink != null ? 2 : 0);
             bool tools = page && SupportsLayer("Tools");
             sample.Margin = page ? new Thickness(62, 10, tools ? 57 : 13, 8) : new Thickness(18, 20, 16, 14);
             Text("SampleTitle").Margin = new Thickness(0, page ? 14 : 19, 0, 0);

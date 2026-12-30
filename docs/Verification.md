@@ -1,4 +1,4 @@
-# LumaPane 0.2.5 · 首次验收 / First-run checklist
+# LumaPane 0.2.6 · 首次验收 / First-run checklist
 
 [中文](#中文) · [English](#english) · [安全与隐私 / Security and privacy](../SECURITY.md)
 
@@ -17,6 +17,8 @@
 - [ ] **插件与文字颜色。** 选中当前壁纸，设置客户端文字为 `#2871BC`，切换客户端核对独立保存，再恢复默认。在普通模式确认未授权时仅预选，授权后直接生效，清空和撤销都能停止着色。授权打底时用深浅两种界面检查中性笔画，留意同色图标和小字。切换卡片、撤销授权或输入无效颜色后，旧操作不得改动其他壁纸或重启捕获。
 - [ ] **DeepSeek Harness。** 启动过一次后完全退出。安装并重新打开，确认左下角的 LumaPane 能打开右侧面板。选色、撤销和卸载均不应修改其他客户端的配置。可运行 `node tools/TestDeepSeek.mjs` 检查面板握手和访问控制。
 - [ ] **文字滚动**　内嵌插件连接后，在 DeepSeek 关闭右侧面板并滚动，确认字色继续跟随内容。检查撤销、隐藏和断线后的恢复。用 `build\x64\LumaPane.Tests.exe --ink-raster` 验证两种配色下的中英文、ClearType、连续滚动和静止侧栏。
+- [ ] **高不透明度与渐变**　用自建测试页把壁纸调至 85%，设置白色或深色字，连续滚动并输入中文。文字应保持颜色，光标、选区和输入法候选框应可见。切换自动对比度，确认只改变字后衬底。点 **套用阅读布局**，分别调节两个方向和六个区域，确认中间和右栏可分开设置。
+- [ ] **黄框**　在授权的文字着色或打底中切换 **隐藏捕获黄框**。检查系统允许和不允许两种情形、停止后释放、其他窗口的设置不变。仅用渐变或点击隐藏开关不得启动客户端捕获。用 `build\x64\LumaPane.Tests.exe --ink-tests` 在测试窗口核对跨帧合成和撤销。
 - [ ] **页面分层（选测）。** 在已确认的 Codex 或 Antigravity 工作区分别调整底栏、输入框和文字颜色。核对链接、按钮、代码高亮仍保留原色，恢复默认后不再覆盖文字颜色。切回兼容模式后，旧分层请求应失效。
 - [ ] **页面分层（选测，仅 Codex、Antigravity）。** 新进程仍可能使用已登录的资料，调试接口能访问会话。只在接受此权限时保存工作、从托盘彻底退出客户端，再点 **分层启动**。遇到签名警告请选 **否** 并检查安装。进入受支持的工作区后应用壁纸，分别试调会话区、侧栏、顶部栏和输入框。Codex 还可检查用户气泡和展开的工具面板。仅看到 **已连接 · 本机管道** 不能确认效果。
 - [ ] **帧率（选测）。** 动态分层时把 **动态壁纸帧率上限** 从 30 调到 60，每档等待几秒，看客户端名称下的读数。它统计约两秒内页面确认绘制的平均帧率，重复画面也可能计入。打底另有 **流畅打底 · 60 帧**。两种模式都可能受壁纸源和硬件限制。
@@ -59,6 +61,8 @@ Test with a downloaded, working animated Wallpaper Engine scene in an empty work
 - [ ] **Panels and text color.** Select the active wallpaper, set client text to `#2871BC`, switch clients to check independent storage and restore the default. Verify that overlay only saves a color before consent, applies it after permission and stops when cleared or revoked. Check neutral text on light and dark backgrounds in authorized underlay, watching for tinted icons or missed fine print. Switching cards, revoking access or entering an invalid color should never let a pending edit change another wallpaper or restart capture.
 - [ ] **DeepSeek Harness.** Launch once, quit, install the bundle, restart and open the right panel from the sidebar. Check tinting, revocation and removal without affecting another client. Run `node tools/TestDeepSeek.mjs` for the handshake and access checks.
 - [ ] **Scrolling.** With the desktop plugin connected, close the DeepSeek picker and scroll. Confirm that the client retains its label color, then check reset, hiding and disconnect. Run `build\x64\LumaPane.Tests.exe --ink-raster` after a test build to check light and dark CJK and Latin fixtures, ClearType, moving rows and a fixed sidebar.
+- [ ] **Gradients and legibility.** Use a synthetic page at 85% wallpaper opacity. Test white and dark custom colors, continuous scrolling and Chinese input. Check the caret, selections and IME popup. Toggle adaptive contrast and verify the chosen color stays fixed. Apply the reading layout, vary both gradients and confirm all six regions can be adjusted independently.
+- [ ] **Border.** In an authorized tint or underlay session, toggle **隐藏捕获黄框**. Check Windows acceptance and refusal, release on stop and isolation across profiles. Gradients and the border preference alone must never initiate client capture. Run `build\x64\LumaPane.Tests.exe --ink-tests` for a synthetic window, inter-frame presentation and revocation.
 - [ ] **Page layers (optional).** In a confirmed Codex or Antigravity workspace, change the footer, input and text color independently. Check links, controls and code highlighting for unintended recoloring. Restore the default and confirm the override is gone. After returning to compatibility mode, stale page commands should fail.
 - [ ] **Test page layers (optional, Codex and Antigravity only).** A fresh process can still use your signed-in profile. The debugging interface can access conversations. If you accept this, save work, fully quit the client from the tray and select **分层启动**. Decline signature warnings with **否** and check the installation. Apply a wallpaper in a supported workspace. Test conversation, sidebar, top bar and input backgrounds separately. Codex also has controls for user bubbles and the expanded tools pane. **已连接 · 本机管道** alone confirms only a connection.
 - [ ] **Check speed (optional).** In live page mode, change **动态壁纸帧率上限** from 30 to 60. Allow several seconds at each setting. The readout under the client name averages acknowledged page draws over about two seconds and may count repeats. GPU background mode has its own **流畅打底 · 60 帧** switch. The source and hardware can limit both modes.

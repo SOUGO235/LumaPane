@@ -110,7 +110,7 @@ namespace LumaPane.Tests
                 Check(File.Exists(Path.Combine(target, name)), "DSH inventory");
             var json = new JavaScriptSerializer();
             var pkg = (Dictionary<string, object>)json.DeserializeObject(File.ReadAllText(Path.Combine(target,"package.json")));
-            Check((string)pkg["name"] == DeepSeekPlugin.Package && (string)pkg["version"] == "0.2.5" &&
+            Check((string)pkg["name"] == DeepSeekPlugin.Package && (string)pkg["version"] == "0.2.6" &&
                 !pkg.ContainsKey("scripts"), "DSH local package");
             Action<string,bool> profileData = (spec, enabled) => {
                 var deps = new Dictionary<string, string>();
@@ -164,7 +164,7 @@ namespace LumaPane.Tests
                 Resource(Path.Combine(f.AgPath, AgSkill), "LumaPane.antigravity.skills.lumapane.SKILL.md");
                 var manifest = new JavaScriptSerializer().DeserializeObject(
                     File.ReadAllText(Path.Combine(f.AgPath, "plugin.json"))) as Dictionary<string, object>;
-                Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == "0.2.5" &&
+                Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == "0.2.6" &&
                     ((object[])manifest["suggestedPrompts"]).Contains("/lumapane"), "picker entry prompt and version");
                 string skill = File.ReadAllText(Path.Combine(f.AgPath, AgSkill)).Replace("\r\n", "\n");
                 Check(skill.StartsWith("---\nname: lumapane\ndescription: ", StringComparison.Ordinal) &&

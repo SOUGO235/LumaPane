@@ -24,7 +24,7 @@ namespace LumaPane
                 if (!isolated && p.PageLayer && p.Enabled && !settings.Paused) manager.TunePage(target);
                 Changed();
             }
-            else if (mode == "overlay" && field == "textColor")
+            else if (mode == "overlay" && (field == "textColor" || field == "protectText"))
             {
                 if (!same) Changed();
                 if (!isolated) manager.RefreshText(target);
@@ -84,9 +84,9 @@ namespace LumaPane
                 try
                 {
                     string question = "允许在普通模式和浅色增强中为 " + LabelFor(target) + " 的文字着色？\n\n" +
-                        (target == "deepseek" ? "已安装的 DeepSeek 插件可直接同步标签文字颜色。未连接时使用下方的本机着色方式。\n\n" : "") +
+                        (target == "deepseek" ? "关闭自动对比度时，已连接的 DeepSeek 插件会直接同步标签文字颜色。开启自动对比度或未连接时使用本机 GPU。\n\n" : "") +
                         "选择自定义文字色并显示壁纸时，LumaPane 会通过 Windows 单窗口捕获，在本机显卡上处理该客户端当前和以后打开的主窗口画面。不会读取对话文本、保存或上传画面。\n\n" +
-                        "只识别近中性的笔画，可能影响相似图标，也会增加显卡负载。Windows 可能显示捕获边框。恢复默认色可停止处理。\n\n" +
+                        "合成整帧后显示，可能有轻微延迟、影响相似图标并增加显卡负载。Windows 可能显示捕获边框。恢复默认色可停止处理。\n\n" +
                         "仅记住此客户端的普通文字着色授权。可随时在「客户端文字颜色」中撤销，壁纸打底授权保持不变。";
                     if (MessageBox.Show(Window, question, "普通模式文字着色 · " + LabelFor(target),
                         MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)

@@ -97,7 +97,7 @@ window.__ModuleLoader__.load({
           if (packet.method === 'ui/initialize') {
             reply.result = {
               protocolVersion: '2026-01-26',
-              hostInfo: { name: 'DeepSeek Harness', version: '0.2.5' },
+              hostInfo: { name: 'DeepSeek Harness', version: '0.2.6' },
               hostCapabilities: { serverTools: {} },
               hostContext: { displayMode: 'inline' }
             }

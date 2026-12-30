@@ -2,14 +2,14 @@
 
 [中文指南](使用指南.md) · [English README](../README.en.md) · [中文主页](../README.md) · [Security and privacy](../SECURITY.md)
 
-> **[Download LumaPane 0.2.5](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5)** · [DeepSeek Harness setup](#deepseek-harness) and [standard-mode text color](#client-regions-and-text-color).
+> **[Download LumaPane 0.2.6](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6)** · [DeepSeek Harness setup](#deepseek-harness) · [Reading layout and text color](#client-regions-and-text-color)
 
 ## Install, switch versions or update
 
 1. Prepare Windows 10 or 11 x64, .NET Framework 4.8 and the Steam edition of Wallpaper Engine. Start the engine and make sure your downloaded wallpaper plays.
 2. **Before updating or switching versions**, save your work. Quit any clients whose plugins you plan to update. Right-click the LumaPane tray icon and choose **退出并释放壁纸** (Quit and release wallpapers). Closing the main window usually leaves LumaPane running. Back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you want to keep.
-3. **For the published version**, download and verify `LumaPane-0.2.5-win-x64.zip`. Extract it in full to a new folder for this version and run **LumaPane.exe**. If the ZIP lacks licensing or signing details, see the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
-4. **Update embedded panels.** Start 0.2.5, open **客户端插件** (Client plugins), choose **更新** (Update) for each installed plugin and reopen the corresponding clients. Skip this step if you only use the quick drawer in the top right.
+3. **For the published version**, download and verify `LumaPane-0.2.6-win-x64.zip`. Extract it in full to a new folder for this version and run **LumaPane.exe**. If the ZIP lacks licensing or signing details, see the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
+4. **Update embedded panels.** Start 0.2.6, open **客户端插件** (Client plugins), choose **更新** (Update) for each installed plugin and reopen the corresponding clients. Skip this step if you only use the quick drawer in the top right.
 
 ### Windows installer and uninstaller differences
 
@@ -118,7 +118,7 @@ For a stronger wallpaper on a white background in **Claude Desktop**, approve an
 
 | Mode | To reveal more wallpaper | When your text color appears |
 | --- | --- | --- |
-| Normal or light theme enhancement | **Raise** wallpaper opacity within 0%–85%. At 0%, the region shows no wallpaper. | From 0.2.5, choose **允许着色** (Allow tinting), then pick a color. **恢复默认** stops capture. **撤销着色授权** also revokes permission. |
+| Normal or light theme enhancement | **Raise** wallpaper opacity within 0%–85%. At 0%, the region shows no wallpaper. | Choose **允许着色** (Allow tinting), then pick a color. **恢复默认** stops capture. **撤销着色授权** also revokes permission. |
 | Wallpaper underlay | **Lower** interface background opacity within 0%–100%. At 0%, detected background areas show the wallpaper in full. | [Approve and enable underlay](#approve-the-wallpaper-underlay) for this client in the companion. The local GPU tries to tint near-neutral text, including black, white and gray. Similar icons may also change color. |
 | Page layers | **Lower** the region's background opacity or the overall wallpaper mask within 0%–100%. | Codex and Antigravity only. [Approve each launch](#approve-each-launch-in-the-companion) and enter a workspace. Temporary page styles adjust supported text. |
 
@@ -132,6 +132,16 @@ Apply a wallpaper to the target client. In the drawer or an embedded panel, sele
 - **Claude Desktop**　In the **Code** tab, enter `/lumapane`, select **Claude 桌面** and click **刷新** (Refresh). Select **分区调节 · 关** to turn regions on. Under **分区参数** (Region settings), choose a region or boundary, enter a percentage and select **更新** (Update). For underlay, use **调节区域** (Select region) for the main area, sidebar, top bar and **输入区** (Composer).
 
 These controls are unavailable for terminal windows and in terminal plugins. Claude Code in a terminal can still select a wallpaper for Claude Desktop. Use the desktop interface for regions, underlay or text color.
+
+### Reading gradients and regions
+
+1. Select the active wallpaper and choose **套用阅读布局** (Reading layout). This keeps the main level and sets up independent left, right, top, composer and footer levels. It replaces region boundaries, the five outer levels and both gradients. To keep a custom layout, change the sliders individually.
+2. In **阅读渐变** (Reading gradients), raise **向左加深** or **向下加深** to darken the task list towards the left or the composer towards the bottom. Set either to 0% to turn that direction off. Gradients alone in standard mode need no client capture.
+3. Pick a color in **客户端文字颜色**. Enable **自动增强文字对比度** (Adaptive contrast) to add a dark backing behind light strokes on bright backgrounds, or a light backing behind dark strokes on dark backgrounds. The selected color stays fixed.
+
+The preset uses 20% of the window width for the left sidebar and 18% for the right pane. The top bar, composer and footer use 7%, 14% and 3% of the height. The composer spans 74% of the available middle width. If the client has no right pane, set **右栏宽度** to 0%. The gradient controls start at 62% left and 72% bottom when you apply the preset. The ordinary and underlay layouts share boundaries but have separate level settings. Page layers use their own region settings and support the two gradient directions. In the web panel or drawer, select a region on the diagram to find its control. In Claude Code, enter percentages and select **更新**.
+
+In the desktop companion or top-right drawer, enable **阅读渐变 → 隐藏捕获黄框** to request a borderless capture session for this client. It defaults to off. During capture the switch shows whether Windows accepted the request. It grants no access and leaves system privacy settings unchanged. [Windows may still show the border](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100) if permission is unavailable or another app requires it.
 
 ### Size the six regions
 
@@ -156,9 +166,9 @@ In the companion, **恢复分区预设** (Restore region defaults) resets the cu
 
 Each client keeps one text color across modes. Standard and light-enhanced modes require their own approval. Under **客户端文字颜色** in the companion or drawer, choose **允许着色** (Allow tinting). An embedded panel can change the color but cannot grant access. Refresh an already open panel after approval.
 
-In DeepSeek Harness the installed plugin applies the client’s own label colors so text scrolls with the page. **已由 DeepSeek 原生文字样式着色** confirms that the separate GPU tint layer has stopped. Pausing, revoking or quitting the companion clears the style. The authorized GPU path can take over when the plugin disconnects.
+DeepSeek Harness prefers the embedded plugin’s native label styles by default. **已由 DeepSeek 原生文字样式着色** means the client draws the labels as you scroll. For a custom color, turning on **自动增强文字对比度** (Adaptive contrast) switches to the authorized GPU path. Turn it off to prefer native styles again.
 
-For GPU tinting, Windows provides the authorized main window to the local GPU while a custom color and wallpaper are visible. While an area scrolls, GPU tinting lets the client draw its original text there. Tinting resumes once the area settles to reduce ghosting. High-contrast neutral strokes are tinted. Fine text may be missed and some icons may change. Windows may display a capture border. LumaPane does not read conversation text or store or upload frames. **恢复默认** stops processing, and **撤销着色授权** also revokes that client’s standard-mode consent. Underlay permission remains separate.
+For GPU tinting, Windows provides the authorized main window to the local GPU while a custom color and wallpaper are visible. The GPU composites text and wallpaper using one client frame. The color stays on while you scroll, so strokes from an older position cannot overlap the next live row. Capture and composition can still add a short delay. High-contrast neutral strokes are tinted. Fine text may be missed and some icons may change. Windows may display a capture border. LumaPane does not read conversation text or store or upload frames. **恢复默认** stops processing, and **撤销着色授权** also revokes that client’s standard-mode consent. Underlay permission remains separate.
 
 1. Choose a preset or confirm the color picker. In an authorized standard-mode panel that immediately submits the color. For a typed `#RRGGBB` value, click **应用** (Apply) or press Enter. Try `#24324A` on light backgrounds and `#E8EEF8` on dark backgrounds.
 2. In Claude Desktop, choose **文字预设** (Text preset) or enter a value in **文字色 #RRGGBB** and select **应用**.
@@ -343,13 +353,14 @@ If a project has a readable local cover, check **改用静态封面** (Use stati
 ## Troubleshooting
 
 - **The panel is missing.** Check that the plugin is enabled, then retry the [steps for your client](#open-the-panel-from-a-chat). If the panel loses its connection in Codex or Antigravity, click **重新连接** (Reconnect). This refreshes status without repeating the previous action. If that fails, close and reopen the panel. In Claude Code, use `/plugin` to check whether the Mod loaded. For remote SSH, WSL or cloud sessions, use the local Windows companion.
-- **Volume or 4K controls are missing.** Quit the old version from the system tray and start 0.2.5. If the drawer has the new controls but the embedded panel does not, update the plugin under **客户端插件** (Client plugins), restart the client and reopen the panel.
+- **Volume or 4K controls are missing.** Quit the old version from the system tray and start 0.2.6. If the drawer has the new controls but the embedded panel does not, update the plugin under **客户端插件** (Client plugins), restart the client and reopen the panel.
 - **Waiting for the engine or seeing a frozen wallpaper.** In settings, choose **自动检测** (Detect automatically) or **选择程序** (Select executable) and point to the active `wallpaper64.exe` or `wallpaper32.exe`. Confirm that the original project and all preset dependencies play in Wallpaper Engine. Press **F5** and apply again.
 - **No wallpaper after applying.** In normal or enhanced mode, raise wallpaper opacity above 0% for the affected region. For underlay, lower that region's background opacity below 100%. Check the boundaries and give the right panel a nonzero width. For page layers, enter a workspace, verify the connection and set the mask below 100%. Check global pause and **仅在应用处于前台时显示** (Show only in foreground). Restore the target window, bring it to the front and disable Always on Top. For a terminal, check which window is bound.
 - **The plugin cannot enable underlay.** Choose a desktop client. Exit page layers using **改用兼容模式**, or turn off Claude soft glow first. Approve the client in the companion and refresh or reopen the panel. Reapprove capture if LumaPane recovered the settings from a backup.
-- **Region or text color controls are missing.** In the desktop client's panel, select the wallpaper currently enabled for that client. For manually sized regions, turn on **分区调节**. If controls are still missing, quit the client and exit LumaPane from the tray. Start the companion from the extracted 0.2.5 folder, update the matching plugin under **客户端插件** and reopen the client.
-- **The selected text color has no effect.** Use 0.2.5 or later, choose **允许着色** in the companion and check that the wallpaper is visible. Check [the current mode and permission](#client-regions-and-text-color). Underlay may leave colored text unchanged. Page layers depend on the client's page structure.
+- **Region or text color controls are missing.** In the desktop client's panel, select the wallpaper currently enabled for that client. For manually sized regions, turn on **分区调节**. If controls are still missing, quit the client and exit LumaPane from the tray. Start the companion from the extracted 0.2.6 folder, update the matching plugin under **客户端插件** and reopen the client.
+- **The selected text color has no effect.** Use 0.2.6 or later, choose **允许着色** in the companion and check that the wallpaper is visible. Check [the current mode and permission](#client-regions-and-text-color). Underlay may leave colored text unchanged. Page layers depend on the client's page structure.
 - **Text trails during scrolling.** Update the companion and the client plugins. Fully quit DeepSeek before updating its plugin. GPU tint can lag briefly. Select **恢复默认** to keep the wallpaper and turn off tinting.
+- **There is a yellow outline.** In the desktop companion or top-right drawer, enable **阅读渐变 → 隐藏捕获黄框** to request a borderless capture session for this client. It defaults to off and grants no access or system-wide privacy changes. [Windows may still show the border](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100) if permission is unavailable or another app requires it. Another recording or sharing session can keep the outline visible even after LumaPane stops.
 - **High GPU usage.** Check [GPU balancing and sleep](#gpu-balancing-and-sleep) under **客户端插件 → 播放与窗口** (Client plugins → Playback and windows). You can lower the resolution limit, share one live wallpaper across apps or disable enhancement and underlay. For page layers, try a 24 or 15 fps cap.
 - **Installation reports a file conflict.** Inspect and back up the existing folder. Preserve any custom files. Keep the Codex local marketplace in place at `%LOCALAPPDATA%\LumaPane\codex-market`. Remove personal paths from settings before sharing diagnostic information.
 

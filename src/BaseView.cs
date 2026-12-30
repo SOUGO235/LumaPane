@@ -23,6 +23,9 @@ namespace LumaPane
         private Size expected;
         private Rectangle lastWallpaper, lastClient;
         private BaseRegionLayout lastRegions;
+        private ReadingStyle lastStyle;
+        private readonly LightPainter.InkMap strokes = new LightPainter.InkMap();
+        internal bool BorderlessApplied { get { return mask != null && mask.BorderlessApplied; } }
         private string parsedColor;
         private int textArgb;
         private bool dark;
@@ -69,7 +72,7 @@ namespace LumaPane
             target = window;
             profile = permission;
             layer = source;
-            mask = WallpaperFrames.ForMask(window.Handle, layer.Gpu.Device, MaskRate);
+            mask = WallpaperFrames.ForMask(window.Handle, layer.Gpu.Device, MaskRate, profile.Borderless);
             if (!Targets.Alive(window) || !permission.Enabled || !permission.UseBase || permission.Hidden)
             {
                 Dispose();
@@ -87,7 +90,7 @@ namespace LumaPane
             destination = hwnd;
             profile = mode;
             layer = source;
-            mask = WallpaperFrames.ForMask(chart.Handle, layer.Gpu.Device, MaskRate);
+            mask = WallpaperFrames.ForMask(chart.Handle, layer.Gpu.Device, MaskRate, profile.Borderless);
         }
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
 #endif
@@ -133,6 +136,7 @@ namespace LumaPane
         {
             if (mask == null || !profile.UseBase || profile.Hidden || layer.Gpu == null || !layer.Ready ||
                 (target != null && (!profile.Enabled || !Targets.Alive(target)))) return false;
+            mask.SetBorderless(profile.Borderless);
             if (expected != frame.Size)
             {
                 DropTexture();
@@ -161,17 +165,20 @@ namespace LumaPane
                     profile.RegionFooter, profile.RegionTools, profile.FooterPercent, profile.InputWidth,
                     profile.ToolsPercent, textArgb);
             }
-            else if (textArgb != 0)
+            else if (textArgb != 0 || profile.HasFade)
             {
                 // DWM now leaves the tint at full strength. Apply the original
                 // panel opacity only to the wallpaper, with all edges disabled.
                 regions = new BaseRegionLayout(clientCrop, profile.PanelOpacity, 100, 100, 100,
                     0, 0, 0, textArgb: textArgb);
             }
+            var style = textArgb != 0 || profile.HasFade
+                ? new ReadingStyle(profile, regions, clientCrop, layer.SurfaceSize, imageCrop)
+                : default(ReadingStyle);
             bool reusable = output != null && retained != IntPtr.Zero && imageSize == frame.Size &&
                 mask.FrameSize == imageSize && viewSize == position.Size && lastClient == clientCrop &&
                 lastWallpaper == imageCrop && dark == profile.DarkBase && lastSoftness == profile.Softness &&
-                lastRegions.Matches(regions);
+                lastRegions.Matches(regions) && lastStyle.Matches(style);
             int fps = MaskRate;
             mask.SetMaskRate(fps);
             // A different client can advance the shared source at 60 Hz. Only
@@ -199,9 +206,15 @@ namespace LumaPane
             if (output == null)
                 output = new LightSwap(destination, layer.Gpu.Device, position.Width, position.Height);
             else if (viewSize != position.Size) output.Resize(position.Width, position.Height);
-            layer.Gpu.Painter.PaintBase(layer.Texture, retained, output.RenderTargetView,
-                imageCrop, layer.SurfaceSize, clientCrop, imageSize, position.Size, 1f, profile.DarkBase,
-                profile.Softness, regions);
+            if (textArgb == 0 && lastRegions.TextArgb != 0) strokes.Dispose();
+            if (style.Enabled)
+                layer.Gpu.Painter.PaintReading(layer.Texture, retained, imageSize, output.RenderTargetView, style,
+                    strokes, changed || lastClient != clientCrop);
+            else
+                layer.Gpu.Painter.PaintBase(layer.Texture, retained, output.RenderTargetView,
+                    imageCrop, layer.SurfaceSize, clientCrop, imageSize, position.Size, 1f, profile.DarkBase,
+                    profile.Softness, regions);
+            lastStyle = style;
             output.Present();
             viewSize = position.Size;
             lastClient = clientCrop;
@@ -216,6 +229,7 @@ namespace LumaPane
 
         public void Dispose()
         {
+            strokes.Dispose();
             DropTexture();
             if (mask != null) mask.Dispose();
             mask = null;
