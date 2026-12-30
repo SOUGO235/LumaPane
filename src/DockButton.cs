@@ -145,8 +145,7 @@ namespace LumaPane
 
                 // Stack strictly above any active overlay so Overlay.Place()'s
                 // GW_HWNDPREV == overlay invariant stays intact.
-                IntPtr anchor = overlayHwnd != IntPtr.Zero && GetWindow(Target.Handle, 3) == overlayHwnd
-                    ? overlayHwnd : Target.Handle;
+                IntPtr anchor = Overlay.IsAnchor(Target.Handle, overlayHwnd) ? overlayHwnd : Target.Handle;
                 IntPtr prev = GetWindow(anchor, 3); // GW_HWNDPREV
                 if (IsTopmost(prev)) prev = IntPtr.Zero;
 

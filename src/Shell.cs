@@ -122,6 +122,7 @@ namespace LumaPane
                 bossKey.SetEnabled(settings.BossKey);
             }
             ObserveRenderer();
+            manager.TextPermissionLost += TextPermissionLost;
             manager.PermissionLost += app =>
             {
                 playRequest++;
@@ -473,6 +474,7 @@ namespace LumaPane
             dock.RefreshStatus();
             if (Window == null) return;
             Text("QualityStatus").Text = QualityStatus;
+            RefreshTextStatus();
             UpdateLayerStatus();
             Btn("LightingAll").Content = AllLight() ? "三端关闭" : "三端开启";
             bool running = manager.Running;
@@ -665,6 +667,7 @@ namespace LumaPane
             if (isolated || !dirty) return;
             var allowed = Preferences.Apps.Where(app => app != "terminal" &&
                 settings.Profiles[app].BaseAllowed).ToArray();
+            var textAllowed = Preferences.Apps.Where(app => settings.Profiles[app].TextAllowed).ToArray();
             bool retry = save.Interval > TimeSpan.FromMilliseconds(500);
             try
             {
@@ -675,7 +678,8 @@ namespace LumaPane
             }
             catch (Exception ex)
             {
-                if (!settings.BaseRevocationPending) { Notify("无法保存本地设置 · " + ex.Message); return; }
+                if (!settings.BaseRevocationPending && !settings.TextRevocationPending)
+                { Notify("无法保存本地设置 · " + ex.Message); return; }
                 // Keep retrying a failed revocation while the application is
                 // running. The marker protects restart even if settings are locked.
                 if (!quitting && !disposed)
@@ -683,13 +687,19 @@ namespace LumaPane
                     save.Interval = TimeSpan.FromSeconds(10);
                     save.Start();
                 }
-                Notify(settings.BaseRevocationAtRisk ? "撤销设置未能保存。请检查本地设置权限，程序会重试。" :
+                Notify(settings.BaseRevocationAtRisk || settings.TextRevocationAtRisk ? "撤销设置未能保存。请检查本地设置权限，程序会重试。" :
                     "已记录撤销授权。主设置仍未保存，程序会重试。", 12000);
             }
             finally
             {
                 // Save may discover a newer revocation or reject a pending
                 // grant. Drop those captures even on an early error return.
+                foreach (var app in textAllowed)
+                    if (!settings.Profiles[app].TextAllowed)
+                    {
+                        manager.StopText(app);
+                        TextPermissionLost(app);
+                    }
                 foreach (var app in allowed)
                 {
                     if (settings.Profiles[app].BaseAllowed) continue;
@@ -728,11 +738,11 @@ namespace LumaPane
             quitting = true;
             Ui.BeginInvoke(new Action(() =>
             {
-                if (settings.BaseRevocationPending)
+                if (settings.BaseRevocationPending || settings.TextRevocationPending)
                 {
                     Save();
-                    if (settings.BaseRevocationAtRisk && MessageBox.Show(
-                        "壁纸打底已停止，但设置和撤销记录都未能保存。现在退出，重启后旧授权可能恢复。\n\n" +
+                    if ((settings.BaseRevocationAtRisk || settings.TextRevocationAtRisk) && MessageBox.Show(
+                        "已停止相应窗口处理，但撤销记录未能完整保存。现在退出，重启后旧授权可能恢复。\n\n" +
                         "选择“否”将继续重试保存。仍然退出吗？", "撤销授权未保存", MessageBoxButton.YesNo,
                         MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                     {

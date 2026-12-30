@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · LumaPane 0.2.4**
+**Windows 10 / 11 x64 · 正式版 v0.2.4 · 本机开发版 0.2.5（未发布）**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -16,7 +16,7 @@
 
 在 **Codex、Antigravity 和 Claude 桌面版** 窗口右上角点一下，就能从本机 **Wallpaper Engine** 壁纸库里换背景。每个客户端都能单独选图和调节不透明度。LumaPane 保留桌面壁纸的选择，不修改客户端程序文件。
 
-[分区调节不透明度和客户端文字颜色](#client-colors)，让正文更清楚、侧栏透出更多壁纸。
+可[分区调节不透明度和客户端文字颜色](#client-colors)。0.2.5 新增[普通模式文字着色](#standard-text)，下方正式版下载仍为 v0.2.4。
 
 > **[下载 0.2.4 便携包](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip)** · [SHA-256 校验文件](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip.sha256) · [中英文更新说明](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4)
 
@@ -86,21 +86,28 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 <a id="client-colors"></a>
 
-## 分区和客户端文字颜色 · 0.2.4
+## 分区和客户端文字颜色
 
 在完整窗口选中客户端，或在对应的内置面板选中当前已应用的壁纸。三端各自保存设置，默认沿用客户端文字颜色。Windows 任务栏和终端不参与分区或文字改色。
 
 | 显示模式 | 如何启用 | 怎样让壁纸更明显 |
 | --- | --- | --- |
-| **普通 / 浅色增强** | 选图后直接应用，开启 **分区调节**。无需捕获客户端画面，浅色增强只处理壁纸。 | 调高各区 **壁纸不透明度**（0%–85%）。普通模式默认 Claude 36%，其他客户端 18%。 |
+| **普通 / 浅色增强** | 选图后直接应用，开启 **分区调节**。仅显示壁纸时无需捕获客户端。0.2.5 的文字着色需另行授权。 | 调高各区 **壁纸不透明度**（0%–85%）。普通模式默认 Claude 36%，其他客户端 18%。 |
 | **壁纸打底** | 在完整窗口为该应用单独授权并启用 **壁纸打底**，开启 **分区调节**。 | 调低各区 **底色不透明度**（0%–100%）。可先试主区 20%、侧栏 56%。 |
 | **页面分层（实验）** | 仅 Codex 和 Antigravity。彻底退出客户端，在完整窗口点 **分层启动** 并确认调试连接。 | 调低壁纸遮罩，或单独调低会话区、侧栏、顶栏、输入框和底栏的底色。Codex 还可调整用户气泡和右侧工具面板。 |
 
 普通、浅色增强和打底按窗口比例划分主区、侧栏、顶部栏、输入框、底栏和右栏。在完整窗口展开 **区域边界** 调整宽高。左右栏贯穿全高，右栏默认宽 0%，调宽后才可见。输入框居中，缩窄后两侧归主区，底栏高度单独设置。浅色和深色预览是示意图。
 
-在完整窗口的 **客户端文字颜色** 中点预设色或 **选色**，也可输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。普通和浅色增强仅保存选择。页面分层可调整支持区域的正文，避开代码、链接和按钮。授权打底后，本机 GPU 可给接近灰阶的文字着色，相似颜色的图标也可能变化。打底各区底色都为 100% 时不显示自选色。Claude 桌面版需开启打底才能显示自选色。
+在完整窗口的 **客户端文字颜色** 中点预设色或 **选色**，也可输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。授权打底后，本机 GPU 可给接近灰阶的文字着色，相似颜色的图标也可能变化。打底各区底色都为 100% 时不显示自选色。
 
-内置面板操作详见 [Codex](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/codex/README.md#zh-cn)、[Antigravity](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/antigravity/README.md#zh-cn) 和 [Claude Code](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/claude/README.md#中文)。
+<a id="standard-text"></a>
+### 普通模式文字着色
+
+在桌面伴侣或窗口右上角的抽屉里，选中已应用的壁纸，展开 **客户端文字颜色**，点 **允许着色**。每个客户端只需单独确认一次。点预设、确定拾色器选色，或输入 `#RRGGBB` 后点 **应用**。看到 **正在着色** 表示窗口已经显示结果。普通模式和浅色增强都支持，无需打底或分层启动。
+
+着色时，Windows 会把获准客户端的可见主窗口画面交给本机 GPU。LumaPane 按局部对比度识别近灰色笔画，可能漏掉细字或影响同色图标。不会读取对话文本、保存或上传画面。**恢复默认** 停止着色并保留授权，**撤销着色授权** 立即停止并取消该客户端的普通模式授权。
+
+v0.2.4 内置面板操作详见 [Codex](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/codex/README.md#zh-cn)、[Antigravity](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/antigravity/README.md#zh-cn) 和 [Claude Code](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/claude/README.md#中文)。
 
 ---
 
@@ -132,7 +139,7 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 <details>
 <summary><strong>更新、卸载、手动校验、命令行与源码构建</strong></summary>
 
-**更新或卸载前**　先保存工作，退出对应客户端，备份需要保留的配置。卸载前先在完整窗口移除可选插件，按需点 **撤销授权**。右键 LumaPane 托盘图标，选择 **退出并释放壁纸**。v0.2.2 标签中的旧脚本有整目录删除风险。已有安装请使用独立的新版 ZIP，或按下文核对 `main` 中的脚本。新版本启动后，在 **客户端插件** 中逐项点 **更新**。
+**更新或卸载前**　先保存工作，退出对应客户端，备份需要保留的配置。卸载前先在完整窗口按需撤销打底和普通模式文字着色的各自授权，再移除可选插件。右键 LumaPane 托盘图标，选择 **退出并释放壁纸**。v0.2.2 标签中的旧脚本有整目录删除风险。已有安装请使用独立的新版 ZIP，或按下文核对 `main` 中的脚本。新版本启动后，在 **客户端插件** 中逐项点 **更新**。
 
 **`main` 的本地脚本**　在审阅过的 `main` 源码根目录运行 `.\install.ps1` 可安装已发布的 ZIP。该脚本不会构建源码。运行 `.\uninstall.ps1` 则卸载已核验的安装。两者均使用默认专用目录，限制如下。
 
@@ -157,7 +164,7 @@ Get-FileHash .\LumaPane-0.2.4-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | 清除指定或全部背景选择 |
 | `.\LumaPane.exe --exit` | 退出并释放所有图层 |
 
-**本地构建和自检 0.2.4**　在源码根目录使用 Windows PowerShell 5.1。下方 ZIP 是本地打包输出。
+**本地构建和自检 0.2.4**　在 `v0.2.4` 标签的源码根目录使用 Windows PowerShell 5.1。下方 ZIP 是本地打包输出。
 
 ```powershell
 .\build.ps1 -Test

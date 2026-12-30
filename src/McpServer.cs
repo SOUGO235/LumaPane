@@ -175,7 +175,7 @@ namespace LumaPane
 
             private Map Dispatch(string method, Map args)
             {
-                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.4" };
+                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.5" };
                 var capabilities = new { tools = new { listChanged = false },
                     resources = new { listChanged = false, subscribe = false } };
                 if (method == "initialize")
@@ -562,6 +562,18 @@ namespace LumaPane
                         reply = PluginApi.Failure("桌面版未接受新的分层设置。请更新并重启 LumaPane，再重新打开面板。");
                 }
                 ObserveAppearance(request, reply, ok);
+                // Read-only status for this client's active ordinary wallpaper.
+                // Old services do not have these fields. Never infer a grant.
+                var look = Get(reply, "appearance") as Map;
+                bool allowedText = Object.Equals(Get(reply, "textAllowed"), true);
+                var textState = Str(reply, "textStatus");
+                if (look == null || Str(look, "mode") != "overlay" || !(Get(reply, "textAllowed") is bool) ||
+                    (allowedText ? textState != "waiting" && textState != "active" && textState != "paused" &&
+                        textState != "default" && textState != "unavailable" : textState != "permission"))
+                {
+                    reply.Remove("textAllowed");
+                    reply.Remove("textStatus");
+                }
                 if (ok) ObserveSurface(request, reply);
                 ObserveBase(request, reply, ok);
                 string text = ok ? "LumaPane 面板已更新。" : "无法完成操作，请在 LumaPane 中查看。";

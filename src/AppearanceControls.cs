@@ -21,6 +21,7 @@ namespace LumaPane
 
         private readonly List<ZoneControl> zoneControls = new List<ZoneControl>();
         private string colorTarget, colorMode, appliedColor;
+        private bool requestingText;
 
         private void SetupAppearance()
         {
@@ -40,6 +41,7 @@ namespace LumaPane
             Btn("ClientColorApply").Click += (s, e) => ApplyClientHex();
             Btn("ClientColorReset").Click += (s, e) => CommitClientColor("");
             Btn("ClientColorPick").Click += (s, e) => PickClientColor();
+            Btn("ClientTextPermission").Click += (s, e) => ChangeTextPermission();
             AddClientPreset("白色", "#FFFFFF");
             AddClientPreset("浅蓝", "#A5D8FF");
             AddClientPreset("薄荷", "#99F6D6");
@@ -205,15 +207,77 @@ namespace LumaPane
             Get<Panel>("ClientColorPresets").Children.Add(chip);
         }
 
+        private void ChangeTextPermission()
+        {
+            if (requestingText || !CanEditAppearance(colorMode) || colorTarget != AppId) return;
+            bool allowed = Profile.TextAllowed;
+            // A stale revoke button must never turn into a request to grant.
+            if (!Equals(Btn("ClientTextPermission").Tag, allowed) || (!allowed && colorMode != "overlay"))
+            {
+                RefreshTextStatus();
+                return;
+            }
+            requestingText = true;
+            try { SetTextPermission(AppId, !allowed); }
+            finally { requestingText = false; RefreshTextStatus(); }
+        }
+
+        internal static string ClientTextMessage(string code, Profile p)
+        {
+            switch (code)
+            {
+                case "permission": return "尚未授权 · 选色时会请你确认。";
+                case "default": return "已允许 · 保留原色，选色即可开启。";
+                case "paused": return p.OverlayHidden ? "已暂停 · 请调高壁纸不透明度。" : "已暂停 · 请恢复壁纸显示。";
+                case "waiting": return !p.Enabled || String.IsNullOrEmpty(p.Project)
+                    ? "请先为此客户端应用壁纸。" : "等待壁纸和客户端窗口就绪。";
+                case "active": return "正在着色";
+                default: return "文字着色暂不可用，原壁纸不受影响。";
+            }
+        }
+
+        // Called by the status poll as well as user gestures. Never write to
+        // the hex editor, its selection, undo stack or validation indicator here.
+        private void RefreshTextStatus()
+        {
+            if (disposed || Window == null || zoneControls.Count == 0) return;
+            bool desktop = PluginApi.Host(AppId);
+            bool ordinary = desktop && Appearance.Mode(Profile) == "overlay";
+            bool allowed = desktop && Profile.TextAllowed;
+            var row = Get<DockPanel>("ClientTextPermissionRow");
+            var button = Btn("ClientTextPermission");
+            var state = Text("ClientTextStatus");
+            row.Visibility = ordinary || allowed ? Visibility.Visible : Visibility.Collapsed;
+            if (!Equals(button.Tag, allowed))
+            {
+                button.Tag = allowed;
+                button.Content = allowed ? "撤销着色授权" : "允许着色";
+                button.Background = allowed ? Brushes.Transparent : Paint("#EDF1FF");
+                button.ToolTip = allowed ? "仅撤销普通模式的文字着色授权，不影响打底或页面分层。"
+                    : "只处理此客户端的窗口，无需切换打底、启用调试或修改安装文件。";
+                AutomationProperties.SetName(button, "普通模式文字着色 · " + button.Content);
+            }
+            state.Visibility = ordinary ? Visibility.Visible : Visibility.Collapsed;
+            if (!ordinary) { state.Tag = null; return; }
+            string code = allowed ? TextStatus(AppId) : "permission";
+            string message = ClientTextMessage(code, Profile);
+            if (Equals(state.Tag, code) && state.Text == message) return;
+            state.Tag = code;
+            state.Text = message;
+            state.Foreground = Paint(code == "active" ? "#137653" :
+                code == "unavailable" || code == "paused" ? "#99600E" : "#3153C7");
+        }
+
         private void ShowClientColor(bool force)
         {
             string mode = Appearance.Mode(Profile);
             string hex = Appearance.Color(Profile.TextColor);
             Text("ClientColorHint").Text = mode == "overlay"
-                ? (SupportsPage(AppId) ? "普通模式仅预选，需页面分层或单独授权壁纸打底后生效。" : "普通模式仅预选，需单独授权壁纸打底后生效。")
+                ? "本机 GPU 逐窗识别近中性文字笔画，部分图标也可能着色。"
                 : mode == "base"
                 ? (Profile.Hidden ? "底色完全不透明，调低任一区域后才可着色。" : "打底时调整近灰色文字，也可能影响同色图标。")
                 : (Profile.PageLayer ? "仅调整客户端页面的文字颜色。" : "重新启动页面分层后，预选颜色才会生效。");
+            RefreshTextStatus();
             // Preserve unfinished input while another control refreshes the
             // current client, but never carry a draft over to another target.
             if (!force && colorTarget == AppId && colorMode == mode && appliedColor == hex) return;
@@ -252,10 +316,15 @@ namespace LumaPane
 
         private void CommitClientColor(string hex)
         {
-            if (!CanEditAppearance(colorMode) || colorTarget != AppId || !Appearance.ValidColor(hex)) return;
-            hex = Appearance.Color(hex);
-            if (Profile.TextColor != hex) SetAppearance(AppId, colorMode, "textColor", hex);
-            ShowClientColor(true);
+            if (requestingText || !CanEditAppearance(colorMode) || colorTarget != AppId || !Appearance.ValidColor(hex)) return;
+            string target = AppId, mode = colorMode;
+            bool accepted;
+            requestingText = true;
+            try { accepted = SetLocalTextColor(target, mode, Appearance.Color(hex)); }
+            finally { requestingText = false; }
+            if (disposed || quitting || target != AppId || mode != Appearance.Mode(Profile)) return;
+            if (accepted) ShowClientColor(true);
+            else RefreshTextStatus();
         }
 
         private void PickClientColor()

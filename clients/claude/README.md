@@ -35,10 +35,10 @@
 
 在 Claude 桌面版的本地 **Code** 标签页打开 `/lumapane`，选择 **Claude 桌面** 和当前已应用的壁纸。新控件直接修改该客户端，终端里不显示。若缺少控件，请先更新桌面伴侣和插件，再点 **刷新**。
 
-1. 点 **分区调节 · 关** 开启分区。普通和浅色增强模式无需捕获客户端画面。**主区壁纸不透明度** 和 **分区参数** 里的其他区域可设 0%–85%，越高壁纸越明显。
+1. 点 **分区调节 · 关** 开启分区。普通和浅色增强模式仅显示壁纸时无需捕获客户端画面。**主区壁纸不透明度** 和 **分区参数** 里的其他区域可设 0%–85%，越高壁纸越明显。
 2. 想透出壁纸并保留文字，点 **打开桌面版**，在完整窗口单独授权并启用 **壁纸打底**。回到面板点 **刷新**。深色主题可开 **深色客户端**。打底调的是底色不透明度（0%–100%），越低壁纸越明显。用 **调节区域** 选主区、侧栏、顶部栏或输入区，用 **分区参数** 选底栏和右栏。填百分比后点 **更新**。
 3. 在 **分区参数** 对齐边界。左右栏占满全高，右栏默认宽 0%，调宽后才可见。输入框居中，宽度和高度可调，两侧归主区，底栏独立。分区按窗口比例估算，布局变化后可手动调整。
-4. 用 **文字预设** 选色，或在 **文字色 #RRGGBB** 输入如 `#E6EDF3` 并点 **应用**。点 **恢复默认** 清除自选色。普通和浅色增强仅保存选择。Claude 不支持页面分层，只有已授权且可见的打底能给客户端近中性色文字着色，相似颜色的图标也可能变化。若所有区域底色都为 100%，字色也不显示。
+4. 用 **文字预设** 选色，或在 **文字色 #RRGGBB** 输入如 `#E6EDF3` 并点 **应用**。点 **恢复默认** 清除自选色。0.2.5 中，先在桌面伴侣点 **允许着色**，普通和浅色增强即可在本机 GPU 上着色，可随时撤销。Claude 不支持页面分层。普通着色和已授权打底都能调整近灰色笔画，相似颜色的图标也可能变化。若所有区域底色都为 100%，字色也不显示。
 
 打底默认关闭。启用后，本机 GPU 处理整个 Claude 窗口，LumaPane 不保存或上传捕获画面。Windows 可能显示捕获边框。处理敏感内容前请关闭打底。
 
@@ -94,10 +94,10 @@ Enter a whole number from 0 to 100 under **音量 (%)** (Volume) and submit, or 
 
 Open `/lumapane` in a local Claude Desktop **Code** tab. Select **Claude 桌面** (Claude Desktop) and the currently applied wallpaper. The new controls edit that client directly and are hidden in terminals. If missing, update the companion and plugin, then select **刷新** (Refresh).
 
-1. Select **分区调节 · 关** (Regions off) to enable regions. Standard mode and light enhancement require no client capture. Adjust **主区壁纸不透明度** (Main wallpaper opacity) and the other regions under **分区参数** (Region settings) from 0% to 85%. Higher values show more wallpaper.
+1. Select **分区调节 · 关** (Regions off) to enable regions. Standard mode and light enhancement require no client capture for wallpaper alone. Adjust **主区壁纸不透明度** (Main wallpaper opacity) and the other regions under **分区参数** (Region settings) from 0% to 85%. Higher values show more wallpaper.
 2. For underlay, select **打开桌面版** (Open companion), grant Claude access and enable **壁纸打底** (Underlay). Refresh the panel. Enable **深色客户端** for a dark theme. Underlay adjusts background opacity from 0% to 100%. Lower values show more wallpaper. Select the main area, sidebar, top bar or input area under **调节区域** (Choose region). Use **分区参数** for the bottom bar and right panel. Enter a percentage and select **更新** (Update).
 3. Align boundaries under **分区参数**. The side panels run full height. Increase the right panel’s width from its 0% default to show it. The centered input area has adjustable width and height. Its margins belong to the main area. The bottom bar is separate. Adjust these proportions manually after layout changes.
-4. Pick a **文字预设** (Text preset) or enter a color such as `#E6EDF3` under **文字色 #RRGGBB**, then select **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Standard mode and light enhancement only save the choice. Claude lacks page layers, so only an authorized, visible underlay can tint near-neutral client text. Similar icons may also change. Setting every background to 100% hides the tint as well.
+4. Pick a **文字预设** (Text preset) or enter a color such as `#E6EDF3` under **文字色 #RRGGBB**, then select **应用** (Apply). Select **恢复默认** (Restore default) to clear it. In 0.2.5, choose **允许着色** in the desktop companion to tint neutral text in standard mode and light enhancement on the local GPU. Revoke access there at any time. Claude supports tinting in authorized underlay too. Page layers are unavailable. Similar icons may also change. Setting every background to 100% hides the tint as well.
 
 Underlay starts off. Once enabled, it processes the entire Claude window on the local GPU. LumaPane does not save or upload captured frames. Windows may show a capture border. Disable underlay before handling sensitive content.
 

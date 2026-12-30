@@ -16,7 +16,7 @@
 
 LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定终端后，该窗口内所有标签页都会显示效果。**单独绑定的终端窗口不支持壁纸打底。**
 
-- **普通模式**通过 Windows 桌面窗口管理器（DWM）显示 Wallpaper Engine 为 LumaPane 单独打开的具名壁纸窗口或静态封面。此模式不捕获客户端画面。
+- **普通模式**通过 Windows 桌面窗口管理器（DWM）显示 Wallpaper Engine 为 LumaPane 单独打开的具名壁纸窗口或静态封面。使用默认字色时不捕获客户端画面。
 - **窗口快捷按钮**使用非激活的 Win32 顶层工具窗口贴靠在三个桌面客户端右上角，不注入客户端页面、不读取聊天或截图，也不开放调试接口。点击后在本机伴侣进程内滑出快捷面板。可在设置或托盘菜单随时关闭。
 - **会议 / 录屏自动隐藏**默认关闭。开启后在首次显示壁纸前检查进程名，随后定期检查。匹配到 OBS、腾讯会议、Zoom、Teams 等软件时隐藏壁纸、打底并收起快捷抽屉。无法枚举进程时保持隐藏。它不读取窗口标题、命令行或屏幕画面。轮询存在延迟，也无法识别所有录屏或浏览器共享，分享前请手动暂停并关闭预览、图库和客户端内的面板。
 - **浅色增强**用 GPU 减弱壁纸中的白色并增强色彩。单独使用时，它只处理上述壁纸窗口的画面或静态封面。
@@ -24,9 +24,9 @@ LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定�
 
 打底使用 Windows.Graphics.Capture 的 [`CreateForWindow`](https://learn.microsoft.com/zh-cn/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) 逐窗捕获，排除鼠标指针，不捕获整个桌面。Windows 可能显示捕获边框。GPU 按客户端像素的亮度和色彩计算遮罩，调节壁纸颜色和透明度。柔化仅作用于壁纸。LumaPane 不把客户端帧读回 CPU、编码为 JPEG、传给插件或其他客户端，也不保存或上传这些帧。**合成结果仍可能显露文字或图形的轮廓。处理敏感信息或共享屏幕前，请关闭打底。**
 
-**分区调节只改变显示效果。** 三端普通模式和打底模式按窗口比例划分主区、左右栏、顶部栏、输入区和底栏，手动设置输入框宽度和各区边界。程序不跟踪真实控件位置，也不操作 Windows 任务栏。普通模式只改变壁纸的不透明度，不捕获客户端。只要任一区域还在显示打底壁纸，打底仍会处理整个客户端窗口。请勿用分区遮挡敏感内容。
+**分区调节只改变显示效果。** 三端普通模式和打底模式按窗口比例划分主区、左右栏、顶部栏、输入区和底栏，手动设置输入框宽度和各区边界。程序不跟踪真实控件位置，也不操作 Windows 任务栏。普通模式下，分区调节本身无需捕获客户端。只要任一区域还在显示打底壁纸，打底仍会处理整个客户端窗口。请勿用分区遮挡敏感内容。
 
-**客户端文字颜色。** 每端仅保存一个 `#RRGGBB` 色值或代表默认颜色的空字符串。普通模式只预选。已授权的打底模式在本机 GPU 上根据亮度、色彩和局部对比度尝试给近中性笔画着色。部分小字可能漏色，图标和图像中的细线也可能着色。页面分层仅向内置样式传入校验过的色值，不接受用户提供的 CSS 或脚本。
+**客户端文字颜色。** 每端仅保存一个 `#RRGGBB` 色值或代表默认颜色的空字符串。普通和浅色增强在自选字色、显示壁纸且允许着色时，通过 Windows Graphics Capture 处理获准客户端的整个主窗口。授权与打底独立，仅在本机桌面伴侣或抽屉中确认，设置中的标识必须与该客户端的 .ink 记录相符。恢复备份时需重新授权。清空颜色、撤销、暂停或完全遮挡后停止处理。文字着色和已授权的打底模式在本机 GPU 上根据亮度、色彩和局部对比度尝试给近中性笔画着色。部分小字可能漏色，图标和图像中的细线也可能着色。页面分层仅向内置样式传入校验过的色值，不接受用户提供的 CSS 或脚本。
 
 **插件权限。** 壁纸打底的授权与撤销、流畅打底开关和分层启动确认仍归桌面伴侣管理。内嵌面板只为当前客户端正在使用的壁纸提供外观设置。私有 `appearance` 请求须同时匹配当前客户端、壁纸修订标识和显示模式，每次只接受一个经校验的字段。分区开启后才接受各分区和边界参数。面板能看到对应百分比及预选色值。指令不能授权、切换显示模式、启动分层连接或修改终端。
 
@@ -117,7 +117,7 @@ For performance reports, describe the workload and sampling duration. Share only
 
 LumaPane identifies targets by process identity, window class and position. A manually bound terminal shows the effect across all tabs in that window. **Standalone terminal windows cannot use wallpaper underlay.**
 
-- **Standard mode** uses Desktop Window Manager (DWM) to show a separate, named window opened by Wallpaper Engine for LumaPane or a static cover. This mode does not capture client pixels.
+- **Standard mode** uses Desktop Window Manager (DWM) to show a separate, named window opened by Wallpaper Engine for LumaPane or a static cover. With the default text color, this mode does not capture client pixels.
 - **Window quick button** uses a non-activating Win32 tool window docked beside each desktop client's titlebar. It performs no DOM injection, reads no chats or screenshots, and opens no debugging endpoint. Clicking it slides out the quick panel inside the local companion process. It can be disabled in Settings or the tray menu.
 - **Meeting and recording auto-hide** is off by default. When enabled, it checks process names before the first wallpaper frame and periodically afterward. It hides overlays and underlays and closes the dock drawer when it detects a supported app. If enumeration fails, wallpapers stay hidden. It reads no window titles, command lines or pixels. Polling has a delay and cannot cover all recording tools or browser sharing. Before sharing, pause manually and close previews, galleries and client panels.
 - **Light theme enhancement (浅色增强)** uses the GPU to reduce whites and boost color. On its own, it processes only that wallpaper window or the static cover.
@@ -125,9 +125,9 @@ LumaPane identifies targets by process identity, window class and position. A ma
 
 Underlay uses Windows.Graphics.Capture [`CreateForWindow`](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) for each window. It excludes the mouse pointer and never captures the entire desktop. Windows may show a capture border. The GPU uses each client pixel's luminance and color to compute a mask that adjusts wallpaper color and opacity. Only the wallpaper is softened. LumaPane does not read client frames back to the CPU, encode them as JPEG, pass them to plugins or other clients, save them or upload them. **The composite can still reveal outlines of text or graphics. Turn off underlay before working with sensitive information or sharing your screen.**
 
-**Region controls only change appearance.** All three clients use window percentages for the main area, left and right sidebars, top bar, input and footer in overlay and underlay modes. You can adjust the boundaries and input width. LumaPane does not track actual controls or modify the Windows taskbar. Overlay only changes wallpaper opacity and does not capture the client. Underlay still processes the entire client window while any region displays the wallpaper. Do not rely on regions to conceal sensitive content.
+**Region controls only change appearance.** All three clients use window percentages for the main area, left and right sidebars, top bar, input and footer in overlay and underlay modes. You can adjust the boundaries and input width. LumaPane does not track actual controls or modify the Windows taskbar. Changing overlay regions alone does not require capture. Underlay still processes the entire client window while any region displays the wallpaper. Do not rely on regions to conceal sensitive content.
 
-**Client text color.** Each profile stores one `#RRGGBB` value or an empty string for the default. Overlay only saves the choice. With underlay permission, the local GPU uses luminance, color and nearby contrast to tint neutral strokes. It can miss small type or tint icons and thin lines in images. Page layers accept only a validated color in bundled styles. Arbitrary CSS and scripts are rejected.
+**Client text color.** Each profile stores one `#RRGGBB` value or an empty string for the default. In standard and enhanced modes, an approved custom color on a visible wallpaper uses Windows Graphics Capture for the entire client window. Only the local companion or drawer can grant access, independently of underlay. A matching per-client .ink record and settings entry are required. Restoring a backup requires fresh consent. Clearing the color, revoking, pausing or fully covering the window stops processing. In both tinting and authorized underlay, the local GPU uses luminance, color and nearby contrast to tint neutral strokes. It can miss small type or tint icons and thin lines in images. Page layers accept only a validated color in bundled styles. Arbitrary CSS and scripts are rejected.
 
 **Plugin permissions.** Underlay consent and revocation, the smooth underlay switch and page launch confirmation stay with the companion. Embedded panels offer appearance settings for the current client's active wallpaper. Each private `appearance` request must match the client, wallpaper revision and display mode and carry exactly one validated setting. Individual regions and boundaries require region controls to be on. The panel can see the corresponding percentages and selected color. The command cannot grant permission, switch display mode, start a page session or target a terminal.
 

@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · LumaPane 0.2.4**
+**Windows 10 / 11 x64 · Stable v0.2.4 · Local development build 0.2.5 (unreleased)**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -16,7 +16,7 @@
 
 Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-To improve text contrast while keeping more wallpaper visible in the sidebar, [adjust opacity by region and choose a client text color](#client-colors).
+[Adjust opacity by region and choose a client text color](#client-colors). Version 0.2.5 adds [text tinting in standard mode](#standard-text). The public download below is still v0.2.4.
 
 > **[Download the 0.2.4 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4)
 
@@ -86,21 +86,28 @@ Open **客户端插件 → 播放与窗口** (Client plugins → Playback and wi
 
 <a id="client-colors"></a>
 
-## Regions and client text color · 0.2.4
+## Regions and client text color
 
 Choose a client in the full companion or select the currently applied wallpaper in its embedded panel. Each desktop client saves its own settings and keeps its original text color by default. Region controls and text color leave the Windows taskbar and terminals unchanged.
 
 | Display mode | How to enable | To show more wallpaper |
 | --- | --- | --- |
-| **Standard / Light enhancement** | Apply a wallpaper and enable **分区调节** (Regions). Neither mode captures the client. Enhancement processes only the wallpaper. | Raise **wallpaper opacity** per region (0–85%). Standard mode defaults to 36% on Claude and 18% elsewhere. |
+| **Standard / Light enhancement** | Apply a wallpaper and enable **分区调节** (Regions). Displaying wallpaper alone requires no client capture. Text tinting in 0.2.5 requires separate approval. | Raise **wallpaper opacity** per region (0–85%). Standard mode defaults to 36% on Claude and 18% elsewhere. |
 | **Wallpaper underlay** | In the full companion, grant the client separate access, enable **壁纸打底** (Underlay) and turn on **分区调节**. | Lower **background opacity** per region (0–100%). Try 20% in the main area and 56% in the sidebar. |
 | **Page layers (experimental)** | Codex and Antigravity only. Fully quit the client, then select **分层启动** (Launch with page layers) in the companion and approve the debugging connection. | Reduce the shade or lower background opacity for the conversation, sidebar, top bar, composer or bottom bar. Codex also supports user bubbles and the right tools pane. |
 
 Standard mode, light enhancement and underlay divide the window by proportion into a main area, sidebar, top bar, composer, bottom bar and right panel. Expand **区域边界** (Region boundaries) in the companion. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. Narrowing the centered composer leaves its margins in the main area. The bottom bar has its own height. Light and dark previews are simulations.
 
-Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Standard mode and light enhancement only save the choice. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint. Claude Desktop requires underlay for custom text color.
+Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint.
 
-See the embedded panel instructions for [Codex](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/codex/README.md#en), [Antigravity](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/antigravity/README.md#en) and [Claude Code](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/claude/README.md#english).
+<a id="standard-text"></a>
+### Text tinting in standard mode
+
+In the companion or quick drawer, select the active wallpaper and open **客户端文字颜色** (Client text color). Choose **允许着色** (Allow tinting) once per client. Select a preset, confirm a picker color or apply a `#RRGGBB` value. **正在着色** means the window is displaying the tint. This also works with light enhancement and requires no underlay or debug launch.
+
+Windows supplies each authorized visible main window to the local GPU. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
+
+See the v0.2.4 embedded panel instructions for [Codex](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/codex/README.md#en), [Antigravity](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/antigravity/README.md#en) and [Claude Code](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/claude/README.md#english).
 
 ---
 
@@ -132,7 +139,7 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 <details>
 <summary><strong>Update, uninstall, SHA-256 check, CLI & build from source</strong></summary>
 
-**Before updating or uninstalling**　Save your work, quit the affected clients and back up any configuration you want to keep. Before uninstalling, remove optional plugins from the companion first and use **撤销授权** (Revoke access) as needed. Right-click the LumaPane tray icon and select **退出并释放壁纸** (Quit and release wallpapers). The scripts in the v0.2.2 tag can remove entire directories. For existing installations, extract the new ZIP separately or review the scripts from `main` below. After starting the new version, select **更新** (Update) for each plugin under **客户端插件**.
+**Before updating or uninstalling**　Save your work, quit the affected clients and back up any configuration you want to keep. Before uninstalling, use the companion to revoke any underlay and standard-mode tint permissions separately, then remove optional plugins. Right-click the LumaPane tray icon and select **退出并释放壁纸** (Quit and release wallpapers). The scripts in the v0.2.2 tag can remove entire directories. For existing installations, extract the new ZIP separately or review the scripts from `main` below. After starting the new version, select **更新** (Update) for each plugin under **客户端插件**.
 
 **Local scripts on `main`**　From the `main` source root, run `.\install.ps1` to install a published ZIP. The installer downloads release binaries without building from source. Run `.\uninstall.ps1` to remove a verified installation. Both scripts use the dedicated default directory and apply the following checks.
 
@@ -157,7 +164,7 @@ Get-FileHash .\LumaPane-0.2.4-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | Clear one or all selections |
 | `.\LumaPane.exe --exit` | Quit and release all overlays |
 
-**Build and test 0.2.4 locally**　Run these commands in Windows PowerShell 5.1 from the source root. The ZIP below is a local build artifact.
+**Build and test 0.2.4 locally**　Run these commands in Windows PowerShell 5.1 from the source root of the `v0.2.4` tag. The ZIP below is a local build artifact.
 
 ```powershell
 .\build.ps1 -Test

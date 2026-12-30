@@ -265,6 +265,13 @@ namespace LumaPane
             {
                 result["appearance"] = Appearance.Snapshot(profile, Appearance.Mode(profile));
                 result["overlayHidden"] = profile.OverlayHidden;
+                if (Appearance.Mode(profile) == "overlay")
+                {
+                    result["textAllowed"] = profile.TextAllowed;
+                    result["textStatus"] = !profile.TextAllowed ? "permission" :
+                        String.IsNullOrEmpty(profile.TextColor) ? "default" :
+                        settings.Paused || profile.Hidden ? "paused" : "waiting";
+                }
             }
             // Keep the original three values for older underlay panels.
             if (target == host && profile.BaseAllowed && profile.BaseRegions && !profile.PageOnly && !profile.PageLayer)

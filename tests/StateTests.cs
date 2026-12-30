@@ -34,6 +34,7 @@ namespace LumaPane.Tests
                 PageFrameRates(Path.Combine(root, "fps.json"));
                 RegionSettings(Path.Combine(root, "regions.json"));
                 AppearanceTests.RoundTrip(Path.Combine(root, "appearance.json"));
+                TextConsentTests.Run(Path.Combine(root, "ink.json"));
                 RegionVisibility();
                 RevocationProtection(Path.Combine(root, "revocation.json"));
                 RepeatedDenials(Path.Combine(root, "repeated.json"));

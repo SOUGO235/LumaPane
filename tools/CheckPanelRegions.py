@@ -26,7 +26,7 @@ READ_ONLY = {
     "baseAllowed", "baseHidden", "baseRegions", "sidePercent", "topPercent",
     "bottomPercent", "pageLayer", "pagePending", "overlayHidden", "appearance",
     "footerPercent", "toolsPercent", "inputPercent", "inputWidth", "textColor",
-    "zones", "main", "side", "top", "input", "tools", "footer",
+    "zones", "main", "side", "top", "input", "tools", "footer", "textAllowed", "textStatus", "TextGrants",
 }
 
 # This page emulates the host side of the iframe's postMessage protocol.
@@ -77,6 +77,9 @@ HOST = r"""
             else throw new Error("Unexpected appearance field");
         }
         const a = data.appearance = {version:1, mode, textColor, ...state};
+        if (mode === "overlay" && typeof profile.textAllowed === "boolean")
+            data.textStatus = !profile.textAllowed ? "permission" :
+                (!textColor ? "default" : window.inkResult || "active");
         if (mode === "surface") return;
         Object.assign(a, geometry);
         if (mode === "base") Object.assign(a, {zones:profile.baseRegions, main:profile.panelOpacity,
@@ -560,6 +563,27 @@ def check_appearance(panel):
     request("overlay", "textColor", "#FFFFFF")
     click("text-reset", "overlay", "textColor", "")
     expect(el("text-summary")).to_have_text("跟随客户端")
+    panel.refresh("profile.textAllowed = false")
+    expect(el("text-hint")).to_contain_text("允许着色")
+    panel.refresh("profile.textAllowed = true")
+    expect(el("text-hint")).to_contain_text("本机 GPU")
+    before = panel.count()
+    el("text-picker").evaluate("""input => {
+        input.value = '#6730f7';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new Event('change'));
+    }""")
+    panel.next_call(before)
+    expect(el("text-hint")).to_contain_text("正在着色")
+    request("overlay", "textColor", "#6730F7")
+    panel.refresh("window.inkResult = 'unavailable'")
+    expect(el("text-hint")).to_contain_text("暂时无法着色")
+    page.evaluate("window.inkResult = 'active'")
+    click("text-save", "overlay", "textColor", "#6730F7")
+    expect(el("text-hint")).to_contain_text("正在着色")
+    click("text-reset", "overlay", "textColor", "")
+    panel.refresh("delete profile.textAllowed")
+    expect(el("text-hint")).to_contain_text("预选")
     click("zones", "overlay", "zones", True)
     expect(el("zone-side")).to_have_attribute("max", "85")
     expect(el("zone-map")).to_be_visible()
