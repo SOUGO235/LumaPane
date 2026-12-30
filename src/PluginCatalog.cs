@@ -18,7 +18,7 @@ namespace LumaPane
         private const int ImageBudget = 700 * 1024; // leaves room for JSON, titles and escaping
         private static readonly PreviewCache Previews = new PreviewCache();
         private static readonly string[] Actions = { "library", "status", "apply", "opacity", "lighting", "base",
-            "surface", "palette", "clear", "pause", "resume", "open", "favorite" };
+            "surface", "palette", "audio", "quality", "clear", "pause", "resume", "open", "favorite" };
         private static readonly string[] SurfaceFields = { "shade", "area", "sidebar", "bubble", "blur",
             "fps", "composer", "topbar", "toolsOpacity" };
         private static readonly string[] RegionFields = { "regionSide", "regionTop", "regionBottom" };
@@ -75,6 +75,19 @@ namespace LumaPane
             if (!Actions.Contains(action)) return "操作无效。";
             string target = Text(request, "target", host);
             if (target != host && target != "terminal") return "只能控制当前客户端或手动绑定的终端。";
+            if (action == "audio" || action == "quality")
+            {
+                // Playback settings are independent of the selected wallpaper and appearance mode.
+                if (!request.ContainsKey("target") || request.Count != 3)
+                    return "请明确指定目标客户端或终端，每次只调整一项播放设置。";
+                object setting;
+                if (action == "quality")
+                    return request.TryGetValue("resolution", out setting) && setting is int &&
+                        Preferences.ValidResolution((int)setting) ? "" : "分辨率必须为 1280、1920、2560 或 3840。";
+                if (request.TryGetValue("volume", out setting))
+                    return InRange(setting, 0, 100) ? "" : "音量必须是 0 至 100 的整数。";
+                return request.TryGetValue("muted", out setting) && setting is bool ? "" : "静音开关必须为布尔值。";
+            }
             if (action == "palette")
                 return host == "claude" && target == "claude" && request.ContainsKey("target") &&
                     request.Count==3 && Revision(Text(request,"id",null)) ? "" : "封面配色仅供 Claude Code 桌面面板使用。";

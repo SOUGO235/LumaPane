@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lumapane",
   "displayName": "LumaPane",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "输入 /lumapane 打开本机 Wallpaper Engine 壁纸面板，手动选择背景和调节不透明度。Open the local wallpaper picker with /lumapane on Windows.",
   "author": { "name": "LumaPane" },
   "keywords": ["wallpaper-engine", "wallpaper", "windows", "appearance"],

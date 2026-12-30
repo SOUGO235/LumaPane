@@ -188,15 +188,40 @@ namespace LumaPane
         }
         internal int Renew() { return Call(4, 0); }
         internal int LayoutState() { return Call(6, 0); }
-        internal bool Hide() { return handler == null || Call(0, 0)==1; }
+        internal bool Hide()
+        {
+            ReleasePacket(ref b64,ref envelope);
+            return handler == null || Call(0, 0)==1;
+        }
+
+        // One 3 MiB JPEG can grow these two buffers to ~12 MiB. A static
+        // canvas, a hidden page or a failed write has no reason to retain them.
+        internal static void ReleasePacket(ref char[] chars, ref byte[] message)
+        {
+            if (chars!=null) Array.Clear(chars,0,chars.Length);
+            if (message!=null) Array.Clear(message,0,message.Length);
+            chars=null;
+            message=null;
+        }
 
         // Reuse the packet buffers for video. Frame data is a separate argument
         // to one constant function. It is never evaluated as Javascript.
         private string prefix, suffix;
-        internal bool Present(ArraySegment<byte> bytes)
+        internal bool Present(ArraySegment<byte> bytes, bool keepBuffers = true)
+        {
+            bool sent = false;
+            try
+            {
+                sent = WriteFrame(bytes);
+                return sent;
+            }
+            finally { if (!sent || !keepBuffers) ReleasePacket(ref b64,ref envelope); }
+        }
+
+        private bool WriteFrame(ArraySegment<byte> bytes)
         {
             byte[] picture=bytes.Array;
-            if (handler == null || picture == null || bytes.Offset!=0 || bytes.Count < 3 || bytes.Count > 3*1024*1024 ||
+            if (handler == null || picture == null || bytes.Offset!=0 || bytes.Count < 3 || bytes.Count > PageJpeg.MaxBytes ||
                 picture[0]!=255 || picture[1]!=216 || picture[2]!=255) throw new InvalidDataException();
             if (prefix == null)
             {
@@ -238,6 +263,7 @@ namespace LumaPane
             }
             finally
             {
+                ReleasePacket(ref b64,ref envelope);
                 session = handler = prefix = suffix = lastOptions = null;
             }
         }

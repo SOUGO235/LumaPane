@@ -120,6 +120,7 @@ namespace LumaPane.Tests
         internal static void Run()
         {
             Validation();
+            PlaybackOptions();
             BaseOptions();
             SurfaceOptions();
             Cache();
@@ -133,6 +134,58 @@ namespace LumaPane.Tests
                 if (Directory.Exists(root) && Path.GetDirectoryName(root).TrimEnd('\\') == temp &&
                     Path.GetFileName(root) == name && (File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0)
                     Directory.Delete(root, true);
+            }
+        }
+
+        private static void PlaybackOptions()
+        {
+            foreach (string host in new[] { "codex", "antigravity", "claude" })
+            {
+                foreach (string target in new[] { host, "terminal" })
+                {
+                    foreach (int volume in Enumerable.Range(0, 101))
+                        Check(PluginCatalog.Validate(host, Request("audio", "target", target, "volume", volume)) == "",
+                            "valid playback volume " + target);
+                    foreach (bool muted in new[] { false, true })
+                        Check(PluginCatalog.Validate(host, Request("audio", "target", target, "muted", muted)) == "",
+                            "mute and unmute " + target);
+                    foreach (int width in new[] { 1280, 1920, 2560, 3840 })
+                        Check(PluginCatalog.Validate(host, Request("quality", "target", target, "resolution", width)) == "",
+                            "supported playback resolution " + target);
+                }
+                foreach (var field in new Data { { "volume", 0 }, { "muted", false }, { "resolution", 1920 } })
+                {
+                    string action = field.Key == "resolution" ? "quality" : "audio";
+                    var request = Request(action, field.Key, field.Value);
+                    Check(PluginCatalog.Validate(host, request) != "", "playback requires explicit target");
+                    foreach (object target in new object[] { null, "", 0, "terminal ", "codex", "antigravity", "claude" })
+                        if (!Object.Equals(target, host))
+                            Check(PluginCatalog.Validate(host, new Data(request) { { "target", target } }) != "",
+                                "no cross-client playback changes");
+                    request["target"] = host;
+                    foreach (string key in new[] { "id", "muted", "volume", "resolution", "baseMode", "shade", "fit",
+                        "fps", "playbackSupported", "audioStatus", "nonce", "unknown" })
+                        if (key != field.Key)
+                            Check(PluginCatalog.Validate(host, new Data(request) { { key, key == "id" ? Id : null } }) != "",
+                                "no extra playback field " + key);
+                    request["action"] = action == "audio" ? "quality" : "audio";
+                    Check(PluginCatalog.Validate(host, request) != "", "playback option bound to correct action");
+                    foreach (var other in new[] { Request("status"), Request("library"), Request("apply", "id", Id),
+                        Request("pause"), Request("resume"), Request("favorite", "id", Id), Request("clear"), Request("open"),
+                        Request("opacity", "id", Id, "strength", 10), Request("lighting", "id", Id, "target", host, "lightBoost", true),
+                        Request("base", "target", host, "id", Id, "baseMode", true, "panelOpacity", 20, "darkBase", false) })
+                        Check(PluginCatalog.Validate(host, new Data(other) { { field.Key, field.Value } }) != "",
+                            "no playback fields on " + other["action"]);
+                }
+                foreach (string action in new[] { "audio", "quality" })
+                    Check(PluginCatalog.Validate(host, Request(action, "target", host)) != "", "missing playback setting");
+                foreach (object volume in new object[] { null, -1, 101, false, "0", 0L, 50.0, 0.1m })
+                    Check(PluginCatalog.Validate(host, Request("audio", "target", host, "volume", volume)) != "", "strict volume");
+                foreach (object muted in new object[] { null, 0, 1, "false", "true", 1.0 })
+                    Check(PluginCatalog.Validate(host, Request("audio", "target", host, "muted", muted)) != "", "strict mute");
+                foreach (object width in new object[] { null, 0, 1080, 1440, 2048, 3841, true, "1920", 1280L, 2560.0 })
+                    Check(PluginCatalog.Validate(host, Request("quality", "target", host, "resolution", width)) != "",
+                        "strict playback resolution");
             }
         }
 

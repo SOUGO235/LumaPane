@@ -91,6 +91,13 @@ namespace LumaPane
                 drawer.UpdateBounds();
         }
 
+        internal bool DrawerOpen { get { return drawer != null && drawer.IsOpen; } }
+
+        internal void RefreshPlayback()
+        {
+            if (!disposed && !isolated && DrawerOpen) drawer.RefreshPlayback();
+        }
+
         internal void RefreshStatus()
         {
             if (disposed || isolated || drawer == null || !drawer.IsOpen) return;
@@ -112,7 +119,7 @@ namespace LumaPane
         private void SyncButton(DockButton btn, Func<IntPtr, IntPtr> overlayLookup)
         {
             var p = shell.Settings.Profiles[btn.Target.App];
-            bool active = !shell.Settings.Paused && p.Enabled && !p.Hidden;
+            bool active = !shell.Settings.Paused && !shell.GuardPaused && p.Enabled && !p.Hidden;
             bool open = drawer != null && drawer.IsOpen && drawer.CurrentTarget != null &&
                         drawer.CurrentTarget.Handle == btn.Target.Handle;
             IntPtr overlay = overlayLookup != null ? overlayLookup(btn.Target.Handle) : IntPtr.Zero;
@@ -208,8 +215,8 @@ namespace LumaPane
                             drawer.CurrentTarget.Handle == target.Handle;
             menu.Items.Add(openHere ? "收起壁纸面板" : "打开壁纸面板", null, (s, e) => OnClicked(target));
             menu.Items.Add(shell.Settings.Paused ? "恢复全部" : "暂停全部", null, (s, e) => shell.DrawerPauseToggle());
-            var muteItem = new Forms.ToolStripMenuItem("壁纸静音", null, (s, e) => shell.SetMuted(!shell.Settings.Muted));
-            muteItem.Checked = shell.Settings.Muted;
+            var muteItem = new Forms.ToolStripMenuItem("Wallpaper Engine 静音（含桌面）", null, (s, e) => shell.SetMuted(!shell.AudioMuted));
+            muteItem.Checked = shell.AudioMuted;
             menu.Items.Add(muteItem);
             var guardItem = new Forms.ToolStripMenuItem("会议/录屏自动隐藏", null, (s, e) => shell.SetMeetingGuard(!shell.Settings.MeetingGuard));
             guardItem.Checked = shell.Settings.MeetingGuard;

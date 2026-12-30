@@ -525,13 +525,21 @@
               <Border Style="{StaticResource Row}">
                 <StackPanel>
                   <TextBlock Text="播放与窗口" FontSize="17" FontWeight="SemiBold"/>
-                  <DockPanel Margin="0,17,0,0">
-                    <TextBlock Text="渲染分辨率" FontWeight="SemiBold" Margin="0,0,16,0"/>
-                    <Border CornerRadius="10" Background="#F1F2F5" Padding="3" MaxWidth="280" HorizontalAlignment="Right">
-                      <UniformGrid Name="Qualities" Columns="3"/>
-                    </Border>
+                  <DockPanel Margin="0,14,0,0">
+                    <Button Name="MuteWallpaper" DockPanel.Dock="Right" Style="{StaticResource Ghost}" Padding="10,5"
+                            AutomationProperties.Name="切换 Wallpaper Engine 静音" Content="静音"/>
+                    <TextBlock Text="壁纸音量" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Name="VolumeLabel" Margin="10,0,0,0" Foreground="#3159DA" VerticalAlignment="Center"/>
                   </DockPanel>
-                  <TextBlock Text="同一动态项目只渲染一次。切换分辨率后会重新加载。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
+                  <Slider Name="WallpaperVolume" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" TickFrequency="1"
+                          IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,5,0,2" AutomationProperties.Name="壁纸音量百分比"/>
+                  <TextBlock Name="VolumeStatus" Style="{StaticResource Hint}" Foreground="#3159DA"/>
+                  <TextBlock Text="控制 Wallpaper Engine 的全部声音，含桌面壁纸。调到 0% 静音，调高恢复。" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                  <TextBlock Text="渲染分辨率" FontWeight="SemiBold" Margin="0,17,0,8"/>
+                  <Border CornerRadius="10" Background="#F1F2F5" Padding="3">
+                    <UniformGrid Name="Qualities" Columns="4"/>
+                  </Border>
+                  <TextBlock Text="所有客户端共享。4K 为 3840 × 2160，显卡负载较高。切换时重新加载壁纸。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
                   <CheckBox Name="SaveEnergy" Content="最小化 6 秒后释放闲置的渲染窗口" Margin="0,19,0,0"/>
                   <CheckBox Name="Tray" Content="关闭主窗口时保留在系统托盘" Margin="0,15,0,0"/>
                   <CheckBox Name="DockButton" Content="在客户端窗口右上角显示快捷按钮" Margin="0,15,0,0"
@@ -573,7 +581,7 @@
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="置顶窗口会隐藏背景。网页项目可能联网，动态壁纸可能播放声音。退出 LumaPane 可停止所有效果。"/>
                 </StackPanel>
               </Border>
-              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.2    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
+              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.3    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
               <Button Name="Ofl" Content="Google Sans 字体许可" Style="{StaticResource Ghost}" Padding="4,4" Foreground="#3159DA" HorizontalAlignment="Left" FontSize="12"/>
             </StackPanel>
           </Grid>

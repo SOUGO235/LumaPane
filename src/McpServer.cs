@@ -20,7 +20,8 @@ namespace LumaPane
         private const string Prefix = "io.modelcontextprotocol/";
         private const string Open = "open_lumapane", View = "lumapane_view";
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        private static readonly string[] Actions = { "library", "apply", "opacity", "lighting", "base", "surface", "clear", "pause", "resume", "open", "status", "favorite" };
+        private static readonly string[] Actions = { "library", "apply", "opacity", "lighting", "base", "surface",
+            "audio", "quality", "clear", "pause", "resume", "open", "status", "favorite" };
         private static readonly string[] Kinds = { "all", "desktop", "scene", "web", "video", "preset", "star" };
         private static readonly string[] Fits = { "cover", "contain", "stretch" };
         private static readonly string[] RegionKeys = { "regionSide", "regionTop", "regionBottom" };
@@ -169,7 +170,7 @@ namespace LumaPane
 
             private Map Dispatch(string method, Map args)
             {
-                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.2" };
+                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.3" };
                 var capabilities = new { tools = new { listChanged = false },
                     resources = new { listChanged = false, subscribe = false } };
                 if (method == "initialize")
@@ -261,6 +262,12 @@ namespace LumaPane
                     { "nonce", new { type = "string", minLength = 64, maxLength = 64 } },
                     { "action", new { type = "string", @enum = Actions } },
                     { "target", new { type = "string", @enum = new[] { host, "terminal" } } },
+                    { "volume", new { type = "integer", minimum = 0, maximum = 100,
+                        description = "Audio only. Send target and exactly one of volume or muted." } },
+                    { "muted", new { type = "boolean",
+                        description = "Audio only. Send target and exactly one of volume or muted." } },
+                    { "resolution", new { type = "integer", @enum = new[] { 1280, 1920, 2560, 3840 },
+                        description = "Quality only. Send target and resolution." } },
                     { "query", new { type = "string", maxLength = 160 } },
                     { "page", new { type = "integer", minimum = 0, maximum = Int32.MaxValue } },
                     { "count", new { type = "integer", minimum = 1, maximum = 8 } },
@@ -471,6 +478,10 @@ namespace LumaPane
                     string target = Str(request, "target"), action = Str(request, "action");
                     if (Array.IndexOf(Actions, action) < 0 ||
                         (request.ContainsKey("target") && target != host && target != "terminal")) throw Invalid();
+                    if ((action == "audio" || action == "quality" || request.ContainsKey("volume") ||
+                        request.ContainsKey("muted") || request.ContainsKey("resolution") ||
+                        request.ContainsKey("playbackSupported") || request.ContainsKey("audioStatus")) &&
+                        !String.IsNullOrEmpty(PluginCatalog.Validate(host, request))) throw Invalid();
                     CheckSurface(request, action, target);
                     CheckBase(request, action);
                     object strength, lightBoost;
@@ -498,7 +509,9 @@ namespace LumaPane
                 // retry an apply or silently drop settings to make it succeed.
                 if (!ok && Str(reply, "message") == "无效的插件指令。")
                 {
-                    if (Array.Exists(RegionKeys, request.ContainsKey))
+                    if (Str(request, "action") == "audio" || Str(request, "action") == "quality")
+                        reply = PluginApi.Failure("桌面版未接受新的播放设置。请更新并重启 LumaPane，再重新打开面板。");
+                    else if (Array.Exists(RegionKeys, request.ContainsKey))
                         reply = PluginApi.Failure("桌面版未接受新的分区设置。请更新并重启 LumaPane，再重新打开面板。");
                     else if (Array.Exists(SurfaceKeys, key => PluginCatalog.OptionalSurfaceField(key) && request.ContainsKey(key)))
                         reply = PluginApi.Failure("桌面版未接受新的分层设置。请更新并重启 LumaPane，再重新打开面板。");

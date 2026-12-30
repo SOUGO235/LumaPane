@@ -78,19 +78,23 @@ namespace LumaPane
             Box("AutoStart").Click += (s, e) => SetAutoStart(Box("AutoStart").IsChecked == true);
             Box("BossKey").Click += (s, e) => SetBossKey(Box("BossKey").IsChecked == true);
             Box("MeetingGuard").Click += (s, e) => SetMeetingGuard(Box("MeetingGuard").IsChecked == true);
-            foreach (var width in new[] { 1280, 1920, 2560 })
+            foreach (var width in new[] { 1280, 1920, 2560, 3840 })
             {
-                var b = new Button { Content = (width * 9 / 16) + "p", Style = StyleOf("Segment") };
+                var b = new Button {
+                    Content = width == 3840 ? "4K" : (width * 9 / 16) + "p",
+                    Style = StyleOf("Segment"), Padding = new Thickness(5, 7, 5, 7),
+                    ToolTip = width + " × " + (width * 9 / 16)
+                };
+                AutomationProperties.SetName(b, "分辨率 " + b.ToolTip);
                 quality[width] = b;
                 Get<Panel>("Qualities").Children.Add(b);
-                b.Click += (s, e) =>
-                {
-                    settings.Resolution = width;
-                    foreach (var p in quality) Highlight(p.Value, p.Key == width);
-                    if (!isolated) manager.Reconcile();
-                    Changed();
-                };
+                b.Click += (s, e) => SetResolution(width);
             }
+            RefreshPlayback();
+            Btn("MuteWallpaper").Click += (s, e) => SetMuted(!AudioMuted);
+            Get<Slider>("WallpaperVolume").ValueChanged += (s, e) => {
+                if (!updatingPlayback && !suppress) SetVolume((int)Math.Round(e.NewValue));
+            };
         }
 
         private void Browser()
@@ -110,7 +114,8 @@ namespace LumaPane
             Get<Grid>("SettingsPage").Visibility = Visibility.Visible;
             foreach (var p in nav) Highlight(p.Value, false);
             Highlight(Btn("Preferences"), true);
-            foreach (var p in quality) Highlight(p.Value, p.Key == settings.Resolution);
+            RefreshPlayback();
+            PollAudio(true);
             RootRows();
             RefreshPlugins();
         }

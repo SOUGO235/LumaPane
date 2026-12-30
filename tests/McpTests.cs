@@ -62,6 +62,8 @@ namespace LumaPane.Tests
             TextClient("antigravity", Setup(false, true).Replace("\"text/html;profile=mcp-app\"", ""));
             Opacity();
             Lighting();
+            Playback("codex");
+            Playback("antigravity");
             BaseMode();
             BaseRegions("codex");
             BaseRegions("antigravity");
@@ -176,6 +178,16 @@ namespace LumaPane.Tests
                         (int)range["maximum"] == 85, "app-only opacity schema");
                     Check(((object[])((Map)fields["action"])["enum"]).Contains("lighting") &&
                         (string)((Map)fields["lightBoost"])["type"] == "boolean", "app-only lighting schema");
+                    var playback = (object[])((Map)fields["action"])["enum"];
+                    var volume = (Map)fields["volume"];
+                    var resolution = (Map)fields["resolution"];
+                    Check(playback.Contains("audio") && playback.Contains("quality") &&
+                        (string)volume["type"] == "integer" && (int)volume["minimum"] == 0 &&
+                        (int)volume["maximum"] == 100 && (string)((Map)fields["muted"])["type"] == "boolean" &&
+                        (string)resolution["type"] == "integer" &&
+                        ((object[])resolution["enum"]).Cast<int>().SequenceEqual(new[] { 1280, 1920, 2560, 3840 }) &&
+                        !fields.ContainsKey("audioStatus") && !fields.ContainsKey("playbackSupported"),
+                        "app-only playback schema, read-only status");
                     var panelRange = (Map)fields["panelOpacity"];
                     Check(((object[])((Map)fields["action"])["enum"]).Contains("base") &&
                         (string)((Map)fields["baseMode"])["type"] == "boolean" &&
@@ -377,6 +389,97 @@ namespace LumaPane.Tests
                     (string)calls[3]["target"] == "terminal", "independent on and off updates");
                 Check(replies.Skip(2).Take(4).Select(r => (bool)((Map)((Map)Result(r)["_meta"])["lumapane"])["lightBoost"])
                     .SequenceEqual(new[] { false, true, false, true }), "booleans retained in private replies");
+            }
+        }
+
+        private static void Playback(string host)
+        {
+            int seq = 2;
+            var calls = new List<Map>();
+            var expected = new List<Map>();
+            string id = new string('a', 64);
+            foreach (string target in new[] { host, "terminal" })
+            {
+                expected.Add(new Map { { "action", "audio" }, { "target", target }, { "volume", 0 } });
+                expected.Add(new Map { { "action", "audio" }, { "target", target }, { "volume", 100 } });
+                foreach (bool muted in new[] { true, false })
+                    expected.Add(new Map { { "action", "audio" }, { "target", target }, { "muted", muted } });
+                foreach (int width in new[] { 1280, 1920, 2560, 3840 })
+                    expected.Add(new Map { { "action", "quality" }, { "target", target }, { "resolution", width } });
+            }
+            using (var output = new MemoryStream())
+            using (var input = new Script(step =>
+            {
+                if (step == 0) return Setup(host == "codex", host == "antigravity") +
+                    Request(2, "resources/read", new { uri = McpServer.Uri });
+                if (step != 1) return null;
+                var page = (Map)((object[])Result(Replies(output)[1])["contents"])[0];
+                string nonce = Regex.Match((string)page["text"], @"\b[0-9a-f]{64}\b").Value;
+                var wire = new StringBuilder();
+                Action<object> send = arguments => wire.Append(Request(++seq, "tools/call",
+                    new { name = "lumapane_view", arguments }));
+                send(new { action = "audio", target = host, muted = true });
+                send(new { nonce = new string('x', 64), action = "quality", target = host, resolution = 1920 });
+                foreach (var valid in expected) send(new Map(valid) { { "nonce", nonce } });
+                send(new { nonce, action = "audio", target = host, volume = 42 }); // Older resident.
+                wire.Append(Request(++seq, "tools/call", new { name = "open_lumapane",
+                    arguments = new { nonce, action = "audio", target = host, muted = false } }));
+                send(new { nonce, action = "audio", volume = 0 });
+                send(new { nonce, action = "quality", resolution = 1280 });
+                send(new { nonce, action = "audio", target = host });
+                send(new { nonce, action = "quality", target = host });
+                send(new { nonce, action = "audio", target = host, volume = 0, muted = false });
+                send(new { nonce, action = "audio", target = host, id, muted = true });
+                send(new { nonce, action = "audio", target = host, muted = 1 });
+                send(new { nonce, action = "audio", target = host, volume = 101 });
+                send(new { nonce, action = "audio", target = host, volume = 20.1 });
+                send(new { nonce, action = "quality", target = host, id, resolution = 1920 });
+                send(new { nonce, action = "quality", target = host, resolution = "1280" });
+                send(new { nonce, action = "quality", target = host, resolution = 720 });
+                send(new { nonce, action = "quality", target = host, resolution = 2560, fps = 30 });
+                send(new { nonce, action = "quality", target = "claude", resolution = 1920 });
+                send(new { nonce, action = "audio", target = "claude", muted = false });
+                send(new { nonce, action = "apply", target = "terminal", id, volume = 0 });
+                send(new { nonce, action = "clear", target = host, muted = false });
+                send(new { nonce, action = "library", target = host, resolution = 1280 });
+                send(new { nonce, action = "status", target = host, playbackSupported = true });
+                send(new { nonce, action = "status", target = host, audioStatus = "invalid" });
+                return wire.ToString();
+            }))
+            {
+                McpServer.Serve(host, input, output, (app, request) =>
+                {
+                    calls.Add(request);
+                    if (calls.Count > expected.Count) return PluginApi.Failure("无效的插件指令。");
+                    // A desktop reply enables page layering mid-sequence. Playback must work in either mode.
+                    return new Map { { "ok", true }, { "playbackSupported", true }, { "volume", 37 }, { "muted", false },
+                        { "resolution", 2560 }, { "audioStatus", "PRIVATE_AUDIO_STATUS" }, { "pageLayer", true },
+                        { "enabled", true }, { "active", id } };
+                });
+                var frames = Replies(output);
+                Check(frames.Length == seq && calls.Count == expected.Count + 1 &&
+                    frames.Skip(expected.Count + 5).All(frame => Error(frame) == -32602),
+                    "malformed or mixed playback requests must never reach the resident");
+                foreach (Map frame in frames.Skip(2).Take(2))
+                    Check((bool)Result(frame)["isError"] && !Result(frame).ContainsKey("_meta"),
+                        "playback requires the current private nonce");
+                for (int i = 0; i < expected.Count; ++i)
+                {
+                    Check(calls[i].Count == 3 && expected[i].All(pair => Object.Equals(calls[i][pair.Key], pair.Value)),
+                        "forward exactly one playback setting with its target " + i);
+                    var result = Result(frames[4 + i]);
+                    var data = (Map)((Map)result["_meta"])["lumapane"];
+                    string content = Json.Serialize(result["content"]);
+                    Check(!(bool)result["isError"] && (bool)data["playbackSupported"] &&
+                        (int)data["volume"] == 37 && !(bool)data["muted"] && (int)data["resolution"] == 2560 &&
+                        (string)data["audioStatus"] == "PRIVATE_AUDIO_STATUS" && !result.ContainsKey("structuredContent") &&
+                        !content.Contains("37") && !content.Contains("2560") && !content.Contains("PRIVATE_AUDIO_STATUS"),
+                        "playback state stays in private panel metadata");
+                }
+                var legacy = Result(frames[4 + expected.Count]);
+                Check((bool)legacy["isError"] && (int)calls.Last()["volume"] == 42 &&
+                    ((string)((Map)((Map)legacy["_meta"])["lumapane"])["message"]).Contains("更新并重启") &&
+                    !Json.Serialize(legacy["content"]).Contains("更新并重启"), "single attempt and private upgrade guidance");
             }
         }
 
@@ -877,7 +980,15 @@ namespace LumaPane.Tests
                     Request(17, "tools/list", new { _meta = standard("text/html; profile=mcp-app") }) +
                     Request(18, "tools/list", new { _meta = standard("text/html; profile=\"mcp-app\"") }) +
                     query(19, standard("text/html; profile=\"mcp-app\""), token) +
-                    Request(20, "tools/list", new { _meta = new Map { { version, "2099-01-01" } } });
+                    Request(20, "tools/list", new { _meta = new Map { { version, "2099-01-01" } } }) +
+                    Request(21, "tools/call", new { _meta = desktop, name = "lumapane_view",
+                        arguments = new { nonce = token, action = "audio", target = host, muted = false } }) +
+                    Request(22, "tools/call", new { _meta = missing, name = "lumapane_view",
+                        arguments = new { nonce = token, action = "audio", target = host, muted = true } }) +
+                    Request(23, "tools/call", new { _meta = plain, name = "lumapane_view",
+                        arguments = new { nonce = token, action = "quality", target = "terminal", resolution = 1280 } }) +
+                    Request(24, "tools/call", new { _meta = desktop, name = "lumapane_view",
+                        arguments = new { nonce = token, action = "quality", target = "terminal", resolution = 3840 } });
             }))
             {
                 int exit = McpServer.Serve(host, input, output, (app, request) =>
@@ -886,9 +997,13 @@ namespace LumaPane.Tests
                     return new Map { { "ok", true }, { "message", "PRIVATE_MARKER" } };
                 });
                 var frames = Replies(output);
-                Check(exit == 0 && frames.Length == 20 && calls.Count == 2 &&
-                    calls.All(c => c.Count == 2 && (string)c["action"] == "status" && (string)c["target"] == host),
+                Check(exit == 0 && frames.Length == 24 && calls.Count == 4 &&
+                    calls.Take(2).All(c => c.Count == 2 && (string)c["action"] == "status" && (string)c["target"] == host),
                     "only app calls with a current capability and token reach the resident");
+                Check(Error(frames[21]) == -32602 && Error(frames[22]) == -32602 &&
+                    (string)calls[2]["action"] == "audio" && (string)calls[2]["target"] == host && !(bool)calls[2]["muted"] &&
+                    (string)calls[3]["action"] == "quality" && (string)calls[3]["target"] == "terminal" &&
+                    (int)calls[3]["resolution"] == 3840, "a valid nonce alone cannot authorize modern playback edits");
                 Check((bool)Result(frames[6])["isError"] && ((object[])Result(frames[7])["tools"]).Length == 1 &&
                     ((object[])Result(frames[8])["resources"]).Length == 0 && Error(frames[9]) == -32002 &&
                     frames.Skip(10).Take(5).All(r => Error(r) == -32602) && Error(frames[19]) == -32022,
@@ -896,7 +1011,7 @@ namespace LumaPane.Tests
                 TextGuidance(host, Result(frames[15]));
                 PanelTools((object[])Result(frames[16])["tools"]);
                 PanelTools((object[])Result(frames[17])["tools"]);
-                foreach (int index in new[] { 5, 18 })
+                foreach (int index in new[] { 5, 18, 20, 23 })
                 {
                     var result = Result(frames[index]);
                     Check((string)result["resultType"] == "complete" && !(bool)result["isError"] &&

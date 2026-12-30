@@ -199,11 +199,21 @@ namespace LumaPane.Tests
             File.WriteAllText(path, @"{""DrawerTheme"":""sepia"",""Muted"":true,""BossKey"":false,""MeetingGuard"":true}");
             var loaded = Load(path, false);
             Require(loaded.DrawerTheme == "auto" && loaded.Muted && !loaded.BossKey && loaded.MeetingGuard, "normalize and load");
+            Require(loaded.Volume == -1, "old installations keep their existing mixer levels");
 
             loaded.DrawerTheme = "dark";
+            loaded.Volume = 41;
+            loaded.Resolution = 3840;
             loaded.Save(path);
             var again = Load(path, false);
             Require(again.DrawerTheme == "dark" && again.Muted && !again.BossKey && again.MeetingGuard, "round trip");
+            Require(again.Volume == 41 && again.Resolution == 3840, "muted volume and 4K survive restart");
+            foreach (int value in new[] { -2,0,101,Int32.MaxValue })
+            {
+                again.Volume = value;
+                again.Normalize();
+                Require(again.Volume == -1, "invalid saved gain must not boost the mixer");
+            }
         }
 
         private static bool BaseDefaults(Profile p)

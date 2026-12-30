@@ -25,6 +25,7 @@ namespace LumaPane.Tests
                         Check("image decoding", PictureTests.Run);
                         Check("Antigravity themes", ThemeTests.Run);
                         Check("engine controls", EngineTests.Run);
+                        Check("Wallpaper Engine audio ownership and mixer read-back", AudioTests.Run);
                         Check("frame cadence", PlaybackTests.FrameTiming);
                         Check("isolated native plugin installer", NativePluginsTests.Run);
                         Check("isolated Codex plugin installer", CodexPluginTests.Run);

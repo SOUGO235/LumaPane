@@ -43,10 +43,15 @@ namespace LumaPane
 
         internal static string DetectActive()
         {
+            return DetectActive(Process.GetProcesses);
+        }
+
+        internal static string DetectActive(Func<Process[]> enumerate)
+        {
             Process[] list = null;
             try
             {
-                list = Process.GetProcesses();
+                list = enumerate();
                 var names = new List<string>(list.Length);
                 for (int i = 0; i < list.Length; i++)
                 {
@@ -55,7 +60,8 @@ namespace LumaPane
                 }
                 return MatchActiveApp(names);
             }
-            catch (Exception) { return null; }
+            // Losing the whole process snapshot is not evidence a meeting ended.
+            catch (Exception) { return "进程检测暂不可用"; }
             finally
             {
                 if (list != null)

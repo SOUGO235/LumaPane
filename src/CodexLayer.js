@@ -41,7 +41,7 @@
     style.id = "lumapane-material";
     const ctx = canvas.getContext("2d", {alpha:false, desynchronized:true});
     if (!ctx || root.hasAttribute("data-lumapane")) return null;
-    let css, seen = 0, present = false, generation = 0, timer = 0;
+    let css, compressed, seen = 0, present = false, generation = 0, timer = 0;
     const owns = () => root.getAttribute("data-lumapane") === id;
     const drop = () => {
         generation++;
@@ -49,6 +49,7 @@
         canvas.remove();
         style.remove();
         canvas.width = canvas.height = 1;
+        compressed = null;
         present = false;
         if (timer) clearInterval(timer);
         timer = 0;
@@ -59,6 +60,16 @@
         if (!timer) timer = setInterval(() => {
             if (performance.now()-seen > 12000) drop();
         }, 2500);
+    }
+    // The host waits for each draw. Blob snapshots its input, so the next
+    // frame can reuse this bounded decode buffer, including at 3840 x 2160.
+    function decode(value) {
+        if (typeof Uint8Array.prototype.setFromBase64 !== "function") return Uint8Array.fromBase64(value);
+        const size = value.length / 4 * 3;
+        if (!compressed || compressed.length < size)
+            compressed = new Uint8Array(Math.ceil(size / 65536) * 65536);
+        const { read, written } = compressed.setFromBase64(value);
+        return read === value.length ? compressed.subarray(0, written) : null;
     }
     function tune(p) {
         const [shade,main,panel,bubble,blur,fit,composer=bubble,topbar=38,tools=56] = p;
@@ -85,12 +96,16 @@
             return ready ? 2 : 1;
         }
         if (kind === 3) {
-            if (!css || (present && !owns())) return 0;
+            // 3 MiB JPEG plus its base64 expansion.
+            if (!css || (present && !owns()) || typeof value !== "string" ||
+                !value.length || value.length % 4 || value.length > 4 * 1024 * 1024) return 0;
             const local = generation;
-            const bytes = Uint8Array.fromBase64(value);
+            const bytes = decode(value);
+            if (!bytes) return 0;
             const image = await createImageBitmap(new Blob([bytes], {type:"image/jpeg"}));
             try {
-                if (generation !== local || (present && !owns())) return 0;
+                if (generation !== local || (present && !owns()) || image.width > 3840 ||
+                    image.height > 3840 || image.width * image.height > 3840 * 2160) return 0;
                 if (canvas.width !== image.width) canvas.width = image.width;
                 if (canvas.height !== image.height) canvas.height = image.height;
                 ctx.drawImage(image, 0, 0);

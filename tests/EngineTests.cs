@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Threading;
 using Server = LumaPane.EngineWindow.Server;
@@ -15,6 +16,7 @@ namespace LumaPane.Tests
         internal static void Run()
         {
             Selection();
+            Resolutions();
             ScopedCommands();
             CancelledOpen();
             Revisions();
@@ -55,6 +57,38 @@ namespace LumaPane.Tests
             Check(EngineWindow.Oldest(new[] { popup }, 5, Exe) == popup, "existing pop-out identity");
             Check(EngineWindow.Running(null) == 0 && EngineWindow.Running(@"C:\Apps\wallpaper64.com") == 0
                 && EngineWindow.Running(@"\\server\share\wallpaper64.exe") == 0, "invalid engine names");
+        }
+
+        private static void Resolutions()
+        {
+            const string project = @"C:\Synthetic\scene\project.json";
+            var uhd = new Size(3840, 2160);
+            var standard = new Size(1280, 720);
+            foreach (Size frame in new[] { standard, new Size(1920, 1080), new Size(2560, 1440), uhd })
+            {
+                int width = frame.Width;
+                Check(Preferences.ValidResolution(width) && Preferences.NormalizeResolution(width) == width,
+                    "supported renderer width " + width);
+                string args = EngineWindow.OpenArguments(project, Name, width, 16000, 16100);
+                Check(args == "-control openWallpaper -file \"" + project + "\" -playInWindow \"" + Name +
+                    "\" -width " + width + " -height " + frame.Height + " -x 16000 -y 16100 -borderless",
+                    "named 16:9 window at " + width);
+                Check(EngineJpeg.OutputSize(frame) == (frame == uhd ? uhd : standard),
+                    "UHD keeps native pixels, lower tiers keep the lightweight page stream");
+                Check(EngineJpeg.OutputSize(new Size(width, frame.Height - 1)) == Size.Empty &&
+                    EngineJpeg.OutputSize(new Size(width, frame.Height + 1)) == Size.Empty,
+                    "reject mismatched client bounds at " + width);
+            }
+            foreach (int width in new[] { Int32.MinValue, -1, 0, 1, 720, 1080, 2160, 3839, 3841, 4096, 7680, Int32.MaxValue })
+            {
+                Check(!Preferences.ValidResolution(width) && Preferences.NormalizeResolution(width) == 1920,
+                    "invalid saved width must revert to 1080p");
+                Rejected<ArgumentOutOfRangeException>(() => EngineWindow.OpenArguments(project, Name, width, 0, 0),
+                    "reject invalid width before constructing an engine command");
+            }
+            foreach (Size frame in new[] { Size.Empty, new Size(-1, -1), new Size(0, 2160), new Size(3840, 0),
+                new Size(2160, 3840), new Size(4096, 2160), new Size(7680, 4320), new Size(Int32.MaxValue, Int32.MaxValue) })
+                Check(EngineJpeg.OutputSize(frame) == Size.Empty, "unsupported source must fail closed");
         }
 
         private static void ScopedCommands()

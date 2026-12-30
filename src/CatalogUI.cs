@@ -148,9 +148,11 @@ namespace LumaPane
                 string engine = settings.EnginePath;
                 var roots = settings.Roots.ToList();
                 string recoveryWarning = null;
+                HashSet<string> currentDesktop = null;
                 var data = await Task.Run(() =>
                 {
                     var scanned = Library.Scan(engine, roots.ToArray());
+                    currentDesktop = DesktopSelection.Read(scanned);
                     if (recover)
                     {
                         try { EngineWindow.Recover(scanned.Engine); }
@@ -159,6 +161,8 @@ namespace LumaPane
                     return scanned;
                 });
                 if (disposed) return;
+                // The dock also needs the desktop filter in tray-only mode.
+                desktop = currentDesktop;
                 SetCatalog(data);
                 if (recoveryWarning != null) Notify(recoveryWarning);
                 else if (!recover) Notify("已刷新 · " + data.Items.Count + " 张壁纸" +
@@ -176,6 +180,7 @@ namespace LumaPane
             finally
             {
                 scanning = false;
+                PollAudio(true);
                 if (recover && !disposed && endpoint == null) endpoint = new PluginApi.Endpoint(this);
                 EnableScan(true);
                 Indicate();
@@ -195,7 +200,6 @@ namespace LumaPane
         {
             var data = library;
             var path = choice == null ? Profile.Project : choice.Project;
-            if (!isolated) desktop = DesktopSelection.Read(data);
             cache.Clear(); previewKey = null;
             choice = library.Items.FirstOrDefault(t => String.Equals(t.Project, path, StringComparison.OrdinalIgnoreCase))
                 ?? library.Items.FirstOrDefault(t => desktop.Contains(t.Project))

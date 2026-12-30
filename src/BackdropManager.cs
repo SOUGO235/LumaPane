@@ -7,8 +7,8 @@ using System.Threading.Tasks;
 
 namespace LumaPane
 {
-    // UI-thread coordinator. The only work sent to a worker is opening/closing
-    // the external renderer. Window handles and overlays belong to this thread.
+    // Window handles and overlays belong to this thread. Renderer startup,
+    // shutdown and page-only cover decoding can run on background workers.
     internal sealed class BackdropManager : IDisposable
     {
         private readonly Preferences settings;
@@ -169,7 +169,8 @@ namespace LumaPane
         // apps, so previewing the active project never starts a second player.
         private Source Acquire(Wallpaper item, bool still, HashSet<string> used, string consumer)
         {
-            string key = (still ? "cover" : exe + "|" + settings.Resolution + "|" + enginePid) + "|" + Stamp(item);
+            string key = (still ? "cover|" + (settings.Resolution == 3840 ? 3840 : 2560)
+                : exe + "|" + settings.Resolution + "|" + enginePid) + "|" + Stamp(item);
             Source src;
             if (pool.TryGetValue(key, out src) && src.Live != null && !src.Live.Alive)
             {
@@ -299,13 +300,17 @@ namespace LumaPane
                     State[app] = reasons[0] + " · 已休眠";
                     continue;
                 }
+                bool pageCover = profile.Still && page != null;
                 var src = Acquire(item, profile.Still, used, app);
-                if (src.Error != null)
+                if (profile.Still && !pageCover) src.EnsureStillWindow();
+                // A page uses the validated cover directly. It does not need
+                // a desktop HWND, even if a sibling overlay could not open one.
+                if (!pageCover && src.Error != null)
                 {
                     State[app] = src.Error;
                     continue;
                 }
-                if (src.Handle == IntPtr.Zero)
+                if (!pageCover && src.Handle == IntPtr.Zero)
                 {
                     // Keep a valid frame during startup, dropping it immediately
                     // on clear, pause, lost consent or a changed window identity.
@@ -330,7 +335,7 @@ namespace LumaPane
                     if (shown)
                     {
                         activePages.Add(app);
-                        page.Update(item,src.Live,profile);
+                        page.Update(item,src.Live,profile,pageCover ? src.Cover.ForPage() : null);
                     }
                     State[app] = !shown ? reasons[0] : page.Status ??
                         (!page.Presented ? "正在载入页面背景…" : profile.Still ? "页面分层 · 静态封面" : page.Activity);
@@ -365,6 +370,10 @@ namespace LumaPane
             foreach (var pair in pages) if (!activePages.Contains(pair.Key)) pair.Value.Hide();
             foreach (var hwnd in bindings.Keys.Where(k => !linked.Contains(k)).ToArray()) Unlink(hwnd);
             foreach (var key in pool.Keys.Where(k => !used.Contains(k)).ToArray()) Release(key);
+            // A page can outlive the last ordinary overlay using this cover.
+            // Keep the JPEG and drop the hidden Form and its full-size bitmap.
+            foreach (var src in pool.Values)
+                if (src.Still != null && !bindings.Values.Any(b => b.Source == src)) src.ReleaseSurfaces();
             Sync();
             if (TrackingChanged != null) TrackingChanged(bindings.Count != 0 && !IsPaused);
         }
@@ -474,9 +483,7 @@ namespace LumaPane
         private void Retire(Source s)
         {
             foreach (var h in bindings.Where(b => b.Value.Source == s).Select(b => b.Key).ToArray()) Unlink(h);
-            s.CloseLight();
-            if (s.Still != null) s.Still.Dispose();
-            s.Still = null;
+            s.ReleaseSurfaces();
             var live = s.Live;
             s.Live = null;
             if (live != null) closing.Add(Task.Run(() => live.Dispose()));
@@ -569,6 +576,7 @@ namespace LumaPane
             }
             internal EngineWindow Live;
             internal StillWindow Still;
+            internal readonly CatalogCover Cover;
             internal Task<EngineWindow> Opening;
             internal CancellationTokenSource Cancellation;
             internal string Error;
@@ -582,12 +590,7 @@ namespace LumaPane
                 Item = item;
                 try
                 {
-                    if (still)
-                    {
-                        Still = new StillWindow(item);
-                        Still.Show();
-                        Still.Refresh();
-                    }
+                    if (still) Cover = new CatalogCover(item,width);
                     else
                     {
                         Cancellation = new CancellationTokenSource();
@@ -595,6 +598,29 @@ namespace LumaPane
                     }
                 }
                 catch (Exception ex) { Error = ex.Message; }
+            }
+
+            internal void EnsureStillWindow()
+            {
+                if (Still != null || Error != null) return;
+                try
+                {
+                    Still = new StillWindow(Cover);
+                    Still.Show();
+                    Still.Refresh();
+                }
+                catch (Exception ex)
+                {
+                    Error = ex.Message;
+                    ReleaseSurfaces();
+                }
+            }
+
+            internal void ReleaseSurfaces()
+            {
+                CloseLight();
+                if (Still != null) Still.Dispose();
+                Still = null;
             }
 
             private static async Task<EngineWindow> Start(string path, Wallpaper item, int width, bool webConsent,

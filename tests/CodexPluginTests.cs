@@ -14,6 +14,7 @@ namespace LumaPane.Tests
         private const string DisabledEntry = "[plugins.\"lumapane@lumapane-local\"]\nenabled = false\n";
         private const string Skill = @"skills\lumapane\SKILL.md";
         private const string Manifest = @".codex-plugin\plugin.json";
+        private static readonly string[] PriorReleases = { "0.2.0", "0.2.1", "0.2.2" };
 
         private static void Check(bool ok, string label)
         {
@@ -31,12 +32,17 @@ namespace LumaPane.Tests
         private sealed class Fixture
         {
             internal readonly string Home, AppData, Source, Root, Cache, Exe, Package;
-            internal string LegacyCache { get { return Path.Combine(Path.GetDirectoryName(Cache), "0.2.0"); } }
+            internal string CacheFor(string release) { return Path.Combine(Path.GetDirectoryName(Cache), release); }
+            private IEnumerable<string> Versions
+            {
+                get { return PriorReleases.Select(CacheFor).Concat(new[] { Cache }); }
+            }
             internal readonly CodexPlugin.Installation Setup;
             internal string MarketRoot, NextFailure;
             internal int Writes;
             internal bool Disabled, DisableDuringUpdate, Registered, SkipRegistration, DropMarket, KeepConfig;
             internal bool ForeignMarketOnAdd, DisableOnAdd;
+            internal bool FailAfterCaching;
             private readonly JavaScriptSerializer json = new JavaScriptSerializer();
 
             internal Fixture(string dir)
@@ -76,9 +82,9 @@ namespace LumaPane.Tests
                 var manifest = json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(Package,Manifest)));
                 string version = (string)manifest["version"];
                 bool legacy = version == "0.2.0";
-                Check(legacy || version == CodexPlugin.Version, "unexpected cache version");
-                ClearVersion(legacy ? Cache : LegacyCache);
-                string dest = legacy ? LegacyCache : Cache;
+                Check(PriorReleases.Contains(version) || version == CodexPlugin.Version, "unexpected cache version");
+                string dest = CacheFor(version);
+                foreach (var folder in Versions) if (folder != dest) ClearVersion(folder);
                 Directory.CreateDirectory(Path.Combine(dest, ".codex-plugin"));
                 foreach (string name in new[] { Manifest, ".mcp.json" })
                     File.Copy(Path.Combine(Package, name), Path.Combine(dest, name), true);
@@ -108,7 +114,7 @@ namespace LumaPane.Tests
                     Check(args.SequenceEqual(new[] { "plugin", "list", "--marketplace", CodexPlugin.Market,
                         "--available", "--json" }) && MarketRoot == Root, "unscoped plugin query");
                     // Real CLI state is independent of stale cache contents.
-                    bool installed = Registered && (Directory.Exists(Cache) || Directory.Exists(LegacyCache));
+                    bool installed = Registered && Versions.Any(Directory.Exists);
                     bool enabled = !Disabled && Registered;
                     var entry = new object[] { new { pluginId = CodexPlugin.Id, installed, enabled } };
                     if (DisableDuringUpdate) { Disabled = true; DisableDuringUpdate = false; }
@@ -123,7 +129,7 @@ namespace LumaPane.Tests
                         MarketRoot = Root;
                         return json.Serialize(new { marketplaceName = CodexPlugin.Market, installedRoot = Root });
                     case "marketplace remove":
-                        Check(args[3] == CodexPlugin.Market && !Directory.Exists(Cache) && !Directory.Exists(LegacyCache),
+                        Check(args[3] == CodexPlugin.Market && !Versions.Any(Directory.Exists),
                             "market removal order");
                         MarketRoot = null;
                         return "{}";
@@ -135,11 +141,15 @@ namespace LumaPane.Tests
                         if (DropMarket) MarketRoot = null;
                         if (ForeignMarketOnAdd) MarketRoot = AppData;
                         if (DisableOnAdd) Disabled = true;
+                        if (FailAfterCaching)
+                        {
+                            FailAfterCaching = false;
+                            throw new IOException("Simulated failure after replacing the version cache.");
+                        }
                         return json.Serialize(new { pluginId = CodexPlugin.Id, version });
                     case "remove":
                         Check(args[2] == CodexPlugin.Id, "plugin removal");
-                        ClearVersion(Cache);
-                        ClearVersion(LegacyCache);
+                        foreach (var folder in Versions) ClearVersion(folder);
                         // The CLI also prunes an empty parent after a user
                         // has deleted just the version directory.
                         if (Directory.Exists(Path.GetDirectoryName(Cache))) Directory.Delete(Path.GetDirectoryName(Cache));
@@ -180,8 +190,14 @@ namespace LumaPane.Tests
                 DisabledDuringUpdate(new Fixture(Path.Combine(directory,"g")));
                 CacheOnly(new Fixture(Path.Combine(directory,"h")));
                 VerifyRegistration(new Fixture(Path.Combine(directory,"i")));
-                LegacyMigration(new Fixture(Path.Combine(directory,"j")));
-                LegacyRemoval(new Fixture(Path.Combine(directory,"k")));
+                foreach (var prior in PriorReleases)
+                {
+                    PriorMigration(new Fixture(Path.Combine(directory, "j" + prior)), prior);
+                    PriorRemoval(new Fixture(Path.Combine(directory, "k" + prior)), prior);
+                    DisabledAfterUpgrade(new Fixture(Path.Combine(directory, "l" + prior)), prior);
+                }
+                UnknownVersions(new Fixture(Path.Combine(directory, "m")));
+                MismatchedManifest(new Fixture(Path.Combine(directory, "n")));
             }
             finally
             {
@@ -257,53 +273,127 @@ namespace LumaPane.Tests
             using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
         }
 
-        // Recreate the original four-file receipt independently of the production serializer.
-        private static void LegacyInstall(Fixture f)
+        // Rebuild v1 receipts independently. 0.2.0 hashed four assets. 0.2.1
+        // and later add the bundled skill as a fifth hash after the executable.
+        private static void StampRelease(Fixture f, string release, string manifestVersion = null)
         {
-            f.Setup.Install();
-            Fixture.DeleteSkill(f.Package);
+            bool legacy = release == "0.2.0";
+            if (legacy) Fixture.DeleteSkill(f.Package);
+            string skill = legacy ? "" : ",\"skills\":\"./skills/\"";
             File.WriteAllText(Path.Combine(f.Package, Manifest),
-                "{\"name\":\"lumapane\",\"version\":\"0.2.0\",\"mcpServers\":\"./.mcp.json\"}\n");
-            f.RefreshCache();
-            var paths = new[] { Path.Combine(f.Root, @".agents\plugins\marketplace.json"), Path.Combine(f.Package, Manifest),
-                Path.Combine(f.Package, ".mcp.json"), f.Exe };
-            string prefix = "LumaPane Codex v1\n0.2.0\n" +
+                "{\"name\":\"lumapane\",\"version\":\"" + (manifestVersion ?? release) +
+                "\",\"mcpServers\":\"./.mcp.json\"" + skill + "}\n");
+            File.WriteAllText(f.Exe, "binary " + release);
+            var paths = new List<string> { Path.Combine(f.Root, @".agents\plugins\marketplace.json"),
+                Path.Combine(f.Package, Manifest), Path.Combine(f.Package, ".mcp.json"), f.Exe };
+            if (!legacy) paths.Add(Path.Combine(f.Package, Skill));
+            string prefix = "LumaPane Codex v1\n" + release + "\n" +
                 Sha(Encoding.UTF8.GetBytes((f.Root + "\n" + f.Home).ToUpperInvariant())) + "\n" +
                 String.Join("\n", paths.Select(path => Sha(File.ReadAllBytes(path)))) + "\n";
             File.WriteAllText(Path.Combine(f.Root, "managed.v1"), prefix + Sha(Encoding.UTF8.GetBytes(prefix)));
-            Check(f.Setup.State() == "outdated" && Directory.Exists(f.LegacyCache), "0.2.0 receipt not recognized");
         }
 
-        private static void LegacyMigration(Fixture f)
+        private static void PriorInstall(Fixture f, string release)
         {
-            LegacyInstall(f);
-            var old = File.ReadAllBytes(Path.Combine(f.Root, "managed.v1"));
-            f.Disabled = true;
-            Check(f.Setup.State() == "disabled", "disabled 0.2.0 plugin");
-            Refused(f.Setup.Install, "disabled plugin migration");
-            f.Disabled = false;
-            var extra = Path.Combine(f.Package, "skills");
-            Directory.CreateDirectory(extra);
-            f.Conflict("0.2.0 plugin with personal skills");
-            Directory.Delete(extra);
-            f.NextFailure = "add";
-            Refused(f.Setup.Install, "failed migration");
-            Check(f.Setup.State() == "outdated" && Directory.Exists(f.LegacyCache) && !Directory.Exists(f.Cache) &&
-                !Directory.Exists(extra) && File.ReadAllBytes(Path.Combine(f.Root,"managed.v1")).SequenceEqual(old),
-                "migration rollback lost legacy source or cache");
             f.Setup.Install();
-            Check(f.Setup.State() == "installed" && !Directory.Exists(f.LegacyCache), "upgrade to bundled skill");
+            StampRelease(f, release);
+            f.RefreshCache();
+            Check(f.Setup.State() == "outdated" && Directory.Exists(f.CacheFor(release)),
+                release + " receipt not recognized");
+        }
+
+        private static void PriorMigration(Fixture f, string release)
+        {
+            PriorInstall(f, release);
+            string priorCache = f.CacheFor(release);
+            string receipt = Path.Combine(f.Root, "managed.v1");
+            byte[] original = File.ReadAllBytes(receipt);
+            int writes = f.Writes;
+            f.Disabled = true;
+            Check(f.Setup.State() == "disabled", release + " disabled state");
+            Refused(f.Setup.Install, "disabled " + release + " migration");
+            Check(f.Writes == writes && File.ReadAllBytes(receipt).SequenceEqual(original),
+                "attempted to change a disabled " + release + " plugin");
+            f.Disabled = false;
+
+            var extra = Path.Combine(f.Package, @"skills\personal");
+            Directory.CreateDirectory(extra);
+            f.Conflict(release + " plugin with personal skills");
+            Directory.Delete(extra);
+            if (release == "0.2.0") Directory.Delete(Path.GetDirectoryName(extra));
+            foreach (var file in new[] { Path.Combine(f.Package, Manifest), Path.Combine(priorCache, Manifest),
+                f.Exe, Path.Combine(f.Package, Skill), Path.Combine(priorCache, Skill) })
+            {
+                if (!File.Exists(file)) continue;
+                var saved = File.ReadAllBytes(file);
+                File.AppendAllText(file, "modified");
+                f.Conflict("changed " + release + " asset");
+                Check(File.ReadAllText(file).EndsWith("modified"), "changed asset overwritten");
+                File.WriteAllBytes(file, saved);
+            }
+            foreach (bool afterCache in new[] { false, true })
+            {
+                if (afterCache) f.FailAfterCaching = true;
+                else f.NextFailure = "add";
+                Refused(f.Setup.Install, release + " failure during migration");
+                Check(f.Setup.State() == "outdated" && Directory.Exists(priorCache) && !Directory.Exists(f.Cache) &&
+                    File.ReadAllBytes(receipt).SequenceEqual(original) && File.ReadAllText(f.Exe) == "binary " + release &&
+                    File.Exists(Path.Combine(priorCache, Skill)) == (release != "0.2.0"),
+                    release + " rollback lost source or cache");
+            }
+            f.Setup.Install();
+            Check(f.Setup.State() == "installed" && !Directory.Exists(priorCache), "upgrade from " + release);
             CheckSkill(f);
             f.Setup.Remove();
-            Check(f.Setup.State() == "missing", "uninstall after migration");
+            Check(f.Setup.State() == "missing", "uninstall after migration from " + release);
         }
 
-        private static void LegacyRemoval(Fixture f)
+        private static void PriorRemoval(Fixture f, string release)
         {
-            LegacyInstall(f);
+            PriorInstall(f, release);
             f.Setup.Remove();
-            Check(f.Setup.State() == "missing" && !Directory.Exists(f.LegacyCache) && !Directory.Exists(f.Root),
-                "uninstall 0.2.0 without upgrading");
+            Check(f.Setup.State() == "missing" && !Directory.Exists(f.CacheFor(release)) && !Directory.Exists(f.Root),
+                "uninstall " + release + " without upgrading");
+        }
+
+        private static void DisabledAfterUpgrade(Fixture f, string release)
+        {
+            PriorInstall(f, release);
+            f.DisableOnAdd = true;
+            Refused(f.Setup.Install, "plugin disabled during " + release + " upgrade");
+            Check(f.Disabled && f.Setup.State() == "disabled" && Directory.Exists(f.Cache),
+                "disable during upgrade left a mixed-version installation");
+            CheckSkill(f);
+            f.Setup.Remove();
+            Check(f.Setup.State() == "missing", "uninstall after disabling during upgrade");
+        }
+
+        private static void UnknownVersions(Fixture f)
+        {
+            f.Setup.Install();
+            string cache = f.Cache;
+            var current = new Version(CodexPlugin.Version);
+            string newer = new Version(current.Major, current.Minor, current.Build + 1).ToString();
+            foreach (var release in new[] { newer, "0.3.0", "1.0.0", "0.1.9", "0.2.03", "0.2.1.0", "0.2", "0.2.1-dev" })
+            {
+                // Even a matching receipt, manifest and cache must not allow a
+                // downgrade from an unknown release or an ambiguous alias.
+                StampRelease(f, release);
+                Directory.Move(cache, f.CacheFor(release));
+                cache = f.CacheFor(release);
+                File.Copy(Path.Combine(f.Package, Manifest), Path.Combine(cache, Manifest), true);
+                f.Conflict("unsupported release " + release);
+            }
+        }
+
+        private static void MismatchedManifest(Fixture f)
+        {
+            f.Setup.Install();
+            StampRelease(f, "0.2.1", "0.2.2");
+            var cache = f.CacheFor("0.2.1");
+            Directory.Move(f.Cache, cache);
+            File.Copy(Path.Combine(f.Package, Manifest), Path.Combine(cache, Manifest), true);
+            f.Conflict("receipt and plugin versions differ");
         }
 
         private static void Failure(Fixture f)

@@ -113,6 +113,9 @@ namespace LumaPane
         public bool DockButton = true;
         public string DrawerTheme = "auto";
         public bool Muted;
+        // -1 follows the existing Wallpaper Engine mixer level. A plain
+        // mute never destroys the previous gain, including a per-device value.
+        public int Volume = -1;
         public bool BossKey = true;
         public bool MeetingGuard;
 
@@ -126,6 +129,16 @@ namespace LumaPane
         public Preferences()
         {
             foreach (var id in Apps) Profiles.Add(id, DefaultProfile(id));
+        }
+
+        internal static bool ValidResolution(int value)
+        {
+            return value == 1280 || value == 1920 || value == 2560 || value == 3840;
+        }
+
+        internal static int NormalizeResolution(int value)
+        {
+            return ValidResolution(value) ? value : 1920;
         }
 
         internal void Normalize()
@@ -143,7 +156,8 @@ namespace LumaPane
             Profiles = Apps.ToDictionary(k => k, k => Profiles[k]);
             EnginePath = EnginePath ?? "";
             if (!Apps.Contains(SelectedApp)) SelectedApp = "codex";
-            if (Resolution != 1280 && Resolution != 2560) Resolution = 1920;
+            Resolution = NormalizeResolution(Resolution);
+            if (Volume < 1 || Volume > 100) Volume = -1;
             if (DrawerTheme != "dark" && DrawerTheme != "light") DrawerTheme = "auto";
             Favorites = Clean(Favorites, 4000);
             Roots = Clean(Roots, 32);

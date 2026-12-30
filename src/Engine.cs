@@ -37,7 +37,7 @@ namespace LumaPane
         private EngineWindow(Server engine, int resolution)
         {
             server = engine;
-            width = resolution == 1280 || resolution == 2560 ? resolution : 1920;
+            width = Preferences.NormalizeResolution(resolution);
             Name = "LumaPane-" + ownPid.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N");
         }
 
@@ -88,7 +88,7 @@ namespace LumaPane
             return oldest;
         }
 
-        private static Server Describe(int id, string cls)
+        internal static Server Describe(int id, string cls)
         {
             // QueryFullProcessImageName works across 32/64-bit boundaries.
             IntPtr process = OpenProcess(0x1000 | 0x100000, false, id); // QUERY_LIMITED_INFORMATION | SYNCHRONIZE
@@ -108,7 +108,7 @@ namespace LumaPane
             finally { CloseHandle(process); }
         }
 
-        private static Server Detect(string path)
+        internal static Server Detect(string path)
         {
             if (String.IsNullOrWhiteSpace(path) || !Regex.IsMatch(path,
                 @"\A[A-Za-z]:\\(?:[^\\:]+\\)*wallpaper(?:32|64)\.exe\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
@@ -217,6 +217,7 @@ namespace LumaPane
         internal static string OpenArguments(string project, string name, int width, int x, int y)
         {
             ValidateName(name);
+            if (!Preferences.ValidResolution(width)) throw new ArgumentOutOfRangeException("width");
             if (String.IsNullOrEmpty(project) || !Regex.IsMatch(project, @"\A[a-zA-Z]:\\")
                 || project.Length > 30000 || project.IndexOf(':', 2) >= 0
                 || Regex.IsMatch(project, @"[\p{Cc}""]|RAW~\(|\)~END|\s-(?:control|location|monitor|file|playInWindow|properties)\b",
@@ -240,11 +241,10 @@ namespace LumaPane
             return muted ? "-control mute" : "-control unmute";
         }
 
-        internal static bool SetMute(string path, bool muted)
+        internal static bool SetMute(Server current, bool muted, CancellationToken cancel)
         {
-            var current = Detect(path);
             if (current == null) return false;
-            Send(current, () => MuteArguments(muted));
+            Send(current, () => MuteArguments(muted), null, cancel);
             return true;
         }
 

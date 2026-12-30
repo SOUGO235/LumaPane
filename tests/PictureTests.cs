@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using PixelFormats = System.Windows.Media.PixelFormats;
@@ -23,16 +24,150 @@ namespace LumaPane.Tests
             string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),
                 "LumaPane-Pictures-" + Guid.NewGuid().ToString("N"))).FullName;
             string path = Path.Combine(root, "synthetic.png");
+            string manifest = Path.Combine(root, "project.json");
             try
             {
                 Decode(path);
+                File.WriteAllText(manifest, @"{""preview"":""synthetic.png""}");
+                PageCovers(path, manifest);
+                SharedCover(path, manifest);
+                ReleaseFrameBuffers();
+                NoisyPageFrames();
                 AnimatedGif(path);
                 InvalidFiles(path);
             }
             finally
             {
+                File.Delete(manifest);
                 File.Delete(path);
                 Directory.Delete(root);
+            }
+        }
+
+        private static void PagePacket(ArraySegment<byte> bytes, Size expected)
+        {
+            Check(bytes.Array != null && bytes.Offset == 0 && bytes.Count >= 4 && bytes.Count <= PageJpeg.MaxBytes &&
+                bytes.Array[0] == 0xff && bytes.Array[1] == 0xd8 &&
+                bytes.Array[bytes.Count - 2] == 0xff && bytes.Array[bytes.Count - 1] == 0xd9,
+                "complete JPEG packet within the page transport limit");
+            using (var input = new MemoryStream(bytes.Array, bytes.Offset, bytes.Count, false))
+            using (var image = Image.FromStream(input))
+                Check(image.RawFormat.Guid == ImageFormat.Jpeg.Guid && image.Size == expected,
+                    "page packet dimensions " + expected);
+        }
+
+        private static void PageCovers(string path, string manifest)
+        {
+            Check(PageJpeg.MaxBytes == 3 * 1024 * 1024, "UHD must not raise the packet ceiling");
+            var uhd = new Size(3840, 2160);
+            // Blank, indexed synthetic inputs keep these tests small on 32-bit Windows.
+            foreach (var size in new[] { uhd, new Size(2160, 3840), new Size(3840, 3840), new Size(177, 84) })
+            {
+                using (var image = new Bitmap(size.Width, size.Height, PixelFormat.Format1bppIndexed))
+                    image.Save(path, ImageFormat.Bmp);
+                var project = Library.Inspect(manifest, "custom");
+                // A square cover is limited to the UHD pixel count, never stretched or enlarged.
+                PagePacket(new CatalogCover(project, 3840).ForPage().Read(),
+                    size.Width == size.Height ? new Size(2880, 2880) : size);
+                if (size == uhd)
+                {
+                    PagePacket(new CatalogCover(project, 1920).ForPage().Read(), new Size(1920, 1080));
+                    PagePacket(new CatalogCover(project, Int32.MaxValue).ForPage().Read(), new Size(1920, 1080));
+                }
+            }
+        }
+
+        private static void RejectCover(PageCover page, string reason)
+        {
+            try { page.Read(); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("Pictures: " + reason);
+        }
+
+        private static void SharedCover(string path, string manifest)
+        {
+            var project = Library.Inspect(manifest, "custom");
+            var source = new CatalogCover(project, 3840);
+            var window = source.Read(false);
+            var first = source.ForPage();
+            var second = source.ForPage();
+            Check(ReferenceEquals(first, second), "page views must share an active source");
+            var one = Task.Run(() => first.Read());
+            var two = Task.Run(() => second.Read());
+            Task.WaitAll(one, two);
+            var packet = one.Result;
+            Check(ReferenceEquals(packet.Array, two.Result.Array) && packet.Count == packet.Array.Length,
+                "a single compact JPEG for both pages");
+            Check(ReferenceEquals(window, source.Read(true)), "reuse the same frozen UHD decode for an overlay");
+
+            string original = File.ReadAllText(manifest);
+            File.WriteAllText(manifest, @"{""preview"":""synthetic.png"",""title"":""changed""}");
+            RejectCover(first, "stale JPEG after project change");
+            Check(!second.HasPacket, "all views must observe invalidation");
+            File.WriteAllText(manifest, original);
+            Check(!ReferenceEquals(packet.Array, second.Read().Array), "invalidation must release the old packet");
+            var retry = new CatalogCover(project, 3840).ForPage();
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                RejectCover(retry, "inaccessible cover");
+            PagePacket(retry.Read(), new Size(177, 84));
+            File.Delete(path);
+            RejectCover(second, "removed cover");
+        }
+
+        private static void ReleaseFrameBuffers()
+        {
+            var chars = new char[512 * 1024];
+            var bytes = new byte[chars.Length + 64];
+            var oldChars = chars;
+            var oldBytes = bytes;
+            chars[chars.Length - 1] = 'Z';
+            bytes[bytes.Length - 1] = 1;
+            CodexStyle.ReleasePacket(ref chars, ref bytes);
+            Check(chars == null && bytes == null && oldChars[oldChars.Length - 1] == 0 &&
+                oldBytes[oldBytes.Length - 1] == 0, "drop page packet capacity after hide or still draw");
+            CodexStyle.ReleasePacket(ref chars, ref bytes);
+        }
+
+        private static void AddNoise(Bitmap image)
+        {
+            var random = new Random(7843);
+            byte[] row = new byte[image.Width * 3];
+            var bits = image.LockBits(new Rectangle(Point.Empty, image.Size), ImageLockMode.WriteOnly,
+                PixelFormat.Format24bppRgb);
+            try
+            {
+                for (int y = 0; y < image.Height; ++y)
+                {
+                    random.NextBytes(row);
+                    Marshal.Copy(row, 0, IntPtr.Add(bits.Scan0, bits.Stride * y), row.Length);
+                }
+            }
+            finally { image.UnlockBits(bits); }
+        }
+
+        private static void NoisyPageFrames()
+        {
+            // Nothing from a display or a real wallpaper is read or stored.
+            using (var encoder = new PageJpeg())
+            using (var buffer = new MemoryStream())
+            {
+                using (var image = new Bitmap(3840, 2160, PixelFormat.Format24bppRgb))
+                {
+                    AddNoise(image);
+                    image.Save(buffer, ImageFormat.Jpeg);
+                    Check(buffer.Length > PageJpeg.MaxBytes, "exercise the oversize JPEG path");
+                    PagePacket(encoder.Encode(image, buffer), image.Size);
+                    PagePacket(encoder.Encode(image, buffer), image.Size);
+                }
+                using (var small = new Bitmap(320, 180, PixelFormat.Format24bppRgb))
+                {
+                    AddNoise(small);
+                    int reduced = encoder.Encode(small, buffer).Count;
+                    for (int i = 0; i < 72; ++i) encoder.Encode(small, buffer);
+                    var recovered = encoder.Encode(small, buffer);
+                    Check(recovered.Count > reduced, "quality recovers after sustained packet headroom");
+                    PagePacket(recovered, small.Size);
+                }
             }
         }
 

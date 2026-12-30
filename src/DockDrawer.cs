@@ -37,6 +37,7 @@ namespace LumaPane
         private readonly Dictionary<string, DockPanel> layerRows = new Dictionary<string, DockPanel>();
         private readonly Dictionary<int, Button> overlayPresets = new Dictionary<int, Button>();
         private readonly Dictionary<int, Button> basePresets = new Dictionary<int, Button>();
+        private readonly Dictionary<int, Button> resolutionButtons = new Dictionary<int, Button>();
         private readonly Dictionary<string, BitmapSource> thumbCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
         private readonly SemaphoreSlim thumbWorkers = new SemaphoreSlim(3);
         private readonly DispatcherTimer searchDelay = new DispatcherTimer();
@@ -54,10 +55,15 @@ namespace LumaPane
         private ScrollViewer gridScroll;
         private UniformGrid cardGrid;
         private StackPanel overlayPanel, basePanel, regionTabRow, layerPanel, extraLayersPanel;
-        private Slider opacitySlider, baseSlider;
+        private Slider opacitySlider, baseSlider, volumeSlider;
+        private TextBlock volumeHeading, volumeValue, volumeScope, audioStatus, resolutionHeading;
+        private Border playbackPanel;
+        private ScrollViewer settingsScroll;
+        private bool syncingPlayback, draggingVolume;
         private CheckBox lightBoostBox, darkBaseBox, stillBox;
         private readonly List<TextBlock> layerLabels = new List<TextBlock>();
         private bool isDark = true;
+        private bool? sliderTheme;
 
         private TargetWindow target;
         private string app = "codex";
@@ -225,9 +231,12 @@ namespace LumaPane
             press.Setters.Add(new Setter(UIElement.OpacityProperty, 0.15, "Over"));
             var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
             disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.42, "Plate"));
+            var focused = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            focused.Setters.Add(new Setter(Border.BorderBrushProperty, Paint("#648BFA"), "Plate"));
             template.Triggers.Add(hover);
             template.Triggers.Add(press);
             template.Triggers.Add(disabled);
+            template.Triggers.Add(focused);
             return template;
         }
 
@@ -261,8 +270,13 @@ namespace LumaPane
             // Row 0: Header
             var header = new DockPanel { Margin = new Thickness(1, 0, 0, 9) };
             var headBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            muteBtn = MakeIconButton("\uE767", "壁纸静音开关", "壁纸静音");
-            muteBtn.Click += (s, e) => { shell.SetMuted(!shell.Settings.Muted); StyleHeaderIcons(); };
+            muteBtn = MakeIconButton("\uE767", "Wallpaper Engine 静音（含桌面）", "壁纸静音");
+            muteBtn.Click += (s, e) =>
+            {
+                settingsScroll.ScrollToTop();
+                shell.SetMuted(!shell.AudioMuted);
+                RefreshPlayback();
+            };
             themeBtn = MakeIconButton("\uE793", "外观：跟随系统", "切换面板外观");
             themeBtn.Margin = new Thickness(2, 0, 0, 0);
             themeBtn.Click += (s, e) =>
@@ -291,6 +305,11 @@ namespace LumaPane
             headBtns.Children.Add(pinBtn);
             headBtns.Children.Add(fullBtn);
             headBtns.Children.Add(closeBtn);
+            header.SizeChanged += (s, e) =>
+            {
+                double width = e.NewSize.Width < 292 ? 24 : 28;
+                foreach (Button button in headBtns.Children) button.Width = width;
+            };
             DockPanel.SetDock(headBtns, Dock.Right);
             header.Children.Add(headBtns);
 
@@ -360,13 +379,13 @@ namespace LumaPane
             searchRow.Children.Add(searchBorder);
             searchWrap.Children.Add(searchRow);
 
-            var chipRow = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
+            var chipRow = new UniformGrid { Columns = 7, Margin = new Thickness(0, 7, 0, 0) };
             string[] ids = { "all", "scene", "video", "web", "preset", "star", "desktop" };
             string[] names = { "全部", "场景", "视频", "网页", "预设", "收藏", "桌面" };
             for (int i = 0; i < ids.Length; i++)
             {
                 string id = ids[i];
-                var chip = MakeFlatButton(names[i], null, 11.5, new Thickness(8, 3, 8, 3));
+                var chip = MakeFlatButton(names[i], null, 11.5, new Thickness(2, 3, 2, 3));
                 chip.Template = BuildButtonTemplate(11);
                 chip.Margin = new Thickness(0, 0, 3, 2);
                 chip.Click += (s, e) => { filter = id; ApplyFilter(false); };
@@ -378,7 +397,7 @@ namespace LumaPane
             root.Children.Add(searchWrap);
 
             // Row 2: Wallpaper Grid
-            var gridContainer = new Grid { MinHeight = 140 };
+            var gridContainer = new Grid();
             gridScroll = new ScrollViewer {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
@@ -422,6 +441,7 @@ namespace LumaPane
             };
             var footer = footerBorder;
             var fs = new StackPanel();
+            fs.Children.Add(BuildPlaybackPanel());
             selectedTitle = new TextBlock {
                 FontWeight = FontWeights.SemiBold, FontSize = 12.5, Foreground = Paint("#1C2029"),
                 TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 6)
@@ -506,20 +526,168 @@ namespace LumaPane
             clearBtn.Click += (s, e) => { shell.DrawerClear(app); Refresh(); ShowNotice("已清除当前窗口背景。"); };
             Grid.SetColumn(clearBtn, 4);
             actGrid.Children.Add(clearBtn);
-            fs.Children.Add(actGrid);
+            var actions = new StackPanel();
+            actions.Children.Add(actGrid);
 
             noticeText = new TextBlock {
                 FontSize = 11.2, Foreground = Paint("#3153C7"), TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 34,
                 Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed
             };
-            fs.Children.Add(noticeText);
+            actions.Children.Add(noticeText);
 
-            footer.Child = fs;
+            // Constrain only the settings on short windows or when extra layers open.
+            // Keep the gallery usable and the three action buttons outside the scroll area.
+            settingsScroll = new ScrollViewer {
+                Content = fs, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 280
+            };
+            var footerLayout = new DockPanel();
+            DockPanel.SetDock(actions, Dock.Bottom);
+            footerLayout.Children.Add(actions);
+            footerLayout.Children.Add(settingsScroll);
+            footer.Child = footerLayout;
+            SizeChangedEventHandler fitSettings = (s, e) =>
+            {
+                double available = root.ActualHeight - header.DesiredSize.Height - searchWrap.DesiredSize.Height
+                    - pager.DesiredSize.Height - actions.DesiredSize.Height - footer.Padding.Top
+                    - footer.Padding.Bottom - footer.BorderThickness.Top - footer.BorderThickness.Bottom;
+                double gallery = Math.Max(56, Math.Min(140, available * 0.38));
+                settingsScroll.MaxHeight = Math.Max(36, Math.Floor(available - gallery));
+            };
+            root.SizeChanged += fitSettings;
+            actions.SizeChanged += fitSettings;
             Grid.SetRow(footer, 4);
             root.Children.Add(footer);
 
             outer.Child = root;
             return outer;
+        }
+
+        // Restyle the native horizontal Slider parts, keeping the whole original
+        // hit area, automation peers and keyboard commands on the platform controls.
+        private ControlTemplate SliderPart(bool thumb)
+        {
+            var hitArea = new FrameworkElementFactory(typeof(Grid));
+            hitArea.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            var shape = new FrameworkElementFactory(typeof(Border));
+            shape.SetValue(FrameworkElement.HeightProperty, thumb ? 14.0 : 4.0);
+            shape.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            shape.SetValue(Border.CornerRadiusProperty, new CornerRadius(thumb ? 7 : 2));
+            shape.SetValue(Border.BackgroundProperty, Paint(isDark ? "#96B1FF" : "#3153C7"));
+            if (thumb)
+            {
+                shape.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
+                shape.SetValue(Border.BorderBrushProperty, Paint(isDark ? "#DAE4FF" : "#F4F7FF"));
+            }
+            hitArea.AppendChild(shape);
+            return new ControlTemplate(thumb ? typeof(Thumb) : typeof(RepeatButton)) { VisualTree = hitArea };
+        }
+
+        private void StyleSliders()
+        {
+            if (sliderTheme == isDark || SystemParameters.HighContrast) return;
+            var cap = SliderPart(true);
+            var fill = SliderPart(false);
+            foreach (var slider in layerSliders.Values.Concat(new[] { volumeSlider, opacitySlider, baseSlider }))
+            {
+                slider.ApplyTemplate();
+                var track = slider.Template == null ? null : slider.Template.FindName("PART_Track", slider) as Track;
+                if (track == null || track.Thumb == null || track.DecreaseRepeatButton == null) continue;
+                track.Thumb.Width = 14;
+                track.Thumb.Template = cap;
+                track.DecreaseRepeatButton.Template = fill;
+            }
+            sliderTheme = isDark;
+        }
+
+        private Border BuildPlaybackPanel()
+        {
+            var controls = new StackPanel();
+            var audio = new DockPanel();
+            volumeHeading = new TextBlock {
+                Text = "音量", FontWeight = FontWeights.SemiBold, FontSize = 11.8,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0)
+            };
+            DockPanel.SetDock(volumeHeading, Dock.Left);
+            audio.Children.Add(volumeHeading);
+            volumeValue = new TextBlock {
+                Name = "DrawerVolumeValue", FontSize = 12, FontWeight = FontWeights.SemiBold,
+                Width = 40, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(volumeValue, Dock.Right);
+            audio.Children.Add(volumeValue);
+            volumeSlider = new Slider {
+                Name = "DrawerVolume", Minimum = 0, Maximum = 100, TickFrequency = 1, SmallChange = 1, LargeChange = 5,
+                IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "调到 0% 静音，调高取消静音。方向键微调，Home / End 跳到两端。"
+            };
+            AutomationProperties.SetName(volumeSlider, "Wallpaper Engine 全局音量，含桌面壁纸");
+            AutomationProperties.SetHelpText(volumeSlider, "百分比。调到零静音，调高取消静音。");
+            volumeSlider.ValueChanged += (s, e) =>
+            {
+                if (disposed || syncingPlayback || suppress) return;
+                int volume = (int)Math.Round(e.NewValue);
+                volumeValue.Text = volume + "%";
+                // The shell coalesces rapid changes and keeps the last level.
+                shell.SetVolume(volume);
+                RefreshPlayback();
+            };
+            volumeSlider.AddHandler(Thumb.DragStartedEvent,
+                new DragStartedEventHandler((s, e) => { draggingVolume = true; }), true);
+            volumeSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((s, e) =>
+            {
+                draggingVolume = false;
+                RefreshPlayback();
+            }), true);
+            audio.Children.Add(volumeSlider);
+            controls.Children.Add(audio);
+
+            volumeScope = new TextBlock {
+                Text = "影响整个 Wallpaper Engine（含桌面）", TextWrapping = TextWrapping.Wrap,
+                FontSize = 10.8, Margin = new Thickness(0, 1, 0, 0)
+            };
+            controls.Children.Add(volumeScope);
+            audioStatus = new TextBlock {
+                Name = "DrawerAudioStatus", FontSize = 11, TextWrapping = TextWrapping.Wrap, MinHeight = 16
+            };
+            AutomationProperties.SetLiveSetting(audioStatus, AutomationLiveSetting.Polite);
+            controls.Children.Add(audioStatus);
+
+            var resolution = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            resolutionHeading = new TextBlock {
+                Text = "全局分辨率", FontWeight = FontWeights.SemiBold, FontSize = 11.2,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0)
+            };
+            DockPanel.SetDock(resolutionHeading, Dock.Left);
+            resolution.Children.Add(resolutionHeading);
+            var presets = new UniformGrid { Columns = 4 };
+            foreach (int width in new[] { 1280, 1920, 2560, 3840 })
+            {
+                int height = width * 9 / 16;
+                string label = width == 3840 ? "4K" : height + "p";
+                string description = "全部客户端动态壁纸的渲染分辨率 " + width + " × " + height;
+                var button = MakeFlatButton(label, description, 11, new Thickness(0, 3, 0, 3));
+                button.Name = "DrawerResolution" + width;
+                button.Margin = new Thickness(1, 0, 1, 0);
+                button.Template = BuildButtonTemplate(6);
+                AutomationProperties.SetName(button, description);
+                button.Click += (s, e) =>
+                {
+                    if (disposed || suppress || syncingPlayback || shell.Settings.Resolution == width) return;
+                    shell.SetResolution(width);
+                    RefreshPlayback();
+                };
+                resolutionButtons.Add(width, button);
+                presets.Children.Add(button);
+            }
+            resolution.Children.Add(presets);
+            controls.Children.Add(resolution);
+            playbackPanel = new Border {
+                Child = controls, BorderThickness = new Thickness(0, 0, 0, 1),
+                Margin = new Thickness(0, 0, 0, 7), Padding = new Thickness(0, 0, 0, 7)
+            };
+            return playbackPanel;
         }
 
         private void BuildOverlayPanel()
@@ -701,16 +869,48 @@ namespace LumaPane
             }
         }
 
-        private void StyleHeaderIcons()
+        internal void RefreshPlayback()
         {
-            bool muted = shell.Settings.Muted;
+            if (disposed || syncingPlayback || volumeSlider == null) return;
+            syncingPlayback = true;
+            try
+            {
+                // An asynchronous mixer reply or a theme refresh must not move the
+                // thumb under the pointer, or turn a passive update into a write.
+                if (!draggingVolume && !volumeSlider.IsMouseCaptureWithin && !volumeSlider.IsStylusCaptureWithin &&
+                    !volumeSlider.AreAnyTouchesCapturedWithin)
+                {
+                    int volume = shell.AudioVolume;
+                    if (volumeSlider.Value != volume) volumeSlider.Value = volume;
+                    volumeValue.Text = volume + "%";
+                }
+                string status = shell.AudioStatus;
+                audioStatus.Text = String.IsNullOrWhiteSpace(status)
+                    ? "调到 0% 静音，调高取消静音" : status;
+                StyleMuteButton();
+                HighlightPresets(resolutionButtons, shell.Settings.Resolution);
+                foreach (var item in resolutionButtons)
+                    AutomationProperties.SetItemStatus(item.Value, item.Key == shell.Settings.Resolution ? "已选" : "");
+            }
+            finally { syncingPlayback = false; }
+        }
+
+        private void StyleMuteButton()
+        {
+            bool muted = shell.AudioMuted;
             string iconColor = isDark ? "#B7C0D6" : "#4A5160";
             muteBtn.Content = muted ? "\uE74F" : "\uE767";
-            muteBtn.ToolTip = muted ? "取消壁纸静音" : "壁纸静音";
+            string action = muted ? "取消 Wallpaper Engine 静音（含桌面）" : "静音 Wallpaper Engine（含桌面）";
+            muteBtn.ToolTip = action;
+            AutomationProperties.SetName(muteBtn, action);
             muteBtn.Background = Paint(muted ? (isDark ? "#36F59E0B" : "#FFF3CD") : "#00FFFFFF");
             muteBtn.Foreground = Paint(muted ? (isDark ? "#FCD34D" : "#A16207") : iconColor);
             muteBtn.BorderBrush = Paint(muted ? (isDark ? "#88F59E0B" : "#F5D076") : "#00FFFFFF");
+        }
 
+        private void StyleHeaderIcons()
+        {
+            string iconColor = isDark ? "#B7C0D6" : "#4A5160";
             string mode = shell.Settings.DrawerTheme;
             themeBtn.Content = mode == "dark" ? "\uE708" : mode == "light" ? "\uE706" : "\uE793";
             themeBtn.ToolTip = "外观：" + (mode == "dark" ? "深色毛玻璃" : mode == "light" ? "浅色" : "跟随系统");
@@ -759,6 +959,10 @@ namespace LumaPane
             footerBorder.Background = Paint(isDark ? "#D81A202E" : "#FFFFFF");
             footerBorder.BorderBrush = Paint(isDark ? "#2D364D" : "#E4E7EE");
             selectedTitle.Foreground = Paint(ink);
+            playbackPanel.BorderBrush = Paint(rim);
+            volumeHeading.Foreground = resolutionHeading.Foreground = Paint(ink);
+            volumeScope.Foreground = Paint(isDark ? "#B7C0D6" : "#545D70");
+            volumeValue.Foreground = audioStatus.Foreground = Paint(accent);
             opacityHeading.Foreground = Paint(ink);
             opacityValue.Foreground = Paint(accent);
             baseHeading.Foreground = Paint(ink);
@@ -781,6 +985,8 @@ namespace LumaPane
             noticeText.Foreground = Paint(accent);
 
             StyleHeaderIcons();
+            StyleSliders();
+            RefreshPlayback();
             StylePin();
             if (window.IsVisible)
             {
@@ -811,6 +1017,7 @@ namespace LumaPane
                 if (moreLayersBtn != null) moreLayersBtn.Content = "展开更多分层调节";
             }
             UpdateBounds();
+            if (!window.IsVisible || switched) settingsScroll.ScrollToTop();
             ApplyTheme();
             Refresh();
             if (!window.IsVisible)
@@ -896,6 +1103,7 @@ namespace LumaPane
             pauseBtn.Content = shell.Settings.Paused ? "恢复全部" : "暂停全部";
             clearBtn.IsEnabled = p.Enabled;
             StyleHeaderIcons();
+            RefreshPlayback();
             UpdateCardMarkers();
         }
 
@@ -912,6 +1120,7 @@ namespace LumaPane
                 };
             appTitle.Text = shell.AppLabel(app);
             statusText.Text = shell.AppStatus(app);
+            RefreshPlayback();
             StylePin();
             ApplyFilter(true);
             UpdateModeControls();
@@ -1239,6 +1448,7 @@ namespace LumaPane
         {
             noticeTimer.Stop();
             noticeText.Text = text;
+            noticeText.ToolTip = text;
             noticeText.Visibility = Visibility.Visible;
             noticeTimer.Start();
         }

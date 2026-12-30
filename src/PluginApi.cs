@@ -105,22 +105,44 @@ namespace LumaPane
                     // host. Never infer it from settings, a command or a PID.
                     object proposed;
                     string target = request.TryGetValue("target",out proposed) ? proposed as string : host;
-                    if (target == host && (host == "codex" || host == "antigravity") && Program.HasReceiver)
+                    Dictionary<string, object> live = null;
+                    bool running = Program.HasReceiver;
+                    if (running && action != "palette")
                     {
                         try
                         {
-                            var live = Forward(host, new Dictionary<string, object> {
-                                { "action", "status" }, { "target", host } }, true);
-                            if (live != null && live.ContainsKey("pageLayer") && Object.Equals(live["pageLayer"], true))
+                            live = Forward(host, new Dictionary<string, object> {
+                                { "action", "status" }, { "target", target } }, true);
+                            if (live == null || !live.ContainsKey("ok") || !Object.Equals(live["ok"], true))
+                                return Failure("本机渲染服务正忙，请刷新面板重试。");
+                            if (target == host && (host == "codex" || host == "antigravity") &&
+                                live != null && live.ContainsKey("pageLayer") && Object.Equals(live["pageLayer"], true))
                             {
                                 var p=settings.Profiles[host];
                                 p.PageLayer=true;
                                 SetLook(p,live);
                             }
                         }
-                        catch (Exception) { settings.Profiles[host].PageLayer=false; }
+                        catch (Exception) { return Failure("本机渲染服务正忙，请刷新面板重试。"); }
                     }
-                    return PluginCatalog.Query(host, request, settings, library);
+                    var result = PluginCatalog.Query(host, request, settings, library);
+                    if (action != "palette" && Object.Equals(result["ok"], true))
+                    {
+                        if (!running)
+                        {
+                            // A read must never start the resident or write to the mixer.
+                            result["playbackSupported"] = true;
+                            result["resolution"] = settings.Resolution;
+                            result["muted"] = settings.Muted;
+                            result["volume"] = settings.Muted ? 0 : settings.Volume > 0 ? settings.Volume : 100;
+                            result["audioStatus"] = "显示已保存设置，首次调整后连接音频";
+                            result["audioState"] = "pending";
+                        }
+                        else if (live != null && live.ContainsKey("playbackSupported") && Object.Equals(live["playbackSupported"], true))
+                            foreach (string field in new[] { "playbackSupported", "volume", "muted", "audioStatus", "audioState", "resolution" })
+                                if (live.ContainsKey(field)) result[field] = live[field];
+                    }
+                    return result;
                 }
                 return Forward(host, request);
             }
@@ -218,8 +240,10 @@ namespace LumaPane
                 // connection timeout waiting for a worker we still have to launch.
                 if (Program.HasReceiver)
                 {
-                    try { client.Connect(250); }
-                    catch (TimeoutException) { }
+                    // A previous audio request can still be awaiting mixer
+                    // confirmation. A busy resident is not a cold start.
+                    try { client.Connect(3200); }
+                    catch (TimeoutException) { if (Program.HasReceiver) throw; }
                 }
                 if (!client.IsConnected)
                 {
@@ -334,13 +358,15 @@ namespace LumaPane
                 string action = (string)request["action"];
                 if (action == "library" || action == "palette") return Failure("不支持的控制指令。");
                 if (disposed || dispatch.HasShutdownStarted) return Failure("渲染服务正在退出。");
-                var task = dispatch.InvokeAsync(() => shell.PluginCommand(host, request), DispatcherPriority.Normal);
-                if (task.Wait(TimeSpan.FromMilliseconds(5400)) != DispatcherOperationStatus.Completed)
+                var task = dispatch.InvokeAsync(() => shell.PluginRequest(host, request), DispatcherPriority.Normal);
+                if (task.Wait(TimeSpan.FromMilliseconds(4400)) != DispatcherOperationStatus.Completed)
                 {
                     task.Abort();
                     return Failure("渲染服务正忙，请稍后重试。");
                 }
-                return task.Result;
+                // Only the pipe worker waits. UI events and mixer callbacks
+                // keep running while a panel waits for its read-back.
+                return task.Result.Wait(2450) ? task.Result.Result : Failure("音频确认超时，请刷新面板查看。");
             }
 
             public void Dispose()
@@ -365,15 +391,26 @@ namespace LumaPane
                 string message;
                 if (action == "status")
                 {
-                    if (!manager.PageActive(target)) return PluginApi.Failure("未启用页面分层。");
-                    return PluginCatalog.Query(host,req,settings,library);
+                    if (target == host && manager.PageActive(target)) return PluginCatalog.Query(host,req,settings,library);
+                    return new Dictionary<string, object> { { "ok", true } };
                 }
                 string appearanceError = PluginApi.AppearanceError(settings.Profiles[target], manager.PageActive(target), req);
                 if (appearanceError.Length != 0) return PluginApi.Failure(appearanceError);
                 if (req.ContainsKey("baseMode") && (!PluginApi.Host(target) ||
                     !settings.Profiles[target].BaseAllowed))
                     return PluginApi.Failure("请在 LumaPane 桌面版打开壁纸打底，确认允许后再刷新。");
-                if (action == "open")
+                if (action == "audio")
+                {
+                    if (req.ContainsKey("muted")) SetMuted((bool)req["muted"]);
+                    else SetVolume((int)req["volume"]);
+                    message = AudioStatus;
+                }
+                else if (action == "quality")
+                {
+                    SetResolution((int)req["resolution"]);
+                    message = "已选择 " + settings.Resolution + " × " + (settings.Resolution * 9 / 16) + "，切换时会重新加载。";
+                }
+                else if (action == "open")
                 {
                     Show(); Switch(target, true);
                     message = "已打开 LumaPane 设置。";
@@ -381,7 +418,8 @@ namespace LumaPane
                 else if (action == "pause" || action == "resume" || action == "clear")
                 {
                     Command(action == "pause" ? 110 : action == "resume" ? 120 : 140 + Array.IndexOf(Preferences.Apps, target));
-                    message = action == "clear" ? "已恢复默认背景。" : action == "pause" ? "已暂停全部背景。" : "已恢复播放。";
+                    message = action == "clear" ? "已恢复默认背景。" : action == "pause" ? "已暂停全部背景。" :
+                        GuardPaused ? "仍在隐私保护中。" : "已恢复播放。";
                 }
                 else
                 {

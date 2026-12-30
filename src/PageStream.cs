@@ -1,11 +1,52 @@
 using System;
 using System.Diagnostics;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Threading;
 
 namespace LumaPane
 {
+    // The two page workers may request the same cover at the same time.
+    // Keep only its final JPEG while they use it. Do not cache failures.
+    internal sealed class PageCover
+    {
+        private readonly CatalogCover cover;
+        private readonly object gate = new object();
+        private volatile byte[] packet;
+        internal bool HasPacket { get { return packet != null; } }
+
+        internal PageCover(CatalogCover item) { cover = item; }
+
+        internal ArraySegment<byte> Read()
+        {
+            lock (gate)
+            {
+                try
+                {
+                    if (packet == null)
+                    {
+                        // Only locally decoded pixels enter the page. Never
+                        // forward a file URL, original bytes or metadata.
+                        using (var bitmap = Pictures.ToBitmap(cover.Read(true)))
+                        using (var jpeg = new PageJpeg())
+                        using (var output = new MemoryStream(128 * 1024))
+                        {
+                            jpeg.Encode(bitmap, output);
+                            cover.Verify();
+                            packet = output.ToArray();
+                        }
+                    }
+                    else cover.Verify();
+                    return new ArraySegment<byte>(packet);
+                }
+                catch
+                {
+                    packet = null;
+                    throw;
+                }
+            }
+        }
+    }
+
     // One stream per explicitly started client, one frame in flight. The
     // background worker never reads the client: it accepts only an EngineWindow
     // from our renderer pool or the cover of a locally catalogued wallpaper.
@@ -60,9 +101,11 @@ namespace LumaPane
             internal Wallpaper Project;
             internal SurfaceLook Look;
             internal int Fps;
+            internal PageCover Cover;
             internal bool SameSource(Request next)
             {
-                return next != null && next.Window == Window && Project.Revision == next.Project.Revision &&
+                return next != null && next.Window == Window && next.Cover == Cover &&
+                    Project.Revision == next.Project.Revision &&
                     String.Equals(Project.Project, next.Project.Project, StringComparison.OrdinalIgnoreCase);
             }
         }
@@ -88,15 +131,16 @@ namespace LumaPane
             catch { view.Dispose(); throw; }
         }
 
-        internal void Update(Wallpaper project, EngineWindow live, Profile p)
+        internal void Update(Wallpaper project, EngineWindow live, Profile p, PageCover cover)
         {
-            if (!Active || project == null || !p.PageLayer || !p.Enabled || (!p.Still && live == null))
+            bool sourceReady = p.Still ? cover != null && live == null : cover == null && live != null;
+            if (!Active || project == null || !p.PageLayer || !p.Enabled || !sourceReady)
             {
                 Hide();
                 return;
             }
             var current = pending;
-            var next = new Request { Window=live, Project=project, Look=new SurfaceLook(p), Fps=p.PageFps };
+            var next = new Request { Window=live, Project=project, Look=new SurfaceLook(p), Fps=p.PageFps, Cover=cover };
             if (current != null && current.SameSource(next) && current.Look.Key==next.Look.Key && current.Fps==next.Fps) return;
             pending = next;
             changed.Set();
@@ -105,7 +149,7 @@ namespace LumaPane
         internal void Retune(Profile profile)
         {
             var p=pending;
-            if (p!=null) Update(p.Project,p.Window,profile);
+            if (p!=null) Update(p.Project,p.Window,profile,p.Cover);
         }
 
         internal void Hide()
@@ -113,18 +157,6 @@ namespace LumaPane
             if (pending == null) return;
             pending=null;
             changed.Set();
-        }
-
-        private static ArraySegment<byte> Cover(Wallpaper project)
-        {
-            // Always decode and re-encode. Never pass a file URL, metadata,
-            // executable project, original SVG, or untrusted HTML to a client.
-            using (var bitmap = Pictures.ToBitmap(Pictures.Read(project.Preview, 1920)))
-            using (var encoded = new MemoryStream())
-            {
-                bitmap.Save(encoded, ImageFormat.Jpeg);
-                return new ArraySegment<byte>(encoded.GetBuffer(),0,(int)encoded.Length);
-            }
         }
 
         private static void Release(ref PageFrames encoder, ref Request source)
@@ -205,12 +237,18 @@ namespace LumaPane
                         {
                             var jpeg = default(ArraySegment<byte>);
                             if (encoder != null) jpeg=encoder.Next();
-                            else if (!drawn) jpeg=Cover(req.Project);
+                            else if (!drawn) jpeg=req.Cover.Read();
+                            // Another page may have rejected this shared revision
+                            // while reattaching. Do not renew a stale canvas.
+                            else if (!req.Cover.HasPacket) throw new InvalidDataException();
 
-                            if (req!=pending || stopping) continue;
+                            // A slider edit can arrive while decoding a large
+                            // cover. Reuse these pixels for the same source;
+                            // the pending edit wakes the next Configure call.
+                            if (stopping || (req!=pending && !req.SameSource(pending))) continue;
                             if (jpeg.Count>0)
                             {
-                                if (!style.Present(jpeg)) lost=true;
+                                if (!style.Present(jpeg,encoder!=null)) lost=true;
                                 else if (stopping || !req.SameSource(pending))
                                 {
                                     Release(ref encoder, ref source);
@@ -254,7 +292,7 @@ namespace LumaPane
                         Release(ref encoder, ref source);
                         if (drawn) style.Hide();
                         drawn=false;
-                        problem="无法显示此壁纸，可改用静态封面";
+                        problem=req.Cover==null ? "无法显示此壁纸，可改用静态封面" : "无法读取静态封面，请刷新壁纸库";
                         changed.WaitOne(1800);
                     }
                 }

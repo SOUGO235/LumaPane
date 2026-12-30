@@ -24,6 +24,7 @@ const STATUS = {
 }
 const PAGE = { ...STATUS, page: 0, pages: 2, total: 7, items: [ITEM] }
 const REGIONS = { regionSide: 56, regionTop: 38, regionBottom: 54 }
+const PLAYBACK = { playbackSupported: true, volume: 35, muted: false, resolution: 1920, audioStatus: '引擎已连接' }
 
 function reply(data: unknown) {
   return { value: {
@@ -1081,4 +1082,140 @@ test('AbovePrompt quick button opens panel without running LumaPane during start
   expect(opened).toBe('lumapane')
   expect(runs).toBe(1)
   await bar.unmount()
+})
+
+test('desktop playback controls work without an active wallpaper and apply only explicit global changes', async ($, on) => {
+  const requests: any[] = []
+  const playback = { ...PLAYBACK }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'library') return reply({ ...PAGE, ...playback, pages: 1, total: 0, items: [] })
+    if (req.action === 'audio') {
+      if ('muted' in req) {
+        playback.muted = req.muted
+        if (!req.muted && playback.volume === 0) playback.volume = 61
+      } else {
+        playback.volume = req.volume
+        playback.muted = req.volume === 0
+      }
+      playback.audioStatus = playback.muted ? '已静音' : '引擎已连接'
+    }
+    if (req.action === 'quality') playback.resolution = req.resolution
+    return reply({ ok: true, ...playback })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ key: 'volume' }))?.props.value).toBe('35')
+  expect((await ui.find({ key: 'mute' }))?.text).toBe('静音')
+  expect((await ui.find({ key: 'resolution' }))?.props.value).toBe('1920')
+  expect((await ui.find({ key: 'resolution' }))?.props.options.map(o => o.label)).toEqual(['720p', '1080p', '1440p', '4K'])
+  expect(await ui.find({ type: 'Text', text: /整个 Wallpaper Engine.*桌面.*所有 LumaPane 壁纸/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '引擎已连接' })).toBeDefined()
+  expect(await ui.find({ key: 'apply' })).toBeUndefined()
+  await ui.input({ key: 'volume', kind: 'change', text: '72' })
+  expect(requests.map(req => req.action)).toEqual(['library'])
+  await ui.input({ key: 'volume', text: '0' })
+  expect((await ui.find({ key: 'mute' }))?.text).toBe('解除静音')
+  expect(await ui.find({ type: 'Text', text: '已静音' })).toBeDefined()
+  await ui.press({ key: 'mute' })
+  expect((await ui.find({ key: 'volume' }))?.props.value).toBe('61')
+  await ui.press({ key: 'volume-more' })
+  await ui.press({ key: 'mute' })
+  expect((await ui.find({ key: 'volume' }))?.props.value).toBe('66')
+  await ui.press({ key: 'volume-less' })
+  expect((await ui.find({ key: 'mute' }))?.text).toBe('静音')
+  await ui.input({ key: 'volume', kind: 'change', text: '98' })
+  await ui.press({ key: 'volume-more' })
+  expect((await ui.find({ key: 'volume' }))?.props.value).toBe('100')
+  const widths = [3840, 1280, 2560, 1920]
+  for (const width of widths) {
+    await ui.select({ key: 'resolution', value: String(width) })
+    expect((await ui.find({ key: 'resolution' }))?.props.value).toBe(String(width))
+  }
+  expect(requests.slice(1)).toEqual([
+    ...[{ volume: 0 }, { muted: false }, { volume: 66 }, { muted: true }, { volume: 61 }, { volume: 100 }]
+      .map(patch => ({ action: 'audio', target: 'claude', ...patch })),
+    ...widths.map(resolution => ({ action: 'quality', target: 'claude', resolution }))
+  ])
+  await ui.unmount()
+})
+
+test('narrow terminals retain wallpaper edits, pause and the selected target during audio and 4K changes', async ($, on) => {
+  const writes: any[] = []
+  const playback = { ...PLAYBACK }
+  const status = { ...STATUS, enabled: true, active: ID, paused: true }
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status, ...playback })
+    writes.push(req)
+    if (req.action === 'audio') {
+      playback.volume = req.volume
+      playback.muted = req.volume === 0
+    }
+    if (req.action === 'quality') playback.resolution = req.resolution
+    return reply({ ...status, ...playback })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 28 } })
+  await ui.input({ key: 'strength', kind: 'change', text: '42' })
+  await ui.input({ key: 'volume', kind: 'change', text: '3' })
+  await ui.select({ key: 'resolution', value: '3840' })
+  await ui.press({ key: 'volume-less' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('42')
+  expect((await ui.find({ key: 'mute' }))?.text).toBe('解除静音')
+  expect(await ui.find({ key: 'resume' })).toBeDefined()
+  await ui.select({ key: 'target', value: 'claude' })
+  expect((await ui.find({ key: 'resolution' }))?.props.value).toBe('3840')
+  expect((await ui.find({ key: 'volume' }))?.props.value).toBe('0')
+  await ui.input({ key: 'volume', text: '25' })
+  expect(writes).toEqual([
+    { action: 'quality', target: 'terminal', resolution: 3840 },
+    { action: 'audio', target: 'terminal', volume: 0 },
+    { action: 'audio', target: 'claude', volume: 25 }
+  ])
+  await ui.unmount()
+})
+
+test('invalid playback data and unconfirmed requests never display invented host settings', async ($, on) => {
+  let host: any = {}
+  const writes: any[] = []
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...host })
+    writes.push(req)
+    if (req.action === 'quality') return reply({ ok: true, playbackSupported: true })
+    return reply({ ok: false, message: '无法调节引擎音量' })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'mute' })).toBeUndefined()
+  for (const malformed of [{ playbackSupported: false }, { playbackSupported: 1 }, { muted: 0 },
+    { volume: '30' }, { volume: -1 }, { volume: 101 }, { volume: 3.5 }, { resolution: '3840' }, { resolution: 4000 }]) {
+    host = { ...PLAYBACK, ...malformed }
+    await ui.press({ key: 'refresh' })
+    for (const key of ['volume', 'mute', 'resolution']) expect(await ui.find({ key })).toBeUndefined()
+  }
+  host = { ...PLAYBACK, audioStatus: 'file:///private' }
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /private/ })).toBeUndefined()
+  for (const text of ['-1', '101', '10.5', '1e2', '', '90%']) await ui.input({ key: 'volume', text })
+  expect(await ui.find({ type: 'Text', text: /音量需为 0 至 100/ })).toBeDefined()
+  expect(writes).toEqual([])
+  await ui.input({ key: 'volume', text: '20' })
+  expect(await ui.find({ type: 'Text', text: '无法调节引擎音量' })).toBeDefined()
+  expect((await ui.find({ key: 'volume' }))?.props.value).toBe('35')
+  await ui.press({ key: 'mute' })
+  expect((await ui.find({ key: 'mute' }))?.text).toBe('静音')
+  await ui.select({ key: 'resolution', value: '3840' })
+  expect(await ui.find({ type: 'Text', text: /未收到有效的播放设置/ })).toBeDefined()
+  expect(await ui.find({ key: 'resolution' })).toBeUndefined()
+  expect(writes.length).toBe(3)
+  await ui.unmount()
 })

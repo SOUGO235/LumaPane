@@ -119,7 +119,7 @@ namespace LumaPane.Tests
                 Resource(Path.Combine(f.AgPath, AgSkill), "LumaPane.antigravity.skills.lumapane.SKILL.md");
                 var manifest = new JavaScriptSerializer().DeserializeObject(
                     File.ReadAllText(Path.Combine(f.AgPath, "plugin.json"))) as Dictionary<string, object>;
-                Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == "0.2.2" &&
+                Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == "0.2.3" &&
                     ((object[])manifest["suggestedPrompts"]).Contains("/lumapane"), "picker entry prompt and version");
                 string skill = File.ReadAllText(Path.Combine(f.AgPath, AgSkill)).Replace("\r\n", "\n");
                 Check(skill.StartsWith("---\nname: lumapane\ndescription: ", StringComparison.Ordinal) &&

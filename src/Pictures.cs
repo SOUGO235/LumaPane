@@ -40,6 +40,19 @@ namespace LumaPane
 
         internal static BitmapSource Read(string path, int width)
         {
+            return Read(path, width, PixelLimit);
+        }
+
+        // Preserve portrait and square art without stretching it to 16:9.
+        // A cover can use one UHD frame's pixels at most, even if both axes
+        // of the source are 3840 or larger. Never upscale a small preview.
+        internal static BitmapSource Cover(string path, int width)
+        {
+            return Read(path, Math.Min(width, 3840), 3840L * 2160);
+        }
+
+        private static BitmapSource Read(string path, int width, long maxPixels)
+        {
             if (String.IsNullOrWhiteSpace(path) || width < 1) return null;
             try
             {
@@ -56,6 +69,12 @@ namespace LumaPane
                     int w = first.PixelWidth, h = first.PixelHeight;
                     if (!ValidSize(w, h) || (long)w * h * first.Format.BitsPerPixel > PixelLimit * 32) return null;
                     Size size = Fit(new Size(w, h), new Size(width, width));
+                    long pixels = (long)size.Width * size.Height;
+                    if (pixels > maxPixels)
+                    {
+                        double scale = Math.Sqrt((double)maxPixels / pixels);
+                        size = new Size(Math.Max(1, (int)(size.Width * scale)), Math.Max(1, (int)(size.Height * scale)));
+                    }
                     file.Position = 0;
                     var image = new BitmapImage();
                     image.BeginInit();
@@ -70,7 +89,8 @@ namespace LumaPane
                     // decoding worker before handing it back to the WPF thread.
                     image.CacheOption = BitmapCacheOption.OnLoad;
                     image.EndInit();
-                    if (!ValidSize(image.PixelWidth, image.PixelHeight) || !image.CanFreeze) return null;
+                    if (!ValidSize(image.PixelWidth, image.PixelHeight) ||
+                        (long)image.PixelWidth * image.PixelHeight > maxPixels || !image.CanFreeze) return null;
                     image.Freeze();
                     return image;
                 }
@@ -145,16 +165,82 @@ namespace LumaPane
         }
     }
 
+    // One entry per selected project revision and resolution in the renderer
+    // pool. A page-only selection needs neither a Form nor a persistent bitmap.
+    internal sealed class CatalogCover
+    {
+        private readonly string project, source, dependency, revision, preview;
+        private readonly bool uhd;
+        private readonly object gate = new object();
+        private WeakReference<BitmapSource> image;
+        private int imageLimit;
+        private WeakReference<PageCover> page;
+
+        internal CatalogCover(Wallpaper item, int width)
+        {
+            project = item.Project;
+            source = item.Source;
+            dependency = item.DependencyProject;
+            revision = item.Revision;
+            preview = item.Preview;
+            uhd = width == 3840;
+        }
+
+        // Only the coordinator requests a page lease. Its lifetime follows the
+        // active page streams, even when an ordinary overlay keeps this entry.
+        internal PageCover ForPage()
+        {
+            PageCover result;
+            if (page == null || !page.TryGetTarget(out result))
+            {
+                result = new PageCover(this);
+                page = new WeakReference<PageCover>(result);
+            }
+            return result;
+        }
+
+        internal void Verify()
+        {
+            var fresh = Library.Inspect(project, source, dependency);
+            if (String.IsNullOrEmpty(revision) || fresh.Revision != revision || String.IsNullOrEmpty(preview) ||
+                !String.Equals(fresh.Preview, preview, StringComparison.OrdinalIgnoreCase))
+            {
+                lock (gate) image = null;
+                throw new InvalidDataException("壁纸封面已变化，请刷新壁纸库。");
+            }
+        }
+
+        internal BitmapSource Read(bool forPage)
+        {
+            int limit = uhd ? 3840 : forPage ? 1920 : 2560;
+            // A frozen WIC image can serve an overlay and a page concurrently.
+            // Hold it weakly so neither consumer pins a second UHD pixel buffer.
+            lock (gate)
+            {
+                Verify();
+                BitmapSource bitmap;
+                if (imageLimit == limit && image != null && image.TryGetTarget(out bitmap)) return bitmap;
+                bitmap = Pictures.Cover(preview, limit);
+                if (bitmap == null) throw new InvalidDataException("项目没有可读取的本地封面。");
+                // PageCover checks again after the JPEG encode. An overlay
+                // publishes this image directly, so check its revision now.
+                if (!forPage) Verify();
+                imageLimit = limit;
+                image = new WeakReference<BitmapSource>(bitmap);
+                return bitmap;
+            }
+        }
+    }
+
     // Preview-only mode never launches code, video or a browser from a project.
     internal sealed class StillWindow : Form
     {
         private readonly Bitmap image;
         internal Bitmap Original { get { return image; } }
-        internal StillWindow(Wallpaper wallpaper)
+        internal StillWindow(Wallpaper wallpaper, int width = 2560) : this(new CatalogCover(wallpaper, width)) { }
+        internal StillWindow(CatalogCover cover)
         {
-            var fresh = Library.Inspect(wallpaper.Project, wallpaper.Source, wallpaper.DependencyProject);
-            var img = Pictures.Read(fresh.Preview, 2560);
-            if (img == null) throw new InvalidDataException("项目没有可读取的本地封面。");
+            var img = cover.Read(false);
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             FormBorderStyle = FormBorderStyle.None;

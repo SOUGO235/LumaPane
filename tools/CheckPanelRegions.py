@@ -1,13 +1,13 @@
-"""Exercise the panel handshake and region controls in an isolated, offline MCP host.
+"""Exercise the panel handshake, region and playback controls in an isolated, offline MCP host.
 
 Run python tools/CheckPanelRegions.py [--chromium PATH] with Python 3,
 Playwright and a locally installed Chromium-family browser. The fake host
 uses in-memory fixtures. It never connects to the desktop clients, reads
-a wallpaper library, opens a saved browser profile or records images.
+a wallpaper library, opens a saved browser profile, records images or changes audio.
 
 离线自检需 Python 3、Playwright 和本机 Chromium、Chrome 或 Edge。
 运行 python tools/CheckPanelRegions.py，可用 --chromium 指定浏览器程序。
-测试在临时浏览器环境内模拟面板，不读取已有配置、壁纸库或会话，不截图。
+测试在临时浏览器环境内模拟面板，不读取已有配置、壁纸库或会话，不截图或更改音量。
 """
 
 import argparse
@@ -46,6 +46,11 @@ HOST = r"""
         regionSide: 13, regionTop: 24, regionBottom: 90, darkBase: false,
         panelOpacity: 44, baseHidden: false
     };
+    if (scenario === "playback") Object.assign(profile, {
+        playbackSupported: true, volume: 28, muted: true, resolution: 1920,
+        audioStatus: "模拟音频，未连接实际引擎"
+    });
+    if (scenario === "queue") profile.baseMode = false;
     const frame = document.createElement("iframe");
     window.calls = [];
     window.events = [];
@@ -53,6 +58,7 @@ HOST = r"""
     window.dropMetadata = false;
     window.rejectNext = false;
     window.delayNext = false;
+    window.holdAction = "";
     addEventListener("message", event => {
         const d = event.data;
         if (event.source !== frame.contentWindow) return;
@@ -95,6 +101,16 @@ HOST = r"""
             return send({_meta: {lumapane: {ok: false, message: "TEST-DECLINED"}}});
         }
         const terminal = arg.target === "terminal";
+        if (arg.action === "quality") profile.resolution = arg.resolution;
+        if (arg.action === "audio") {
+            if ("volume" in arg) {
+                profile.volume = arg.volume;
+                profile.muted = arg.volume === 0;
+            } else profile.muted = arg.muted;
+        }
+        if (arg.action === "pause" || arg.action === "resume")
+            profile.paused = arg.action === "pause";
+        if (arg.action === "clear") Object.assign(profile, {enabled: false, active: ""});
         if (!terminal) {
             if (arg.action === "apply") profile.active = arg.id;
             for (const key of fields) if (key in arg) profile[key] = arg[key];
@@ -118,9 +134,11 @@ HOST = r"""
             window.releaseStatus = reply;
             return;
         }
-        if (window.delayNext && arg.action === "base") {
+        if (window.holdAction === arg.action || (window.delayNext && arg.action === "base")) {
+            window.holdAction = "";
             window.delayNext = false;
-            window.flush = reply;
+            window.flush = patch => send({_meta: {lumapane: {...data, ...patch}}});
+            window.failDeferred = () => send({content: []});
         } else reply();
     });
     frame.style = "width:100vw;height:1120px;border:0";
@@ -181,6 +199,12 @@ class Picker:
 
     def next_call(self, previous):
         self.page.wait_for_function("count => calls.length > count", arg=previous)
+
+    def hold(self, action):
+        self.page.evaluate("action => { window.flush = null; window.holdAction = action; }", action)
+
+    def wait_held(self):
+        self.page.wait_for_function("!!window.flush")
 
     def refresh(self, change):
         previous = self.count()
@@ -328,6 +352,7 @@ def check_connection(context, host, scenario):
 
 
 def check_layout(panel):
+    expect(panel.element("playback")).to_be_hidden()
     for key, value in zip(REGIONS, (13, 24, 90)):
         expect(panel.element(key)).to_have_value(str(value))
         expect(panel.element(key + "-value")).to_have_text(f"{value}%")
@@ -443,21 +468,219 @@ def check_page_mode(panel):
     check(panel.release("sidebar", 78, "surface")["sidebar"] == 78, "Page slider not committed")
 
 
-def exercise(context, host):
+def check_playback(panel):
+    page, el = panel.page, panel.element
+    expect(el("playback-summary")).to_have_text("静音 · 1080p")
+    el("playback").locator("summary").click()
+    expect(el("playback-info")).to_contain_text("包括桌面壁纸")
+    expect(el("audio-status")).to_contain_text("模拟音频")
+    expect(el("volume")).to_have_value("28")
+    check(panel.count() == 1, "Showing global controls must not open the library")
+    for width in (275, 320, 760):
+        page.set_viewport_size({"width": width, "height": 900})
+        check(panel.frame.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+              f"Playback controls overflow at {width}px")
+
+    def check_call(action, key, value, target=panel.host):
+        request = page.evaluate("calls.at(-1)")
+        check(set(request) == {"target", "action", "nonce", key}, "Unexpected global playback fields")
+        check(request["action"] == action and request["target"] == target and request[key] == value,
+              "Incorrect playback request")
+
+    panel.adjust(volume=47)
+    panel.adjust(volume=71)
+    expect(el("volume-value")).to_have_text("71%")
+    check(panel.count() == 1, "Dragging volume changed audio before release")
+    panel.hold("audio")
+    el("volume").dispatch_event("change")
+    panel.wait_held()
+    expect(el("quality")).to_be_disabled()
+    expect(el("mute")).to_be_disabled()
+    el("volume").dispatch_event("change")
+    page.evaluate("flush()")
+    expect(el("mute")).to_have_text("静音")
+    check(panel.count() == 2, "Volume release was sent twice")
+    check_call("audio", "volume", 71)
+    for muted in (True, False):
+        el("mute").click()
+        expect(el("mute")).to_have_attribute("aria-pressed", str(muted).lower())
+        check_call("audio", "muted", muted)
+    for volume in (0, 100):
+        panel.release("volume", volume, "audio")
+        check_call("audio", "volume", volume)
+        expect(el("mute")).to_have_attribute("aria-pressed", str(volume == 0).lower())
+    for width in (1280, 1920, 2560, 3840):
+        previous = panel.count()
+        el("quality").select_option(str(width))
+        panel.next_call(previous)
+        expect(el("quality")).to_be_enabled()
+        check_call("quality", "resolution", width)
+    expect(el("playback-summary")).to_have_text("100% · 4K")
+    # A slow read-back is polled with status only. A newer gesture always wins.
+    before = panel.count()
+    panel.hold("audio")
+    el("mute").click()
+    panel.wait_held()
+    page.evaluate("""() => {
+        profile.audioState = 'verified'; profile.audioStatus = 'Mixer confirmed';
+        flush({audioState: 'pending', audioStatus: 'Waiting for mixer'});
+    }""")
+    expect(el("audio-status")).to_have_text("Waiting for mixer")
+    expect(el("audio-status")).to_have_text("Mixer confirmed")
+    check(page.evaluate("n => calls.slice(n).map(c => c.action)", before) == ["audio", "status"],
+          "A pending mixer change was replayed")
+    el("mute").click()
+    expect(el("mute")).to_have_text("静音")
+    expect(el("volume")).to_have_value("100")
+    page.evaluate("window.rejectNext = true")
+    panel.release("volume", 61, "audio")
+    expect(el("volume")).to_have_value("100")
+    expect(el("volume-value")).to_have_text("100%")
+    page.evaluate("window.rejectNext = true")
+    el("quality").select_option("1280")
+    expect(el("quality")).to_have_value("3840")
+    el("mode").select_option("terminal")
+    expect(el("mute")).to_be_enabled()
+    el("mute").click()
+    expect(el("mute")).to_have_text("取消静音")
+    check_call("audio", "muted", True, "terminal")
+    # Missing metadata after a write must never cause a replay on reconnect.
+    before = panel.count()
+    page.evaluate("window.dropMetadata = true")
+    el("mute").click()
+    expect(el("browse")).to_have_text("重新连接")
+    expect(el("playback")).to_be_hidden()
+    el("browse").click()
+    expect(el("playback")).to_be_visible()
+    check(page.evaluate("n => calls.slice(n).map(c => c.action)", before) == ["audio", "status"],
+          "Reconnecting replayed an audio change")
+    el("browse").click()
+    expect(el("wall")).to_be_visible()
+    panel.refresh("profile.playbackSupported = false")
+    expect(el("playback")).to_be_hidden()
+
+
+def check_delayed_edits(panel):
+    page, el = panel.page, panel.element
+    el("browse").click()
+    expect(el("opacity-controls")).to_be_visible()
+
+    def drag(value):
+        el("level").evaluate("""(e,value) => {
+            e.value = value;
+            for (const event of ["input", "change"]) e.dispatchEvent(new Event(event, {bubbles: true}));
+        }""", value)
+
+    def queue_edit():
+        before = panel.count()
+        panel.hold("opacity")
+        drag(30)
+        panel.wait_held()
+        drag(52)
+        return before
+
+    def inspect(before, expected, values):
+        calls = page.evaluate("n => calls.slice(n)", before)
+        check([c["action"] for c in calls] == expected, f"Unexpected delayed sequence: {calls}")
+        edits = [c for c in calls if c["action"] == "opacity"]
+        check([c["strength"] for c in edits] == values and all(c["id"] == "1" * 64 for c in edits),
+              "Lost, duplicated or misdirected slider update")
+
+    for trigger, follow in (("pause", ["pause"]), ("favorite", ["favorite", "library"]),
+                            ("refresh", ["library"]), ("card", []), ("hide", ["status"])):
+        before = queue_edit()
+        if trigger == "card":
+            el("cards").locator(".tile").nth(1).click()
+        elif trigger == "favorite":
+            el("cards").locator(".heart").nth(1).click()
+        else:
+            el(trigger).click()
+        if trigger == "pause":
+            page.wait_for_timeout(500)
+        inspect(before, ["opacity"], [30])
+        page.evaluate("flush()")
+        page.wait_for_function("n => calls.length >= n", arg=before + 2 + len(follow))
+        expect(el("pause")).to_be_enabled()
+        expect(el("cards")).to_have_attribute("aria-busy", "false")
+        inspect(before, ["opacity", "opacity", *follow], [30, 52])
+        if trigger == "pause":
+            el("pause").click()
+            expect(el("pause")).to_have_text("暂停全部")
+        if trigger == "card":
+            expect(el("chosen")).to_have_text("Item2")
+            el("cards").locator(".tile").first.click()
+        if trigger == "hide":
+            el("browse").click()
+            expect(el("wall")).to_be_visible()
+
+    # An outstanding library response belongs to the previous gallery. It
+    # cannot mark the new connection as stale, even when metadata is missing.
+    panel.hold("library")
+    el("refresh").click()
+    panel.wait_held()
+    el("hide").click()
+    expect(el("status")).to_have_text("引擎已连接")
+    expect(el("browse")).to_be_enabled()
+    page.evaluate("failDeferred()")
+    el("browse").click()
+    expect(el("wall")).to_be_visible()
+    expect(el("status")).to_have_text("引擎已连接")
+
+    # Overriding operations carry their own values and cancel pending edits.
+    for trigger in ("apply", "reset"):
+        before = queue_edit()
+        el(trigger).click()
+        page.evaluate("flush()")
+        page.wait_for_function("n => calls.length >= n", arg=before + 3)
+        expect(el("cards")).to_have_attribute("aria-busy", "false")
+        inspect(before, ["opacity", "apply" if trigger == "apply" else "clear", "library"], [30])
+    panel.refresh("Object.assign(profile, {enabled: true, active: '1'.repeat(64)})")
+    for patch in ("{active: '2'.repeat(64)}", "{baseAllowed: false}", "{enabled: false}"):
+        before = queue_edit()
+        el("pause").click()
+        page.evaluate(f"flush({patch})")
+        expect(el("pause")).to_be_enabled()
+        inspect(before, ["opacity"], [30])
+        panel.refresh("profile.baseAllowed = true")
+    before = queue_edit()
+    el("pause").click()
+    page.evaluate("failDeferred()")
+    expect(el("browse")).to_have_text("重新连接")
+    inspect(before, ["opacity"], [30])
+    el("browse").click()
+    expect(el("status")).to_have_text("引擎已连接")
+    el("browse").click()
+    expect(el("wall")).to_be_visible()
+    before = queue_edit()
+    el("pause").click()
+    page.evaluate("""document.querySelector("iframe").contentWindow.postMessage({
+        jsonrpc: "2.0", id: 300, method: "ui/resource-teardown", params: {}
+    }, "*")""")
+    page.wait_for_function("!!window.tornDown")
+    page.evaluate("flush()")
+    inspect(before, ["opacity"], [30])
+
+
+def exercise(context, host, scenario="normal"):
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
-        panel = Picker(page, host)
-        check_layout(panel)
-        check_live(panel)
-        check_draft(panel)
-        check_fallback(panel)
-        check_page_mode(panel)
+        panel = Picker(page, host, scenario)
+        if scenario == "playback":
+            check_playback(panel)
+        elif scenario == "queue":
+            check_delayed_edits(panel)
+        else:
+            check_layout(panel)
+            check_live(panel)
+            check_draft(panel)
+            check_fallback(panel)
+            check_page_mode(panel)
         for request in page.evaluate("calls"):
             check(READ_ONLY.isdisjoint(request), "Panel tried to change a desktop-only setting")
         check(not errors, f"Panel errors: {errors}")
-        print(f"PASS {host} ({panel.count()} simulated calls)")
+        print(f"PASS {host} {scenario} ({panel.count()} simulated calls)")
     finally:
         page.close()
 
@@ -487,7 +710,8 @@ def main():
                 for scenario in ("blocked", "delay", "empty", "hold", "incomplete", "alternate"):
                     check_connection(context, host, scenario)
                 print(f"PASS {host} handshake, fallback, timeout and reconnect")
-                exercise(context, host)
+                for scenario in ("normal", "playback", "queue"):
+                    exercise(context, host, scenario)
                 check(not requests, "The panel attempted a network request")
             context.close()
         finally:

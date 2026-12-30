@@ -55,6 +55,27 @@ svg {width:17px;height:17px;display:block;stroke:currentColor;fill:none;stroke-w
 #entry svg {width:34px;height:34px;margin:0 auto 14px;stroke-width:1.35;color:var(--blue)}
 #entry p {max-width:330px;margin:7px auto 18px;line-height:1.75}
 #entry #fallback {margin:14px auto 0}
+#playback {margin-top:14px;border-radius:13px;border:1px solid var(--line);background:var(--surface);overflow:hidden}
+#playback summary {cursor:pointer;display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;
+  padding:11px 14px;font-size:13px;font-weight:600;list-style:none}
+#playback summary::-webkit-details-marker {display:none}
+#playback summary::after {content:"";width:6px;height:6px;border:solid var(--quiet);border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);margin:0 2px 3px 0}
+#playback[open] summary::after {transform:rotate(225deg);margin-top:5px}
+#playback summary:focus-visible {outline-offset:-3px}
+#playback-summary {margin-left:auto;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--quiet)}
+#playback-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:2px 14px 13px}
+#volume-row {display:grid;grid-template-columns:auto minmax(0,1fr) 3.1em auto;align-items:center;gap:8px}
+#volume {display:block;margin:0}
+#volume-value {font-weight:600;font-variant-numeric:tabular-nums;color:var(--blue);text-align:right}
+#mute,#quality {background:var(--soft);border-radius:8px;font-size:12px;padding:6px 9px}
+#mute {min-width:5.5em}
+#mute[aria-pressed="true"] {background:var(--tint);color:var(--blue)}
+#quality {font-variant-numeric:tabular-nums;min-width:6em}
+#playback-note {border-top:1px solid var(--line);padding:10px 14px 12px}
+#audio-status {margin-top:4px;color:var(--quiet);overflow-wrap:anywhere}
+@media (min-width:600px) {#playback-fields {grid-template-columns:minmax(0,1fr) auto;gap:28px}}
+@media (max-width:320px) {#playback-fields {padding:2px 10px 10px}#volume-row {gap:5px}#playback summary {font-size:12px;gap:5px;padding:10px}}
 #entry button {min-width:min(215px,100%)}
 #wall {display:grid;gap:24px;margin-top:21px}
 .head {margin-bottom:13px;gap:6px}
@@ -240,6 +261,29 @@ footer button {font-size:12px;color:var(--quiet)}
     <button id="pause" class="ghost" disabled>暂停全部</button>
   </header>
   <div id="notice" aria-live="polite" hidden></div>
+  <details id="playback" hidden>
+    <summary>Wallpaper Engine 播放<span id="playback-summary"></span></summary>
+    <div id="playback-fields">
+      <div id="volume-row">
+        <label for="volume">音量</label>
+        <input type="range" id="volume" min="0" max="100" step="1" aria-describedby="playback-info audio-status">
+        <output id="volume-value" for="volume"></output>
+        <button id="mute" type="button" aria-describedby="playback-info audio-status">静音</button>
+      </div>
+      <label class="row spread" for="quality">全局渲染精度
+        <select id="quality" aria-describedby="playback-info">
+          <option value="1280">720p</option>
+          <option value="1920">1080p</option>
+          <option value="2560">1440p</option>
+          <option value="3840">4K</option>
+        </select>
+      </label>
+    </div>
+    <div id="playback-note" class="sub">
+      <p id="playback-info">音量和静音影响整个 Wallpaper Engine，包括桌面壁纸。调至 0% 即静音，调高音量会取消静音。渲染精度对所有 LumaPane 客户端生效。</p>
+      <p id="audio-status" role="status"></p>
+    </div>
+  </details>
   <p id="page-wait" class="sub warn" role="status" hidden>正在等待页面分层。可以先保存壁纸，再到桌面版 __LUMAPANE_LABEL__ 页选择「分层启动」或「改用兼容模式」，然后刷新面板。</p>
   <section id="entry">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="m3 15 5-5 5 5 3-3 5 4M8 21h8"/><circle cx="16" cy="8" r="1"/></svg>
@@ -415,7 +459,7 @@ footer button {font-size:12px;color:var(--quiet)}
   let nextId=0, closed=false, bridgeReady=false, connected=false, initPending=false, origin=null, timer, toast;
   let target=host, prefs={}, page=0, pages=1, filter="all", fit="cover", lastStill=false;
   let chosen=null, entries=[], generation=0, busy=false, nextQuery=null, querying=false;
-  let liveEpoch=0, liveTimer=null, liveFlight=null;
+  let liveEpoch=0, liveTimer=null, liveFlight=null, afterEdits=null;
   const queued=new Map();
   const codexLayers=host==="codex";
   for(const key of ["bubble-control","tools-control","prism-bubble","prism-tools"]) $(key).hidden=!codexLayers;
@@ -423,6 +467,8 @@ footer button {font-size:12px;color:var(--quiet)}
   if(codexLayers) surfaceSliders.push("toolsOpacity");
   const regionSliders=["regionSide","regionTop","regionBottom"];
   const frameRates=Array.from($("fps").options,option=>Number(option.value));
+  const resolutions=Array.from($("quality").options,option=>Number(option.value));
+  let playback=null, volumeDraft=null, audioCheck;
   const frameRate=value=>frameRates.includes(value)?value:30;
   const settings={
     opacity:{keys:["strength"],edits:0,delay:210,read:()=>({strength:Number($("level").value)}),
@@ -481,7 +527,7 @@ footer button {font-size:12px;color:var(--quiet)}
         pending.delete(id);
         reject(new LinkError(method==="ui/initialize"?"客户端未响应连接请求。":"本机响应超时，请检查插件是否仍在运行。"));
       },timeout);
-      pending.set(id,{resolve,reject,expire});
+      pending.set(id,{resolve,reject,expire,catalog:params.arguments?.action==="library"});
       if(!send({id,method,params})) {
         pending.delete(id);clearTimeout(expire);
         reject(new LinkError("请从 "+label+" 的插件入口打开面板。"));
@@ -490,6 +536,7 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   async function invoke(action,args={}) {
     if(!bridgeReady || (!connected && action!=="status")) throw new Error("请先重新连接。");
+    const epoch=liveEpoch, serial=generation;
     try {
       const reply=await rpc("tools/call",{name:"lumapane_view",arguments:{nonce,action,target,...args}},
         action==="status"?12000:24000);
@@ -502,7 +549,8 @@ footer button {font-size:12px;color:var(--quiet)}
         throw new LinkError("未收到完整的插件状态，请检查插件版本。");
       return data;
     } catch(e) {
-      if(connected && e instanceof LinkError) disconnected(e.message);
+      if(connected && e instanceof LinkError && epoch===liveEpoch &&
+         (action!=="library" || serial===generation)) disconnected(e.message);
       throw e;
     }
   }
@@ -519,9 +567,79 @@ footer button {font-size:12px;color:var(--quiet)}
       if(chosen && layered()) detail();
     }
   }
+  function previewVolume(value) {
+    $("volume-value").textContent=value+"%";
+    $("volume").setAttribute("aria-valuetext",value+"%");
+  }
+  function showPlayback(data) {
+    clearTimeout(audioCheck);
+    const supported=data?.playbackSupported===true && Number.isInteger(data.volume) &&
+      data.volume>=0 && data.volume<=100 && typeof data.muted==="boolean" && resolutions.includes(data.resolution);
+    $("playback").hidden=!supported;
+    if(!supported) {
+      playback=null;volumeDraft=null;
+      $("playback").open=false;
+      return;
+    }
+    const {volume,muted,resolution}=data;
+    const audioStatus=typeof data.audioStatus==="string"?data.audioStatus:"";
+    // The last confirmed values are independent of the selected project.
+    // Do not keep the catalog (or its thumbnails) here.
+    playback={playbackSupported:true,volume,muted,resolution,audioStatus};
+    $("volume").value=volumeDraft ?? volume;
+    previewVolume(volumeDraft ?? volume);
+    $("mute").textContent=muted?"取消静音":"静音";
+    $("mute").setAttribute("aria-pressed",String(muted));
+    $("quality").value=String(resolution);
+    $("playback-summary").textContent=(muted?"静音":volume+"%")+" · "+$("quality").selectedOptions[0].textContent;
+    $("audio-status").textContent=audioStatus;
+    $("audio-status").hidden=!audioStatus;
+  }
+  function canPlayEdit() {
+    return playback && connected && !closed && !busy && !afterEdits;
+  }
+  // A busy engine may acknowledge a change before the mixer has a reading.
+  // Recheck only that gesture, never send it twice or overwrite a newer edit.
+  function confirmAudio(attempt=0) {
+    const saved=playback, serial=generation, app=target;
+    const current=()=>canPlayEdit() && saved===playback && app===target &&
+      volumeDraft===null && serial===generation;
+    audioCheck=setTimeout(async()=>{
+      if(!current()) return;
+      try {
+        const data=await invoke("status");
+        if(!current() || !data.playbackSupported) return;
+        showPlayback(data);
+        if(data.audioState==="pending" && attempt<1) confirmAudio(attempt+1);
+      } catch { /* Keep the acknowledged setting. A bridge failure is handled by invoke. */ }
+    },attempt===0?1100:2100);
+  }
+  $("volume").oninput=()=>{
+    if(!canPlayEdit()) return;
+    volumeDraft=Number($("volume").value);
+    previewVolume(volumeDraft);
+  };
+  $("volume").onchange=()=>{
+    if(!canPlayEdit()) return;
+    const volume=Number($("volume").value);
+    volumeDraft=null;
+    if(volume!==playback.volume || playback.muted!==(volume===0)) mutate("audio",{volume});
+  };
+  $("mute").onclick=()=>{
+    if(canPlayEdit()) mutate("audio",{muted:!playback.muted});
+  };
+  $("quality").onchange=()=>{
+    const resolution=Number($("quality").value);
+    if(canPlayEdit() && resolutions.includes(resolution) && resolution!==playback.resolution)
+      mutate("quality",{resolution});
+  };
+  function invalidateCatalog(){
+    ++generation; clearTimeout(timer); nextQuery=null;
+    cancelRequests(true);
+  }
   function clearGallery(){
     cancelLive();
-    ++generation; clearTimeout(timer); nextQuery=null;
+    invalidateCatalog();
     entries=[]; chosen=null; $("cards").replaceChildren(); $("preview-art").replaceChildren();
     $("preview").className="";
     $("search").value=""; $("chosen").textContent=""; $("chosen").title="";
@@ -529,9 +647,12 @@ footer button {font-size:12px;color:var(--quiet)}
     $("page-wait").hidden=true;
     filter="all"; page=0; $("inspector").hidden=true;
   }
-  function cancelRequests(){
-    for(const r of pending.values()){clearTimeout(r.expire);r.reject(new Error("本次连接已结束。"));}
-    pending.clear();
+  function cancelRequests(catalogOnly=false){
+    for(const [id,r] of pending) {
+      if(catalogOnly && !r.catalog) continue;
+      clearTimeout(r.expire);pending.delete(id);
+      r.reject(new Error("本次请求已取消。"));
+    }
   }
   function disconnected(reason){
     if(closed) return;
@@ -539,6 +660,7 @@ footer button {font-size:12px;color:var(--quiet)}
     clearGallery();
     cancelRequests();
     prefs={};
+    showPlayback(null);
     lock(false);
     $("status").className="sub warn";
     $("status").textContent="连接中断";
@@ -567,6 +689,7 @@ footer button {font-size:12px;color:var(--quiet)}
       clearGallery();
       if(d.id!=null) send({id:d.id,result:{}});
       closed=true;connected=false;bridgeReady=false;
+      showPlayback(null);
       cancelRequests();lock(true);
       $("status").textContent="面板已关闭";
       $("status").className="sub";
@@ -627,6 +750,21 @@ footer button {font-size:12px;color:var(--quiet)}
     ++liveEpoch;
     clearTimeout(liveTimer);
     queued.clear();
+    if(afterEdits) showPlayback(playback);
+    afterEdits=null;
+  }
+  // Keep the current item selected until its latest edit is acknowledged.
+  // Only one subsequent action may wait. Reset/apply replace the selection,
+  // and a changed session, permission, or active item cancels the wait.
+  function deferForEdits(next) {
+    if(afterEdits) return true;
+    if(!queued.size && !currentLive(liveFlight?.change)) return false;
+    invalidateCatalog();
+    afterEdits=next;
+    for(const job of queued.values()) job.due=0;
+    lock(false);
+    scheduleLive();
+    return true;
   }
   function restoreLive() {
     for(const s of Object.values(settings)) s.write(prefs);
@@ -642,7 +780,7 @@ footer button {font-size:12px;color:var(--quiet)}
     else liveTimer=setTimeout(()=>sendLive(first),delay);
   }
   function changeLive(action,immediate=false) {
-    if(busy || closed || !chosen || pagePending()) return;
+    if(busy || closed || afterEdits || !chosen || pagePending()) return;
     if((action==="surface")!==layered()) return;
     if(action==="base" && !canBase()) { settings.base.write(prefs);detail();return; }
     if(action!=="base" && canBase() && $("baseMode").checked) return;
@@ -668,7 +806,8 @@ footer button {font-size:12px;color:var(--quiet)}
     try {
       const data=await liveFlight.promise;
       if(!currentLive(change)) return;
-      if(layered(data)!==layered() || pagePending(data)!==pagePending() || baseAccessChanged(data)) {
+      if(!data.enabled || data.active!==id || layered(data)!==layered() ||
+         pagePending(data)!==pagePending() || baseAccessChanged(data)) {
         configure(data,true);
         detail();
         return;
@@ -682,17 +821,23 @@ footer button {font-size:12px;color:var(--quiet)}
       }
       if(!queued.has(action)) s.write(prefs);
     } catch(e) {
-      if(currentLive(change) && !queued.has(action)) {
-        s.write(prefs);
+      if(currentLive(change)) {
+        cancelLive();restoreLive();lock(false);detail();
         message(e.message,true);
       }
     } finally {
       liveFlight=null;
       scheduleLive();
       if(!closed && change.epoch===liveEpoch) detail();
+      if(afterEdits && !liveFlight && !queued.size && currentLive(change)) {
+        const next=afterEdits;
+        afterEdits=null;
+        lock(false);next();
+      }
     }
   }
   function configure(data,reset=false,snapshot=null) {
+    showPlayback(data);
     // The flag is read-only. A response without it ends the page session.
     data.pageLayer=layered(data);
     data.pagePending=pagePending(data);
@@ -735,10 +880,12 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   function lock(state) {
     busy=state;
-    const blocked=state || !connected || closed;
+    const blocked=state || !connected || closed || !!afterEdits;
+    for(const key of ["volume","mute","quality"]) $(key).disabled=blocked || !playback;
+    $("playback-fields").setAttribute("aria-busy",String(blocked));
     $("browse").disabled=state || closed;
     for(const key of ["pause","mode","open"]) $(key).disabled=blocked;
-    $("reset").disabled=blocked||!prefs.enabled;
+    $("reset").disabled=state||!connected||closed||!prefs.enabled;
     $("apply").disabled=blocked||!chosen||(!chosen.canPlay&&!chosen.png);
     $("apply").textContent=state?"正在处理…":prefs.paused||pagePending()?"保存选择":"应用到 "+(target==="terminal"?"终端":label);
     for(const key of ["cards","filters","surface-controls","base-settings","base-controls","opacity-controls","lighting-controls",
@@ -865,7 +1012,9 @@ footer button {font-size:12px;color:var(--quiet)}
       wrap.className="card";tile.className="tile";art.className="picture sub";title.className="title ellipsis";
       title.textContent=item.title; tile.title=item.title;tile.setAttribute("aria-label",item.title);
       imageBox(art,item);tile.append(art,title);wrap.append(tile);
-      tile.onclick=()=>choose(item,true);
+      tile.onclick=()=>{
+        if(!deferForEdits(()=>choose(item,true))) choose(item,true);
+      };
       if(item.id===prefs.active || item.desktop){
         const mark=document.createElement("span");mark.className="badge";
         mark.textContent=item.id===prefs.active?"已选择":"桌面";wrap.append(mark);
@@ -885,6 +1034,7 @@ footer button {font-size:12px;color:var(--quiet)}
   // Single-flight, latest-only catalog calls. Do not retain old page thumbnails.
   async function load(number=0,reset=false) {
     if(busy || closed || !connected) return;
+    if(deferForEdits(()=>load(number,reset))) return;
     if(reset) cancelLive();
     const snapshot={};
     for(const [action,s] of Object.entries(settings)) snapshot[action]=s.edits;
@@ -899,6 +1049,11 @@ footer button {font-size:12px;color:var(--quiet)}
           if(q.serial!==generation || closed || busy) continue;
           const data=await invoke("library",{query:$("search").value.trim(),kind:filter,page:q.number,count:pageSize});
           if(q.serial!==generation||closed ||busy) continue;
+          // An edit may have started after this catalog request was sent.
+          // Re-read the page after the write instead of replacing its target.
+          if(data.enabled && data.active===prefs.active && layered(data)===layered() &&
+              pagePending(data)===pagePending() && !baseAccessChanged(data) &&
+              deferForEdits(()=>load(q.number,q.reset))) continue;
           configure(data,q.reset,q.snapshot);
           page=data.page;pages=data.pages;entries=data.items;
           $("total").textContent=data.total;
@@ -912,15 +1067,17 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   async function mutate(action,args={}){
     if(busy||closed||!connected) return;
+    if(action!=="clear" && action!=="apply" && deferForEdits(()=>mutate(action,args))) return;
     cancelLive();
-    ++generation; nextQuery=null; clearTimeout(timer);lock(true);
+    invalidateCatalog();lock(true);
     try{
       if(liveFlight) await liveFlight.promise.catch(()=>{});
       if(closed || !connected) return;
       const data=await invoke(action,args);
       if(closed || !connected) return;
       configure(data,action==="apply");
-      if(isActive()) restoreLive();
+      if(action==="audio" && data.audioState==="pending") confirmAudio();
+      if(action!=="audio" && action!=="quality" && isActive()) restoreLive();
       message(data.message||"");
       // The active wallpaper sorts first. Stay on that item after applying
       // from later pages, so the next slider change still edits it live.
@@ -929,7 +1086,8 @@ footer button {font-size:12px;color:var(--quiet)}
       else detail();
     } catch(e){
       if(closed || !connected) return;
-      if(isActive()) restoreLive();
+      if(action==="audio" || action==="quality") showPlayback(playback);
+      else if(isActive()) restoreLive();
       detail();message(e.message,true);
     }
     finally{lock(false);}
@@ -968,7 +1126,10 @@ footer button {font-size:12px;color:var(--quiet)}
   $("prev").onclick=()=>load(page-1);
   $("next").onclick=()=>load(page+1);
   $("refresh").onclick=()=>load(page,true);
-  $("hide").onclick=()=>{clearGallery();init();};
+  $("hide").onclick=()=>{
+    const hide=()=>{clearGallery();init();};
+    if(!deferForEdits(hide)) hide();
+  };
   $("mode").onchange=async()=>{
     const wasOpen=!$("wall").hidden;
     target=$("mode").value==="terminal"?"terminal":host;
@@ -996,7 +1157,7 @@ footer button {font-size:12px;color:var(--quiet)}
     try {
       if(!bridgeReady) {
         const hello=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
-          appInfo:{name:"LumaPane",version:"0.2.2"},
+          appInfo:{name:"LumaPane",version:"0.2.3"},
           appCapabilities:{availableDisplayModes:["inline","fullscreen"]}},6500);
         if(closed) return;
         // Some hosts omit optional context or echo another compatible version.

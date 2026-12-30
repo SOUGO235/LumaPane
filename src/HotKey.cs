@@ -6,7 +6,7 @@ namespace LumaPane
 {
     /// <summary>
     /// Registers the optional global emergency hide/restore shortcut (Ctrl+Alt+Shift+L).
-    /// Fails silently if another application already claims the chord.
+    /// The caller reports a registration failure if the shortcut is taken.
     /// </summary>
     internal sealed class HotKey : NativeWindow, IDisposable
     {

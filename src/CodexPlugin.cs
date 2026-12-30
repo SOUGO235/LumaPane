@@ -20,8 +20,9 @@ namespace LumaPane
     // marketplace, and use the supported CLI to register and remove it.
     internal static class CodexPlugin
     {
-        internal const string Version = "0.2.2";
+        internal const string Version = "0.2.3";
         private const string LegacyVersion = "0.2.0";
+        private static readonly System.Version LatestRelease = new System.Version(Version);
         internal const string Market = "lumapane-local", Id = "lumapane@lumapane-local";
         private const string Family = "OpenAI.Codex_2p2nqsd0c76g0";
         private const string Conflict = "Codex 插件目录、注册记录或缓存与原安装不符。为保护现有文件，已停止操作。";
@@ -201,6 +202,32 @@ namespace LumaPane
                 Only(Path.Combine(package, ".codex-plugin"), "plugin.json");
             }
 
+            // Receipt v1 shipped in every 0.2.x build. The layout changed once,
+            // when 0.2.1 added the bundled skill. Keep patch releases readable
+            // without accepting newer versions, aliases or unknown layouts.
+            private static bool KnownRelease(string release)
+            {
+                System.Version parsed;
+                return System.Version.TryParse(release, out parsed) && parsed.ToString() == release &&
+                    parsed.Major == 0 && parsed.Minor == 2 && parsed.Build >= 0 && parsed.Revision == -1 &&
+                    parsed <= LatestRelease;
+            }
+
+            private static void CheckManifest(Owned state)
+            {
+                Map manifest;
+                try { manifest = new JavaScriptSerializer().DeserializeObject(Utf8.GetString(state.Content[1])) as Map; }
+                catch (ArgumentException) { throw new IOException(Conflict); }
+                catch (InvalidOperationException) { throw new IOException(Conflict); }
+                object name, version, mcp, skills;
+                if (manifest == null || !manifest.TryGetValue("name", out name) || !Object.Equals(name, "lumapane") ||
+                    !manifest.TryGetValue("version", out version) || !Object.Equals(version, state.Release) ||
+                    !manifest.TryGetValue("mcpServers", out mcp) || !Object.Equals(mcp, "./.mcp.json") ||
+                    (state.Legacy ? manifest.ContainsKey("skills") :
+                        !manifest.TryGetValue("skills", out skills) || !Object.Equals(skills, "./skills/")))
+                    throw new IOException(Conflict);
+            }
+
             private static Owned ReadTree(string dir, bool exclusive)
             {
                 Only(dir, ".agents", "plugins", "bin", Receipt);
@@ -213,7 +240,7 @@ namespace LumaPane
                 // a missing skill, an unknown version or a future layout as legacy.
                 byte[] proof = ReadFile(Path.Combine(dir, Receipt), 65536, exclusive);
                 var lines = Utf8.GetString(proof).Split('\n');
-                if (lines.Length < 2 || (lines[1] != Version && lines[1] != LegacyVersion))
+                if (lines.Length < 2 || lines[0] != "LumaPane Codex v1" || !KnownRelease(lines[1]))
                     throw new IOException(Conflict);
                 var state = new Owned { Release = lines[1] };
                 var assets = state.Legacy ? LegacyAssets : Assets;
@@ -221,6 +248,7 @@ namespace LumaPane
                 CheckPackage(Path.Combine(dir, @"plugins\lumapane"), state.Legacy);
                 state.Content = assets.Select((rel,i) => ReadFile(Path.Combine(dir, rel),
                     i == 3 ? 128 * 1024 * 1024 : 65536, exclusive)).Concat(new[] { proof }).ToArray();
+                CheckManifest(state);
                 return state;
             }
 
@@ -448,12 +476,15 @@ namespace LumaPane
                                 if (old == null || !CachePresent(old, false)) throw;
                                 hasNew = false;
                             }
+                            // If the user disabled the plugin while the CLI was
+                            // replacing its cache, preserve the matching new
+                            // package. Restoring just the old source would leave
+                            // a mismatched cache and block an explicit uninstall.
+                            if (hasNew && (old == null || !old.Cached || old.Release != next.Release) &&
+                                PluginRegistration(Registered()) == Registration.Disabled)
+                                throw new IOException(DisabledHint);
                             if (hasNew && (old == null || !old.Cached))
                             {
-                                // Ownership or the user's preference can change
-                                // while the CLI is adding the plugin.
-                                if (PluginRegistration(Registered()) == Registration.Disabled)
-                                    throw new IOException(DisabledHint);
                                 next.Cached = true;
                                 Unregister(next);
                             }

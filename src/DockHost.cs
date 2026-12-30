@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -11,6 +10,7 @@ namespace LumaPane
     internal sealed partial class Shell
     {
         internal Preferences Settings { get { return settings; } }
+        internal bool GuardPaused { get { return manager.GuardPaused; } }
         internal Library CatalogSnapshot { get { return library; } }
         internal HashSet<string> DesktopProjects { get { return desktop; } }
         internal IntPtr OverlayLookup(IntPtr hwnd) { return manager.OverlayHandle(hwnd); }
@@ -58,26 +58,24 @@ namespace LumaPane
         {
             if (disposed || quitting) return;
             bool pause = !settings.Paused;
+            if (pause) dock.CloseDrawer();
             Command(pause ? 110 : 120);
-            dock.ShowHudAll(pause ? "已隐藏全部壁纸" : "已恢复全部壁纸");
+            dock.ShowHudAll(pause ? "已隐藏全部壁纸" : GuardPaused ? "隐私保护中" : "已恢复全部壁纸");
         }
 
-        internal void SetMuted(bool muted)
+        private bool RefreshGuard()
         {
-            if (settings.Muted == muted && !isolated) return;
-            settings.Muted = muted;
-            if (trayMute != null) trayMute.Checked = muted;
-            Changed();
-            dock.ShowHudAll(muted ? "壁纸已静音" : "壁纸已取消静音");
-            dock.RefreshStatus();
-            if (isolated) return;
-            string engine = String.IsNullOrEmpty(library.Engine) ? settings.EnginePath : library.Engine;
-            if (String.IsNullOrEmpty(engine)) return;
-            Task.Run(() =>
+            string detected = settings.MeetingGuard ? PrivacyGuard.DetectActive() : null;
+            if (guardApp == detected) return false;
+            guardApp = detected;
+            manager.GuardPaused = detected != null;
+            manager.GuardReason = detected;
+            if (GuardPaused)
             {
-                try { EngineWindow.SetMute(engine, muted); }
-                catch (Exception) { }
-            });
+                dock.CloseDrawer();
+                StopPreview();
+            }
+            return true;
         }
 
         internal void SetDrawerTheme(string mode)
@@ -108,21 +106,7 @@ namespace LumaPane
             if (trayGuard != null) trayGuard.Checked = enabled;
             if (!isolated)
             {
-                if (!enabled && manager.GuardPaused)
-                {
-                    guardApp = null;
-                    manager.GuardPaused = false;
-                    manager.GuardReason = null;
-                    manager.Reconcile();
-                }
-                else if (enabled)
-                {
-                    string detected = PrivacyGuard.DetectActive();
-                    guardApp = detected;
-                    manager.GuardPaused = detected != null;
-                    manager.GuardReason = detected;
-                    manager.Reconcile();
-                }
+                if (RefreshGuard()) manager.Reconcile();
                 Indicate();
             }
             Changed();

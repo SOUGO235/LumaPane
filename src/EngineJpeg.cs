@@ -9,17 +9,75 @@ using System.Threading;
 
 namespace LumaPane
 {
+    // Live frames and static covers share the private page transport. Keep its
+    // existing packet ceiling even for high-entropy 4K projects. An oversize
+    // frame can trade JPEG quality for bytes, never pixels for bytes.
+    internal sealed class PageJpeg : IDisposable
+    {
+        internal const int MaxBytes = 3 * 1024 * 1024;
+        private static readonly long[] Levels = { 75, 35, 12, 1 };
+        private readonly ImageCodecInfo codec;
+        private readonly EncoderParameters options;
+        private int level, small;
+
+        internal PageJpeg()
+        {
+            foreach (var encoder in ImageCodecInfo.GetImageEncoders())
+                if (encoder.FormatID == ImageFormat.Jpeg.Guid && (encoder.Flags & ImageCodecFlags.Builtin) != 0)
+                { codec = encoder; break; }
+            if (codec == null) throw new NotSupportedException("系统 JPEG 编码器不可用。");
+            options = new EncoderParameters(1);
+            Select(0);
+        }
+
+        private void Select(int index)
+        {
+            var old = options.Param[0];
+            options.Param[0] = new EncoderParameter(Encoder.Quality, Levels[index]);
+            if (old != null) old.Dispose();
+            level = index;
+            small = 0;
+        }
+
+        internal ArraySegment<byte> Encode(Bitmap image, MemoryStream buffer)
+        {
+            while (true)
+            {
+                buffer.SetLength(0);
+                image.Save(buffer, codec, options);
+                int count = checked((int)buffer.Length);
+                if (count <= MaxBytes)
+                {
+                    // Keep the successful quality on noisy scenes. Return to
+                    // finer detail after sustained headroom without retrying
+                    // the expensive first encode on every subsequent frame.
+                    if (level > 0)
+                    {
+                        if (count > MaxBytes / 3) small = 0;
+                        else if (++small >= 24) Select(level - 1);
+                    }
+                    if (buffer.Capacity > 2 * MaxBytes) buffer.Capacity = MaxBytes;
+                    return new ArraySegment<byte>(buffer.GetBuffer(), 0, count);
+                }
+                if (level + 1 == Levels.Length) throw new InvalidDataException("分层壁纸帧超过传输上限。");
+                Select(level + 1);
+            }
+        }
+
+        public void Dispose() { options.Dispose(); }
+    }
+
     // Owns its GPU and WGC objects on a dedicated worker. The caller retains
     // the EngineWindow. No other window, capture session or texture is accepted.
     internal sealed class EngineJpeg : IDisposable
     {
-        private const int Width = 1280, Height = 720, Bgra8 = 87;
+        private const int Bgra8 = 87;
+        private readonly Size size;
         private readonly EngineWindow engine;
         private readonly IntPtr window;
         private readonly int owner = Thread.CurrentThread.ManagedThreadId;
-        private readonly ImageCodecInfo codec;
         private readonly MemoryStream output;
-        private EncoderParameters quality;
+        private readonly PageJpeg jpeg;
         private WallpaperFrames frames;
         private IntPtr device, context, staging, scaled, target, bitmap, bound;
         private CopyResource copy;
@@ -29,6 +87,15 @@ namespace LumaPane
         private DrawBitmap draw;
         private EndDraw end;
         private bool disposed;
+
+        internal static Size OutputSize(Size input)
+        {
+            if (!Preferences.ValidResolution(input.Width) ||
+                input.Height != input.Width * 9 / 16) return Size.Empty;
+            // Preserve the low-cost page stream at ordinary resolutions. An
+            // explicitly selected UHD renderer bypasses the scaler entirely.
+            return input.Width == 3840 ? input : new Size(1280, 720);
+        }
 
         internal EngineJpeg(EngineWindow engine, int rate = 60)
         {
@@ -42,26 +109,21 @@ namespace LumaPane
             Rectangle area;
             if (engine.Name == null || !engine.Name.StartsWith(prefix, StringComparison.Ordinal) ||
                 !Guid.TryParseExact(engine.Name.Substring(prefix.Length), "N", out launch) || launch == Guid.Empty ||
-                !Current || !GetClientRect(window, out area) ||
-                (area.Width != Width && area.Width != 1920 && area.Width != 2560) ||
-                area.Height != area.Width * 9 / 16)
+                !Current || !GetClientRect(window, out area))
                 throw new InvalidOperationException("未找到本次启动的专属壁纸窗口。");
+            size = OutputSize(area.Size);
+            if (size.IsEmpty) throw new InvalidOperationException("壁纸窗口尺寸不受支持。");
 
             try
             {
-                foreach (var encoder in ImageCodecInfo.GetImageEncoders())
-                    if (encoder.FormatID == ImageFormat.Jpeg.Guid && (encoder.Flags & ImageCodecFlags.Builtin) != 0)
-                    { codec = encoder; break; }
-                if (codec == null) throw new NotSupportedException("系统 JPEG 编码器不可用。");
-                output = new MemoryStream(128 * 1024);
-                quality = new EncoderParameters(1);
-                quality.Param[0] = new EncoderParameter(Encoder.Quality, 75L);
+                jpeg = new PageJpeg();
+                output = new MemoryStream(size.Width == 3840 ? 512 * 1024 : 128 * 1024);
                 device = LightSwap.CreateDevice(out context);
                 copy = Method<CopyResource>(context, 47);
                 map = Method<MapTexture>(context, 14);
                 unmap = Method<UnmapTexture>(context, 15);
                 staging = CreateTexture(true);
-                if (area.Width != Width) CreateScaler();
+                if (area.Size != size) CreateScaler();
                 if (!Current) throw new InvalidOperationException("壁纸窗口已切换。");
                 frames = new WallpaperFrames(window, device, area.Width, area.Height, rate);
                 if (!Current) throw new InvalidOperationException("壁纸窗口已切换。");
@@ -95,21 +157,19 @@ namespace LumaPane
                 copy(context, staging, target == IntPtr.Zero ? frame : scaled);
                 Mapped data;
                 Check(map(context, staging, 0, 1, 0, out data)); // D3D11_MAP_READ
+                ArraySegment<byte> packet;
                 try
                 {
-                    if (data.Pointer == IntPtr.Zero || data.Pitch < Width * 4)
+                    if (data.Pointer == IntPtr.Zero || data.Pitch < size.Width * 4)
                         throw new InvalidOperationException("壁纸帧格式无效。");
                     // Borrow D3D's rows until Unmap. The built-in JPEG encoder
                     // consumes BGRX directly, with no intermediate pixel array.
-                    using (var image = new Bitmap(Width, Height, data.Pitch, PixelFormat.Format32bppRgb, data.Pointer))
-                    {
-                        output.SetLength(0);
-                        image.Save(output, codec, quality);
-                    }
+                    using (var image = new Bitmap(size.Width, size.Height, data.Pitch, PixelFormat.Format32bppRgb, data.Pointer))
+                        packet = jpeg.Encode(image, output);
                 }
                 finally { unmap(context, staging, 0); }
                 if (!Current) { Dispose(); return default(ArraySegment<byte>); }
-                return new ArraySegment<byte>(output.GetBuffer(),0,(int)output.Length);
+                return packet;
             }
             catch (COMException)
             {
@@ -123,7 +183,7 @@ namespace LumaPane
         private IntPtr CreateTexture(bool readback)
         {
             var desc = new TextureDesc {
-                Width = EngineJpeg.Width, Height = EngineJpeg.Height, Mips = 1, ArraySize = 1, Format = Bgra8, Samples = 1,
+                Width = size.Width, Height = size.Height, Mips = 1, ArraySize = 1, Format = Bgra8, Samples = 1,
                 Usage = readback ? 3 : 0, Bind = readback ? 0 : 0x28, Cpu = readback ? 0x20000 : 0
             };
             IntPtr result;
@@ -173,7 +233,7 @@ namespace LumaPane
                 }
                 finally { Release(ref surface); }
             }
-            var destination = new FloatRect { Right = Width, Bottom = Height };
+            var destination = new FloatRect { Right = size.Width, Bottom = size.Height };
             begin(target);
             draw(target, bitmap, ref destination, 1f, 1, IntPtr.Zero); // bilinear
             Check(end(target, IntPtr.Zero, IntPtr.Zero));
@@ -196,7 +256,7 @@ namespace LumaPane
             {
                 frames = null;
                 Release(ref context); Release(ref device);
-                if (quality != null) quality.Dispose();
+                if (jpeg != null) jpeg.Dispose();
                 if (output != null)
                 {
                     Array.Clear(output.GetBuffer(), 0, output.Capacity);

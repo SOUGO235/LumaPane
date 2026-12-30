@@ -112,8 +112,11 @@ namespace LumaPane
             isolated = test;
             manager = new BackdropManager(settings);
             dock = new DockController(this, isolated);
+            SetupAudio();
             if (!isolated)
             {
+                // Evaluate before the first catalog can produce a visible frame.
+                RefreshGuard();
                 bossKey = new HotKey();
                 bossKey.Pressed += OnBossKey;
                 bossKey.SetEnabled(settings.BossKey);
@@ -143,18 +146,13 @@ namespace LumaPane
             poll.Interval = TimeSpan.FromMilliseconds(900);
             poll.Tick += (s, e) =>
             {
-                if (!isolated && settings.MeetingGuard && (++guardTick % 2 == 0))
+                PollAudio(false);
+                if (!isolated && settings.MeetingGuard && (++guardTick % 2 == 0) && RefreshGuard())
                 {
-                    string detected = PrivacyGuard.DetectActive();
-                    if (detected != guardApp)
-                    {
-                        guardApp = detected;
-                        manager.GuardPaused = detected != null;
-                        manager.GuardReason = detected;
-                        manager.Reconcile();
-                        dock.ShowHudAll(detected != null ? "隐私隐藏 · " + detected : "已恢复壁纸");
-                        Indicate();
-                    }
+                    manager.Reconcile();
+                    dock.ShowHudAll(GuardPaused ? "隐私隐藏 · " + guardApp :
+                        settings.Paused ? "仍在暂停" : "已恢复壁纸");
+                    Indicate();
                 }
                 // An idle tray process has nothing to track. Mutations and requests
                 // to open the picker trigger reconciliation directly.
@@ -316,6 +314,12 @@ namespace LumaPane
         {
             SetupTray();
             if (!background) Window.Show();
+            if (settings.BossKey && bossKey != null && !bossKey.Active)
+            {
+                const string unavailable = "快捷键 Ctrl+Alt+Shift+L 注册失败，当前无法用它隐藏壁纸。";
+                if (background && tray != null) tray.ShowBalloonTip(6000, "LumaPane", unavailable, Forms.ToolTipIcon.Warning);
+                else Notify(unavailable, 9000);
+            }
             poll.Start();
             Ui.BeginInvoke(new Action(() =>
             {
@@ -352,8 +356,8 @@ namespace LumaPane
             menu.Items.Add("打开 LumaPane", null, (s, e) => Show());
             trayToggle = new Forms.ToolStripMenuItem("暂停全部", null, (s, e) => Command(settings.Paused ? 120 : 110));
             menu.Items.Add(trayToggle);
-            trayMute = new Forms.ToolStripMenuItem("壁纸静音", null, (s, e) => SetMuted(!settings.Muted));
-            trayMute.Checked = settings.Muted;
+            trayMute = new Forms.ToolStripMenuItem("Wallpaper Engine 静音（含桌面）", null, (s, e) => SetMuted(!AudioMuted));
+            trayMute.Checked = AudioMuted;
             menu.Items.Add(trayMute);
             trayGuard = new Forms.ToolStripMenuItem("会议/录屏自动隐藏", null, (s, e) => SetMeetingGuard(!settings.MeetingGuard));
             trayGuard.Checked = settings.MeetingGuard;
@@ -407,7 +411,8 @@ namespace LumaPane
             Changed();
             Indicate();
             if (code >= 140) { if (Window != null) RefreshMarkers(); Notify("已移除背景效果。"); }
-            else Notify(code == 110 ? "已暂停全部背景，桌面壁纸保持原样。" : "已恢复应用背景。");
+            else Notify(code == 110 ? "已暂停全部背景，桌面壁纸保持原样。" :
+                GuardPaused ? "仍在隐私保护中。" : "已恢复应用背景。");
         }
 
         private void Switch(string id, bool persist)
@@ -456,7 +461,7 @@ namespace LumaPane
         {
             if (disposed) return;
             if (trayToggle != null) trayToggle.Text = settings.Paused ? "恢复全部" : "暂停全部";
-            if (trayMute != null) trayMute.Checked = settings.Muted;
+            if (trayMute != null) trayMute.Checked = AudioMuted;
             if (trayGuard != null) trayGuard.Checked = settings.MeetingGuard;
             if (trayDock != null) trayDock.Checked = settings.DockButton;
             if (trayAutoStart != null && !isolated)
@@ -469,10 +474,11 @@ namespace LumaPane
             Text("EngineLabel").Text = running ? "Wallpaper Engine" : scanning ? "正在扫描" : "引擎未连接";
             Get<Ellipse>("EngineDot").Fill = Paint(running ? "#19A672" : "#D48227");
             Text("EngineDetail").Text = settings.Paused ? "全局暂停中" :
+                GuardPaused ? "隐私保护中" :
                 manager.VisibleCount > 0 ? manager.VisibleCount + " 个窗口正在显示" : library.Items.Count + " 张本地壁纸";
             foreach (var pair in dots)
             {
-                bool enabled = settings.Profiles[pair.Key].Enabled && !settings.Paused;
+                bool enabled = settings.Profiles[pair.Key].Enabled && !settings.Paused && !GuardPaused;
                 bool open = manager.Count[pair.Key] > 0;
                 pair.Value.Fill = Paint(enabled ? open ? "#19A672" : "#D48227" : open ? "#AAB2BF" : "#00FFFFFF");
                 nav[pair.Key].ToolTip = (open ? "已检测到窗口" : "未关联窗口") + " · " + manager.State[pair.Key];
@@ -746,6 +752,7 @@ namespace LumaPane
             disposed = true;
             quitting = true;
             align.Stop(); poll.Stop(); save.Stop(); bind.Stop(); toast.Stop(); searchDelay.Stop();
+            StopAudio();
             if (pulse!=null) { pulse.Dispose(); pulse=null; }
             if (endpoint != null) endpoint.Dispose();
             if (bossKey != null) bossKey.Dispose();

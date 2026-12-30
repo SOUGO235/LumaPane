@@ -12,13 +12,15 @@ const REGION_KEYS = ['regionSide', 'regionTop', 'regionBottom']
 const TARGETS = { claude: 'Claude 桌面', terminal: '终端窗口' }
 const KINDS = { all: '全部', desktop: '桌面在用', star: '我的收藏', scene: '场景', video: '视频', web: '网页', preset: '预设' }
 const FITS = { cover: '填满', contain: '完整', stretch: '拉伸' }
+const RESOLUTIONS = { 1280: '720p', 1920: '1080p', 2560: '1440p', 3840: '4K' }
 const REVISION = /^[a-fA-F0-9]{64}$/
 const has = (map, key) => typeof key === 'string' && Object.keys(map).includes(key)
 const validId = id => typeof id === 'string' && REVISION.test(id)
 const defaultOpacity = target => target === 'claude' ? 36 : 18
 const validOpacity = text => /^[0-9]{1,2}$/.test(text) && Number(text) <= 85
 const validPanel = text => /^(?:[0-9]{1,2}|100)$/.test(text)
-const adjusting = action => action === 'opacity' || action === 'lighting' || action === 'base'
+const playbackAction = action => action === 'audio' || action === 'quality'
+const adjusting = action => playbackAction(action) || action === 'opacity' || action === 'lighting' || action === 'base'
 const completeRegions = value => REGION_KEYS.every(key => Number.isInteger(value[key]) && validPanel(value[key]))
 const regionalValues = value => ({
   regionSide: value.regionSide, regionTop: value.regionTop, regionBottom: value.regionBottom
@@ -57,11 +59,32 @@ function initial(target) {
     target, query: '', kind: 'all', page: 0, pages: 1, total: 0,
     selected: '', items: [], active: '', enabled: false, paused: false, icon: '', preview: null,
     engine: false, ready: false, busy: false, notice: '', error: false,
+    playback: null, volumeDraft: null,
     strength: defaultOpacity(target), savedOpacity: defaultOpacity(target), draft: null,
     lightBoost: false, savedBoost: false, queuedBoost: null,
     baseAllowed: false, baseRegions: false, baseHidden: false,
     base: baseSettings({}), savedBase: baseSettings({}), baseArea: 'panelOpacity', panelDraft: null,
     fit: 'cover', savedFit: 'cover', focusOnly: false, savedFocusOnly: false, still: false
+  }
+}
+
+// Shared playback is independent of the selected project and its draft. A
+// missing capability or incomplete response never implies a default to write.
+function readPlayback(state, result, resetDraft) {
+  if (result.playbackSupported !== true || typeof result.muted !== 'boolean' ||
+      !Number.isInteger(result.volume) || !validPanel(result.volume) ||
+      !Number.isInteger(result.resolution) || !has(RESOLUTIONS, String(result.resolution))) {
+    state.playback = null
+    state.volumeDraft = null
+    return
+  }
+  const previous = state.playback
+  if (resetDraft || !previous || previous.volume !== result.volume || previous.muted !== result.muted) {
+    state.volumeDraft = null
+  }
+  state.playback = {
+    volume: result.volume, muted: result.muted, resolution: result.resolution,
+    status: safeText(result.audioStatus, '')
   }
 }
 
@@ -98,6 +121,7 @@ function update(state, result, action, loadSettings) {
     }
   }
   state.engine = result.engine === true
+  readPlayback(state, result, loadSettings)
   state.enabled = result.enabled === true
   state.paused = result.paused === true
   state.still = result.still === true
@@ -287,7 +311,9 @@ async function run($, surface, request, loadSettings = false) {
   if (request.action === 'apply' && request.target === 'claude' && glow.art) {
     return report($, '请先在 Claude 桌面停用本会话的原生柔光。', true)
   }
-  state.preview = null
+  const playback = playbackAction(request.action)
+  if (!playback) state.preview = null
+  if (request.action === 'audio') state.volumeDraft = null
   state.busy = request.action
   state.notice = ''
   state.error = false
@@ -297,11 +323,19 @@ async function run($, surface, request, loadSettings = false) {
   try {
     const result = await send($, request)
     if (!result.ok) {
+      if (playback && result.playbackSupported === false) readPlayback(state, result, true)
       state.notice = safeText(result.message, '操作未完成，请重试。')
       state.error = true
       return
     }
-    update(state, result, request.action, loadSettings)
+    if (playback) {
+      readPlayback(state, result, request.action === 'audio')
+      if (!state.playback) {
+        state.notice = '未收到有效的播放设置，请刷新面板。'
+        state.error = true
+        return
+      }
+    } else update(state, result, request.action, loadSettings)
     state.notice = request.action === 'resume' && !state.paused
       ? '已解除全部暂停。' : safeText(result.message, '')
     // A click during an opacity request waits for the authoritative active ID.
@@ -400,8 +434,8 @@ export function register(on) {
   on('command.run', { command: PANE }, $ => openPane($))
   on('command.run', { command: ALIAS }, ($, e, next) => aliasRegistered ? openPane($) : next(e))
 
-  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
-    const existing = next(e)
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const existing = await next(e)
     if (e.surface !== 'desktop' && e.surface !== 'terminal') return existing
     const { Box, Button } = $.ui.resolve(e)
     const label = state.paused ? 'LumaPane · 已暂停' : state.enabled ? 'LumaPane · 已开启' : 'LumaPane 壁纸'
@@ -502,6 +536,44 @@ export function register(on) {
     if (state.notice) content.push(Text({ color: state.error ? 'warning' : 'success', children: [state.notice] }))
     if (state.ready && !state.engine) content.push(muted('Wallpaper Engine 未运行，请先启动。'))
     if (state.paused) content.push(muted('暂停期间只保存选择。准备好后，点“恢复全部”。'))
+    if (state.playback) {
+      const playback = state.playback
+      const current = () => !state.busy && playback === state.playback
+      const audio = patch => {
+        if (current()) return run($, surface, { action: 'audio', target: state.target, ...patch })
+      }
+      const setVolume = (text, step) => {
+        if (!current()) return
+        if (!validPanel(text)) return report($, '音量需为 0 至 100 的整数。', true)
+        // Zero and nonzero volume have host-defined mute semantics. Never issue
+        // a separate mute command or predict a level before the host replies.
+        return audio({ volume: Math.min(100, Math.max(0, Number(text) + step)) })
+      }
+      const volume = Input({
+        key: 'volume', label: '音量 (%)', value: state.volumeDraft ?? String(playback.volume), submitLabel: '设置',
+        onInput: text => { if (current()) state.volumeDraft = text.slice(0, 4) },
+        onSubmit: text => setVolume(text, 0)
+      })
+      const step = amount => setVolume(state.volumeDraft ?? String(playback.volume), amount)
+      const buttons = [
+        button('volume-less', '−5', () => step(-5), { plain: true }),
+        button('volume-more', '+5', () => step(5), { plain: true }),
+        button('mute', playback.muted ? '解除静音' : '静音', () => audio({ muted: !playback.muted }))
+      ]
+      const resolution = Select({
+        key: 'resolution', label: '渲染分辨率', options: options(RESOLUTIONS), value: String(playback.resolution),
+        onSelect: value => {
+          if (current() && has(RESOLUTIONS, value) && Number(value) !== playback.resolution) {
+            return run($, surface, { action: 'quality', target: state.target, resolution: Number(value) })
+          }
+        }
+      })
+      content.push(column([
+        tight ? column([volume, row(buttons)]) : row([volume, ...buttons]),
+        row(playback.status ? [resolution, muted(playback.status)] : [resolution]),
+        muted('声音影响整个 Wallpaper Engine（含桌面）。分辨率用于所有 LumaPane 壁纸。')
+      ]))
+    }
     if (desktopClient && state.ready && !canBase) {
       content.push(row([
         muted('壁纸打底需先在 LumaPane 桌面版允许，授权后点“刷新”。'),

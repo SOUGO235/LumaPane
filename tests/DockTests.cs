@@ -136,6 +136,9 @@ namespace LumaPane.Tests
             Require(PrivacyGuard.MatchActiveApp(new[] { "Zoom" }) == "Zoom", "Zoom detected");
             Require(PrivacyGuard.MatchActiveApp(new[] { "ms-teams" }) == "Microsoft Teams", "Teams detected");
             Require(PrivacyGuard.MatchActiveApp(new[] { "Code", "chrome", "WeChat", "Discord" }) == null, "non-meeting ignored");
+            Require(PrivacyGuard.DetectActive(() => { throw new InvalidOperationException(); }) != null,
+                "losing the process snapshot cannot resume hidden wallpapers");
+            Require(PrivacyGuard.DetectActive(() => new System.Diagnostics.Process[0]) == null, "valid empty snapshot");
         }
     }
 }
