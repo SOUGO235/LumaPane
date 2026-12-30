@@ -43,6 +43,9 @@ namespace LumaPane.Tests
                         Check("MCP stdio and panel", McpTests.Run);
                         Check("settings and commands", StateTests.Run);
                         Check("WPF resources", LoadShell);
+                        // CI and packaging both run the offline path. WARP exercises
+                        // the real shaders on generated images without a display.
+                        Check("D3D software pipeline", LightPainterTests.Run);
                         break;
                     case "--desktop-tests":
                         Check("desktop composition", OverlayTests.Run);

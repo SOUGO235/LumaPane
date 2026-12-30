@@ -6,9 +6,10 @@
 
 ## [0.2.6](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6) · 2026-12-30 · Windows x64
 
+- **底栏修复**　修复高壁纸强度下「完全访问」等浅色文字只剩轮廓的问题。设置图标、语音按钮和发送箭头保留内部明暗差异。
 - **高刷修订版**　前台显卡着色随客户端新帧刷新，合并积压的刷新通知，改善滚动和输入的流畅度。壁纸继续按原来的帧率播放。优化半透明工具栏上的浅灰文字、细线图标和高不透明度下的彩色标签。
 - 修复 Antigravity 等客户端未选字色时增强开关没有效果的问题。授权后可开启跟随主题的自动增强。拖动渐变时，仅使用普通壁纸的窗口保留原显示路径，避免中间亮度跳变和归零闪黑。
-- 仍使用 0.2.6 版本号。请重新下载 ZIP 和校验文件并更新插件。设置页底部显示 **0.2.6 高刷修订版**。
+- 仍使用 0.2.6 版本号。请重新下载 ZIP 和校验文件并更新插件。设置页底部显示 **0.2.6 高刷修订版 R2**。
 - 修复快速滚动和输入时旧字残留、字色来回切换的问题。普通模式的 GPU 着色将笔画与底图放在同一帧合成。静止时复用笔画覆盖图，壁纸可继续播放。
 - 新增 **套用阅读布局**。保留主区强度，分别调整左栏、顶栏、对话、输入框、底栏和右栏。**向左加深** 与 **向下加深** 可以独立调节或关闭。
 - 选用自定义字色后，可启用 **自动增强文字对比度**。亮壁纸上的浅色字会有深色衬底，暗背景上的深色字则相反。减少高不透明度下彩色链接变淡、分区交界处误着色的问题。
@@ -143,9 +144,10 @@
 
 ## [0.2.6](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6) · 2026-12-30 · Windows x64
 
+- **Toolbar fix** · Lightly tinted labels such as Full access keep solid strokes at high wallpaper opacity. Settings icons, voice buttons and send arrows retain their internal contrast.
 - **High-refresh revision** · Foreground GPU tinting follows new client frames and coalesces queued updates. Wallpaper speed stays independent. Improved dim labels, thin controls on translucent bars and colored badges at high opacity.
 - Fixed the inactive contrast switch in Antigravity and other panels when no color was selected. Enable it after approval to follow the client theme. Gradients alone now keep the original wallpaper surface, preventing center brightness shifts and black flashes at zero.
-- The version remains 0.2.6. Download the new ZIP and checksum, then update the client plugins. Look for **0.2.6 高刷修订版** in Settings.
+- The version remains 0.2.6. Download the new ZIP and checksum, then update the client plugins. Look for **0.2.6 高刷修订版 R2** in Settings.
 - Fixed stale strokes and color changes during scrolling and typing. GPU tinting now uses one client frame for text and background. When only the wallpaper changes, the renderer reuses the stroke map.
 - Added **Reading layout**. Keep the main wallpaper level and adjust the sidebar, top bar, conversation, composer, footer and right pane separately. Darken the left and bottom edges independently, or set either fade to zero.
 - **Adaptive contrast** adds local backing for a chosen text color on bright or dark wallpaper. High-opacity backgrounds preserve colored links better, with fewer false strokes along pane boundaries.

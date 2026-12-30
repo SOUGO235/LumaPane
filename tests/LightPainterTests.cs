@@ -68,6 +68,7 @@ namespace LumaPane.Tests
                     Console.WriteLine("Neutral text, antialias, code colours, image and panel protection OK");
                     OverlayInk(painter);
                     Reading(painter);
+                    CompactToolbar(painter);
                     Console.WriteLine("Calibration channels={0}, max error={1}, unscaled={2}, scaled={3}",
                         total,maxError,maxReadError,maxScaledError);
                 }

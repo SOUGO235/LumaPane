@@ -5,21 +5,22 @@ namespace LumaPane
 {
     internal sealed partial class LightPainter
     {
-        private static byte[] compiledBlocks;
-        private IntPtr blockPixel;
+        private static byte[] compiledBlocks, compiledControls;
+        private IntPtr blockPixel, controlPixel;
 
         // One source frame, never two. Cache its spatial summaries and
-        // one byte of coverage per pixel. Auto mode also caches the native
+        // a quarter-resolution field for solid controls. The full-size map
+        // holds one byte of coverage per pixel. Auto mode also caches the native
         // theme polarity so the ink never flashes as the wallpaper changes.
         internal sealed class InkMap : IDisposable
         {
             private sealed class Plane : IDisposable
             {
                 internal IntPtr Sample, Target;
-                internal Plane(LightPainter owner, Size size, bool pair = false)
+                internal Plane(LightPainter owner, Size size, uint format)
                 {
                     var desc = new TextureDesc { Width = (uint)size.Width, Height = (uint)size.Height,
-                        Mips = 1, ArraySize = 1, Format = pair ? 49u : 61u, // RG8 or R8 UNORM
+                        Mips = 1, ArraySize = 1, Format = format,
                         Samples = 1, Bind = ShaderInput | 32 };
                     var device = owner.device;
                     IntPtr tex = IntPtr.Zero;
@@ -40,7 +41,8 @@ namespace LumaPane
                 }
             }
 
-            private Plane means, strokes;
+            private Plane means, controls, strokes;
+            internal IntPtr Controls { get { return controls.Sample; } }
             private bool paired;
             private Rectangle area;
             private IntPtr device;
@@ -58,7 +60,7 @@ namespace LumaPane
                 paired = pair;
                 area = crop;
                 device = owner.device;
-                if (strokes == null) strokes = new Plane(owner, crop.Size, pair);
+                if (strokes == null) strokes = new Plane(owner, crop.Size, pair ? 49u : 61u); // RG8 or R8
                 Raster(owner, client, strokes.Target, crop, ref data);
                 return strokes.Sample;
             }
@@ -69,21 +71,25 @@ namespace LumaPane
                 area = crop;
                 device = owner.device;
                 var size = new Size((crop.Width + 3) / 4, (crop.Height + 3) / 4);
-                if (means == null) means = new Plane(owner, size);
+                if (means == null) means = new Plane(owner, size, 28u); // RGBA8
+                if (controls == null) controls = new Plane(owner, size, 28u);
                 var sampling = data;
                 sampling.HalfU = 0.5f / size.Width;
                 sampling.HalfV = 0.5f / size.Height;
                 owner.DrawPass(IntPtr.Zero, client, means.Target, size, ref sampling,
                     owner.OptionalPixel("InkBlocks", ref compiledBlocks, ref owner.blockPixel));
+                owner.DrawPass(means.Sample, IntPtr.Zero, controls.Target, size, ref sampling,
+                    owner.OptionalPixel("InkControls", ref compiledControls, ref owner.controlPixel));
                 owner.DrawPass(means.Sample, client, destination, crop.Size, ref sampling,
-                    owner.OptionalPixel("InkPixel", ref compiledInk, ref owner.inkPixel));
+                    owner.OptionalPixel("InkPixel", ref compiledInk, ref owner.inkPixel), controls.Sample);
             }
 
             public void Dispose()
             {
                 if (means != null) means.Dispose();
+                if (controls != null) controls.Dispose();
                 if (strokes != null) strokes.Dispose();
-                means = strokes = null;
+                means = controls = strokes = null;
                 device = IntPtr.Zero;
                 area = Rectangle.Empty;
             }
@@ -100,13 +106,82 @@ float4 inkSample(float2 uv) {
     return sample;
 }
 float gray(float3 rgb) { return dot(rgb, float3(0.2126, 0.7152, 0.0722)); }
+
+// Extra channels of the 4x4 summary describe an enclosed, solid mark.
+// Sample beyond both sides of the mark. A pane or long strip usually
+// continues in at least one direction. Work in client pixels only.
+float4 neighbourhood(float2 uv, float2 step) {
+    float2 dx = float2(step.x,0.0), dy = float2(0.0,step.y);
+    return float4(gray(inkSample(uv-dx).rgb), gray(inkSample(uv+dx).rgb),
+                  gray(inkSample(uv-dy).rgb), gray(inkSample(uv+dy).rgb));
+}
+float4 controlSeed(float2 uv, float4 taps) {
+    float level = dot(taps,0.25);
+    float4 plain = float4(level,0,0,0);
+    [branch] if (any(abs(taps-level) > 0.055)) return plain;
+    // delta.xy is a half texel. Probe 48 and 66 pixels out so a
+    // neighbouring glyph in the first ring need not break the silhouette.
+    float4 ring = neighbourhood(uv,delta.xy*96.0);
+    [branch] if (all(abs(ring-level)<0.17)) return plain;
+    float4 outer = neighbourhood(uv,delta.xy*132.0);
+    float4 below = min(ring,outer), above = max(ring,outer);
+    float light = level - max(max(below.x,below.y),max(below.z,below.w));
+    float dark = min(min(above.x,above.y),min(above.z,above.w)) - level;
+    float difference = max(light,dark);
+    [branch] if (difference < 0.18) return plain;
+    float4 near = neighbourhood(uv,delta.xy*7.0);
+    float wide = dot(1.0-smoothstep(0.045,0.12,abs(near-level)),1.0);
+    float score = smoothstep(0.18,0.31,difference) * smoothstep(2.1,3.0,wide);
+    float outside = dot(light>dark ? below : above,0.25);
+    return float4(level,score,score*outside,score*level);
+}
 float4 InkBlocks(Interpolated input) : SV_Target {
     // Each bilinear tap averages four physical pixels.
     float2 uv = bounds.xy + input.position.xy * (delta.xy * 8.0);
     float2 a = delta.xy * 2.0, b = float2(a.x, -a.y);
     float tl = gray(inkSample(uv-a).rgb), tr = gray(inkSample(uv+b).rgb);
     float bl = gray(inkSample(uv-b).rgb), br = gray(inkSample(uv+a).rgb);
-    return (tl+tr+bl+br) * 0.25;
+    return controlSeed(uv,float4(tl,tr,bl,br));
+}
+
+// The action inside a filled button often has the same shade as the
+// outside panel. Opposing support keeps the action even when its colour
+// by itself provides no way to tell the inside from the outside.
+float3 seedAt(float2 p) {return blocks.SampleLevel(linearClamp,p,0).gba;}
+float3 seedPair(float2 p, float2 v, out float both) {
+    float3 a=seedAt(p-v), b=seedAt(p+v);
+    both = min(a.x,b.x);
+    return a+b;
+}
+float4 InkControls(Interpolated input) : SV_Target {
+    float2 p = input.uv;
+    // Here tuning.yz is half of a four-pixel block. Check opposite
+    // sides at the same distance to avoid joining adjacent icons.
+    float2 d = tuning.yz * 3.0, b = float2(d.x,-d.y);
+    float4 close, far, outer;
+    float3 total = seedAt(p);
+    total += seedPair(p,float2(d.x,0),close.x) + seedPair(p,float2(0,d.y),close.y);
+    total += seedPair(p,d,close.z) + seedPair(p,b,close.w);
+    float2 r = tuning.yz * 7.0, v = float2(r.x,-r.y);
+    float3 band = seedPair(p,float2(r.x,0),far.x) + seedPair(p,float2(0,r.y),far.y)
+                + seedPair(p,r,far.z) + seedPair(p,v,far.w);
+    float2 t = tuning.yz*9.0, u = float2(t.x,-t.y)*0.74;
+    float3 wide = seedPair(p,float2(t.x,0),outer.x) + seedPair(p,float2(0,t.y),outer.y)
+                + seedPair(p,u,outer.z) + seedPair(p,u*float2(1,-1),outer.w);
+    float4 pairs = max(close,max(far,outer));
+    float across = dot(pairs,1.0);
+    float enclosure = smoothstep(0.015,0.25,across);
+    float confidence = max(enclosure, smoothstep(0.02,0.75,total.x+band.x*0.64+wide.x*0.30));
+    float solid = max(enclosure,smoothstep(2.6,4.5,total.x));
+    float3 weighted = total + (band+wide)*0.37;
+    // A zero marker means the local block averages are flat and there
+    // is no compact control nearby. Reserve one UNORM code for detail.
+    float2 h = tuning.yz, k = float2(h.x,-h.y);
+    float4 nearMeans = float4(blocks.SampleLevel(linearClamp,p-h,0).r,blocks.SampleLevel(linearClamp,p+h,0).r,
+                              blocks.SampleLevel(linearClamp,p-k,0).r,blocks.SampleLevel(linearClamp,p+k,0).r);
+    float mean = blocks.SampleLevel(linearClamp,p,0).r;
+    float detail = any(abs(nearMeans-mean)>0.0008) ? 1.0/255.0 : 0.0;
+    return float4(max(confidence,detail),solid,confidence*weighted.yz/max(weighted.x,0.001));
 }
 
 float neutralAt(float2 uv) {
@@ -132,6 +207,7 @@ float4 inkCorners(float2 uv, float2 r) {
 }
 float paperMean(float2 uv) { return blocks.SampleLevel(linearClamp, uv, 0).r; }
 
+Texture2D<float4> controlTiles : register(t2);
 float4 InkPixel(Interpolated input) : SV_Target {
     // The crop and output are one-to-one. Position in physical pixels avoids
     // dependence on normalized interpolant precision at fractional DPI.
@@ -141,6 +217,8 @@ float4 InkPixel(Interpolated input) : SV_Target {
     float chroma = hi - lo;
     [branch] if (s.a < 0.04 || chroma >= 0.69) return 0.0;
     float c = gray(s.rgb);
+    int3 tile = int3(input.position.xy * 0.25, 0);
+    [branch] if (controlTiles.Load(tile).r == 0 && abs(c-blocks.Load(tile).r)<0.012) return 0.0;
     float4 sides = inkCross(uv, delta.xy * 6.0);
     // Reject unbroken fills before testing the surrounding type. Keep wide
     // crossings even if all four near samples land on the same stroke.
@@ -210,7 +288,13 @@ float4 InkPixel(Interpolated input) : SV_Target {
             paper = min(min(q.x,q.y), min(q.z,q.w));
         }
     }
+    // A tinted glyph's core can be warmer or cooler than its edges.
+    // Compare chroma with stroke contrast so anti-aliasing does not turn
+    // the edges into ink while cutting a hole in the middle of the stem.
+    float diff = paper - v;
     float neutral = 1.0 - smoothstep(0.10,0.18,chroma);
+    float tint = 1.0 - smoothstep(0.32,0.48,chroma / max(0.18,diff));
+    neutral = max(neutral, tint * (1.0-smoothstep(0.20,0.28,chroma)));
     [branch] if (chroma > 0.10) {
         // A one-pixel RGB fringe can border a neutral ClearType stem. Do
         // not promote isolated coloured symbols, code or syntax highlighting.
@@ -225,7 +309,6 @@ float4 InkPixel(Interpolated input) : SV_Target {
         edge = max(edge, smoothstep(0.001,0.005,opposite));
         neutral = max(neutral,edge*ramp*(1.0-smoothstep(0.51,0.69,chroma)));
     }
-    float diff = paper - v;
     float alpha = smoothstep(0.035, 0.56, diff);
     [branch] if (diff > 0.03 && diff < 0.56 && neutral > 0.0) {
         // A dim stem and a bright stem's antialiased edge can have exactly
