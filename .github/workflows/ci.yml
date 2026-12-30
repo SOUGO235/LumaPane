@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-audit:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Parse-check PowerShell scripts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in @('install.ps1', 'uninstall.ps1', 'tools\Package.ps1', 'tools\Audit-Release.ps1')) {
+            $tokens = $null
+            $errs = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errs)
+            if ($errs -and $errs.Count -gt 0) {
+              throw "Parse error in ${file}: $($errs | Out-String)"
+            }
+          }
+
+      - name: Build and run offline tests
+        shell: powershell
+        run: .\build.ps1 -Test
+
+      - name: Package portable archive
+        shell: powershell
+        run: .\tools\Package.ps1
+
+      - name: Audit release package and source tree
+        shell: powershell
+        run: |
+          $zip = Get-ChildItem -Path '.\dist' -Filter 'LumaPane-*-win-x64.zip' | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $zip) { throw 'Packaged ZIP was not found.' }
+          .\tools\Audit-Release.ps1 -PackagePath $zip -SourceRoot .

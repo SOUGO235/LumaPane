@@ -25,7 +25,10 @@ namespace LumaPane
         private readonly Preferences settings;
         private readonly BackdropManager manager;
         private readonly DockController dock;
+        private readonly HotKey bossKey;
         private readonly bool isolated;
+        private int guardTick;
+        private string guardApp;
         private readonly DispatcherTimer align = new DispatcherTimer(DispatcherPriority.Background);
         private BasePulse pulse;
         private readonly DispatcherTimer poll = new DispatcherTimer(DispatcherPriority.Background);
@@ -39,6 +42,8 @@ namespace LumaPane
         private Forms.NotifyIcon tray;
         private PluginApi.Endpoint endpoint;
         private Forms.ToolStripMenuItem trayToggle;
+        private Forms.ToolStripMenuItem trayMute;
+        private Forms.ToolStripMenuItem trayGuard;
         private Forms.ToolStripMenuItem trayDock;
         private Forms.ToolStripMenuItem trayAutoStart;
         private System.Drawing.Icon trayIcon;
@@ -107,6 +112,12 @@ namespace LumaPane
             isolated = test;
             manager = new BackdropManager(settings);
             dock = new DockController(this, isolated);
+            if (!isolated)
+            {
+                bossKey = new HotKey();
+                bossKey.Pressed += OnBossKey;
+                bossKey.SetEnabled(settings.BossKey);
+            }
             ObserveRenderer();
             manager.PermissionLost += app =>
             {
@@ -132,6 +143,19 @@ namespace LumaPane
             poll.Interval = TimeSpan.FromMilliseconds(900);
             poll.Tick += (s, e) =>
             {
+                if (!isolated && settings.MeetingGuard && (++guardTick % 2 == 0))
+                {
+                    string detected = PrivacyGuard.DetectActive();
+                    if (detected != guardApp)
+                    {
+                        guardApp = detected;
+                        manager.GuardPaused = detected != null;
+                        manager.GuardReason = detected;
+                        manager.Reconcile();
+                        dock.ShowHudAll(detected != null ? "隐私隐藏 · " + detected : "已恢复壁纸");
+                        Indicate();
+                    }
+                }
                 // An idle tray process has nothing to track. Mutations and requests
                 // to open the picker trigger reconciliation directly.
                 if ((Window == null || !Window.IsVisible) && !manager.Busy && !manager.Retiring &&
@@ -328,6 +352,12 @@ namespace LumaPane
             menu.Items.Add("打开 LumaPane", null, (s, e) => Show());
             trayToggle = new Forms.ToolStripMenuItem("暂停全部", null, (s, e) => Command(settings.Paused ? 120 : 110));
             menu.Items.Add(trayToggle);
+            trayMute = new Forms.ToolStripMenuItem("壁纸静音", null, (s, e) => SetMuted(!settings.Muted));
+            trayMute.Checked = settings.Muted;
+            menu.Items.Add(trayMute);
+            trayGuard = new Forms.ToolStripMenuItem("会议/录屏自动隐藏", null, (s, e) => SetMeetingGuard(!settings.MeetingGuard));
+            trayGuard.Checked = settings.MeetingGuard;
+            menu.Items.Add(trayGuard);
             trayDock = new Forms.ToolStripMenuItem("显示窗口快捷按钮", null, (s, e) => SetDockButton(!settings.DockButton));
             trayDock.Checked = settings.DockButton;
             menu.Items.Add(trayDock);
@@ -426,6 +456,8 @@ namespace LumaPane
         {
             if (disposed) return;
             if (trayToggle != null) trayToggle.Text = settings.Paused ? "恢复全部" : "暂停全部";
+            if (trayMute != null) trayMute.Checked = settings.Muted;
+            if (trayGuard != null) trayGuard.Checked = settings.MeetingGuard;
             if (trayDock != null) trayDock.Checked = settings.DockButton;
             if (trayAutoStart != null && !isolated)
                 trayAutoStart.Checked = AutoStart.IsEnabled(Forms.Application.ExecutablePath);
@@ -716,6 +748,7 @@ namespace LumaPane
             align.Stop(); poll.Stop(); save.Stop(); bind.Stop(); toast.Stop(); searchDelay.Stop();
             if (pulse!=null) { pulse.Dispose(); pulse=null; }
             if (endpoint != null) endpoint.Dispose();
+            if (bossKey != null) bossKey.Dispose();
             dock.Dispose();
             inset.Dispose();
             if (tray != null)

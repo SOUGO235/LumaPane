@@ -996,7 +996,7 @@ footer button {font-size:12px;color:var(--quiet)}
     try {
       if(!bridgeReady) {
         const hello=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
-          appInfo:{name:"LumaPane",version:"0.2.1"},
+          appInfo:{name:"LumaPane",version:"0.2.2"},
           appCapabilities:{availableDisplayModes:["inline","fullscreen"]}},6500);
         if(closed) return;
         // Some hosts omit optional context or echo another compatible version.

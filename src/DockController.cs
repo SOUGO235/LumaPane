@@ -50,6 +50,7 @@ namespace LumaPane
                         btn.Clicked += OnClicked;
                         btn.OffsetChanged += OnOffsetChanged;
                         btn.ContextRequested += OnContext;
+                        btn.WheelScrolled += OnWheel;
                         buttons.Add(w.Handle, btn);
                     }
                     else if (!Same(btn.Target, w))
@@ -59,6 +60,7 @@ namespace LumaPane
                         btn.Clicked += OnClicked;
                         btn.OffsetChanged += OnOffsetChanged;
                         btn.ContextRequested += OnContext;
+                        btn.WheelScrolled += OnWheel;
                         buttons[w.Handle] = btn;
                     }
                     SyncButton(btn, overlayLookup);
@@ -152,6 +154,51 @@ namespace LumaPane
             SyncNow();
         }
 
+        internal static int AdjustWheelValue(int current, int min, int max, int steps, int stepSize, bool invert)
+        {
+            int delta = (invert ? -steps : steps) * stepSize;
+            return Math.Max(min, Math.Min(max, current + delta));
+        }
+
+        internal void ShowHudAll(string text)
+        {
+            if (disposed || isolated || String.IsNullOrEmpty(text)) return;
+            foreach (var btn in buttons.Values)
+                btn.ShowHud(text);
+        }
+
+        private void OnWheel(TargetWindow target, int steps)
+        {
+            if (disposed || isolated || target == null || steps == 0) return;
+            string app = target.App;
+            if (!PluginApi.Host(app)) return;
+            var p = shell.Settings.Profiles[app];
+            string label;
+            if (p.PageLayer)
+            {
+                bool wasHidden = p.Hidden;
+                int next = AdjustWheelValue(p.Shade, 0, 100, steps, 5, true);
+                shell.DrawerSetPageLook(app, prof => prof.Shade = next, wasHidden);
+                label = "遮罩 " + next + "%";
+            }
+            else if (p.UseBase)
+            {
+                int next = AdjustWheelValue(p.PanelOpacity, 0, 100, steps, 5, true);
+                shell.DrawerSetBase(app, next, p.DarkBase, p.RegionSide, p.RegionTop, p.RegionBottom);
+                label = "底色 " + next + "%";
+            }
+            else
+            {
+                int next = AdjustWheelValue(p.Strength, 0, 85, steps, 5, false);
+                shell.DrawerSetOpacity(app, next);
+                label = "壁纸 " + next + "%";
+            }
+            DockButton btn;
+            if (buttons.TryGetValue(target.Handle, out btn))
+                btn.ShowHud(label);
+            RefreshDrawer();
+        }
+
         private void OnContext(TargetWindow target, Point screenPt)
         {
             if (disposed || isolated || target == null) return;
@@ -161,6 +208,12 @@ namespace LumaPane
                             drawer.CurrentTarget.Handle == target.Handle;
             menu.Items.Add(openHere ? "收起壁纸面板" : "打开壁纸面板", null, (s, e) => OnClicked(target));
             menu.Items.Add(shell.Settings.Paused ? "恢复全部" : "暂停全部", null, (s, e) => shell.DrawerPauseToggle());
+            var muteItem = new Forms.ToolStripMenuItem("壁纸静音", null, (s, e) => shell.SetMuted(!shell.Settings.Muted));
+            muteItem.Checked = shell.Settings.Muted;
+            menu.Items.Add(muteItem);
+            var guardItem = new Forms.ToolStripMenuItem("会议/录屏自动隐藏", null, (s, e) => shell.SetMeetingGuard(!shell.Settings.MeetingGuard));
+            guardItem.Checked = shell.Settings.MeetingGuard;
+            menu.Items.Add(guardItem);
             menu.Items.Add("打开完整窗口", null, (s, e) => { CloseDrawer(); shell.OpenFullWindowFor(target.App); });
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("隐藏窗口快捷按钮", null, (s, e) => shell.SetDockButton(false));

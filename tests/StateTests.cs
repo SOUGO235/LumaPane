@@ -27,6 +27,7 @@ namespace LumaPane.Tests
                 RoundTrip(Path.Combine(root, "壁纸 1.json"));
                 OpacitySettings(Path.Combine(root, "opacity.json"));
                 DockSettings(Path.Combine(root, "dock.json"));
+                PrivacyAndThemeSettings(Path.Combine(root, "privacy.json"));
                 BaseSettings(Path.Combine(root, "base.json"));
                 BaseRecovery(Path.Combine(root, "base-recovery.json"));
                 PageSettings(Path.Combine(root, "layers.json"));
@@ -188,6 +189,21 @@ namespace LumaPane.Tests
             legacy.Save(path);
             var reloaded = Load(path, false);
             Require(!reloaded.DockButton && reloaded.Profiles["codex"].DockOffset == 240, "dock settings persistence");
+        }
+
+        private static void PrivacyAndThemeSettings(string path)
+        {
+            var fresh = Load(path, false);
+            Require(fresh.DrawerTheme == "auto" && !fresh.Muted && fresh.BossKey && !fresh.MeetingGuard, "defaults");
+
+            File.WriteAllText(path, @"{""DrawerTheme"":""sepia"",""Muted"":true,""BossKey"":false,""MeetingGuard"":true}");
+            var loaded = Load(path, false);
+            Require(loaded.DrawerTheme == "auto" && loaded.Muted && !loaded.BossKey && loaded.MeetingGuard, "normalize and load");
+
+            loaded.DrawerTheme = "dark";
+            loaded.Save(path);
+            var again = Load(path, false);
+            Require(again.DrawerTheme == "dark" && again.Muted && !again.BossKey && again.MeetingGuard, "round trip");
         }
 
         private static bool BaseDefaults(Profile p)

@@ -18,6 +18,7 @@ LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定�
 
 - **普通模式**通过 Windows 桌面窗口管理器（DWM）显示 Wallpaper Engine 为 LumaPane 单独打开的具名壁纸窗口或静态封面。此模式不捕获客户端画面。
 - **窗口快捷按钮**使用非激活的 Win32 顶层工具窗口贴靠在三个桌面客户端右上角，不注入客户端页面、不读取聊天或截图，也不开放调试接口。点击后在本机伴侣进程内滑出快捷面板。可在设置或托盘菜单随时关闭。
+- **会议 / 录屏自动隐藏**默认关闭，开启后仅枚举进程名（不读取窗口标题、命令行或屏幕画面），匹配 OBS、腾讯会议、Zoom、Teams 等软件时临时隐藏全部壁纸与打底，软件退出后自动恢复。
 - **浅色增强**用 GPU 减弱壁纸中的白色并增强色彩。单独使用时，它只处理上述壁纸窗口的画面或静态封面。
 - **壁纸打底**还会捕获整个客户端窗口，画面可能包含聊天、代码、内置终端和凭据。默认关闭，须在 LumaPane 桌面程序中分别授权 Codex、Claude 桌面版或 Antigravity。授权保存在对应的本机配置中（`BaseAllowed`），适用于该客户端通过身份验证的本地主窗口，包括之后打开的窗口。插件能查看授权状态，只能为已授权的客户端启用打底。要阻止插件再次启用，请在桌面程序中选择对应客户端，点击 **撤销授权**。
 
@@ -97,6 +98,7 @@ LumaPane identifies targets by process identity, window class and position. A ma
 
 - **Standard mode** uses Desktop Window Manager (DWM) to show a separate, named window opened by Wallpaper Engine for LumaPane or a static cover. This mode does not capture client pixels.
 - **Window quick button** uses a non-activating Win32 tool window docked beside each desktop client's titlebar. It performs no DOM injection, reads no chats or screenshots, and opens no debugging endpoint. Clicking it slides out the quick panel inside the local companion process. It can be disabled in Settings or the tray menu.
+- **Meeting / screen-recording auto-hide** is off by default. When enabled, it inspects only process image names (never window titles, command lines, or screen pixels) to temporarily hide all overlays and underlays while dedicated meeting or recording tools run.
 - **Light theme enhancement (浅色增强)** uses the GPU to reduce whites and boost color. On its own, it processes only that wallpaper window or the static cover.
 - **Wallpaper underlay (壁纸打底)** also captures the entire client window, which may show chats, code, integrated terminals or credentials. It is off by default. Grant permission separately for Codex, Claude Desktop or Antigravity in the LumaPane desktop app. The local profile stores this permission as `BaseAllowed`. It covers verified local main windows of that client, including windows opened later. Plugins can see the permission status and enable underlay only for an authorized client. To prevent reactivation by a plugin, select that client in the desktop app and choose **撤销授权** (Revoke access).
 

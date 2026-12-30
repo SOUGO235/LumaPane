@@ -538,6 +538,10 @@
                       ToolTip="在 Codex、Antigravity 和 Claude 桌面版右上角贴靠 LumaPane 图标，一键打开壁纸面板，可按住水平拖动位置"/>
                   <CheckBox Name="AutoStart" Content="开机自动在托盘启动" Margin="0,15,0,0"
                       ToolTip="登录 Windows 时自动在后台启动 LumaPane，打开客户端即可直接看到右上角快捷按钮"/>
+                  <CheckBox Name="BossKey" Content="全局老板键 Ctrl+Alt+Shift+L（一键隐藏/恢复）" Margin="0,15,0,0"
+                      ToolTip="随时按下 Ctrl+Alt+Shift+L 立刻暂停或恢复全部壁纸，适合临时共享屏幕"/>
+                  <CheckBox Name="MeetingGuard" Content="会议 / 录屏时自动隐藏壁纸（OBS / 腾讯会议 / Zoom / Teams）" Margin="0,15,0,0"
+                      ToolTip="仅按进程名检测常见会议与录屏软件，运行期间自动隐藏壁纸与打底，结束后自动恢复"/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -569,7 +573,7 @@
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="置顶窗口会隐藏背景。网页项目可能联网，动态壁纸可能播放声音。退出 LumaPane 可停止所有效果。"/>
                 </StackPanel>
               </Border>
-              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.1    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
+              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.2    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
               <Button Name="Ofl" Content="Google Sans 字体许可" Style="{StaticResource Ghost}" Padding="4,4" Foreground="#3159DA" HorizontalAlignment="Left" FontSize="12"/>
             </StackPanel>
           </Grid>

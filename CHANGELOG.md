@@ -4,6 +4,15 @@
 
 <a id="zh-cn"></a>
 
+## 0.2.2 · Windows 预览版
+
+- **深色毛玻璃抽屉与动效**：快捷面板支持 **跟随系统 / 深色毛玻璃 / 浅色** 三态切换，打开时带 150ms 侧滑淡入动画。
+- **悬停滚轮调透明度**：鼠标悬停在右上角快捷按钮上滚动滚轮，即可实时调节当前模式的壁纸不透明度 / 底色 / 遮罩，并在左侧显示半透明百分比气泡。
+- **一键静音**：抽屉顶栏、快捷按钮右键菜单与托盘菜单均支持一键静音 / 取消静音 Wallpaper Engine 动态壁纸。
+- **老板键与隐私护盾**：默认开启全局 `Ctrl + Alt + Shift + L` 一键隐藏/恢复全部壁纸；可选开启 **会议 / 录屏自动隐藏**（仅按进程名识别 OBS、腾讯会议、Zoom、Teams 等，结束后自动恢复）。
+- **开源工程化与签名准备**：新增 MIT `LICENSE`、README 展示图与徽章、`docs/CODE_SIGNING_POLICY.md`（SignPath Foundation 免费开源代码签名规范），以及 `.github/workflows/ci.yml` 与 `release.yml` 自动构建、审计和发布工作流。
+- **修复**：修复快捷面板切换可播放壁纸时可能粘住「静态封面」以及 900ms 轮询覆盖控件和重置滚动条的问题。
+
 ## 0.2.1 · Windows 预览版
 
 ### 在客户端里打开壁纸库
@@ -93,6 +102,15 @@
 页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
 
 <a id="en"></a>
+
+## 0.2.2 · Windows preview
+
+- **Dark smoked-glass drawer & motion**: The quick drawer now supports **Auto / Dark / Light** themes with a 150ms slide-in fade animation.
+- **Hover-wheel opacity HUD**: Scroll over any docked quick button to adjust live opacity, underlay fill, or layer shade with a floating percentage pill.
+- **One-click mute**: Toggle Wallpaper Engine audio mute from the drawer header, button context menu, or tray menu.
+- **Boss key & privacy guard**: Global `Ctrl + Alt + Shift + L` emergency hide/restore (enabled by default) plus optional meeting/screen-recording auto-hide (strictly by process name for OBS, Tencent Meeting, Zoom, Teams, etc.).
+- **CI, showcase & code signing readiness**: Added MIT `LICENSE`, README hero showcase and badges, `docs/CODE_SIGNING_POLICY.md` (SignPath Foundation), and `.github/workflows/ci.yml` + `release.yml` for automated build, audit, optional signing, and release publishing.
+- **Fixes**: Fixed `DockDrawer` static cover stickiness when switching to playable wallpapers and stopped periodic status polls from resetting scroll position or form controls.
 
 ## 0.2.1 · Windows preview
 

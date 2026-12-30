@@ -11,9 +11,11 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace LumaPane
 {
@@ -42,16 +44,20 @@ namespace LumaPane
         private readonly List<Wallpaper> results = new List<Wallpaper>();
         private readonly List<DrawerCard> cards = new List<DrawerCard>();
 
-        private Border appIconHost, emptyBox;
-        private TextBlock appTitle, statusText, searchPlaceholder, pageInfo, noticeText, emptyText;
-        private TextBlock selectedTitle, opacityValue, baseValue;
+        private Border outerCard, appIconHost, emptyBox, searchBorder, footerBorder, fitWrap;
+        private DropShadowEffect cardShadow;
+        private TranslateTransform slideTransform;
+        private TextBlock appTitle, statusText, searchGlyph, searchPlaceholder, pageInfo, noticeText, emptyText;
+        private TextBlock selectedTitle, opacityHeading, opacityValue, baseHeading, baseValue;
         private TextBox searchBox;
-        private Button clearSearchBtn, pinBtn, prevBtn, nextBtn, applyBtn, pauseBtn, clearBtn, moreLayersBtn;
+        private Button refreshBtn, clearSearchBtn, muteBtn, themeBtn, pinBtn, fullBtn, closeBtn, prevBtn, nextBtn, applyBtn, pauseBtn, clearBtn, moreLayersBtn;
         private ScrollViewer gridScroll;
         private UniformGrid cardGrid;
         private StackPanel overlayPanel, basePanel, regionTabRow, layerPanel, extraLayersPanel;
         private Slider opacitySlider, baseSlider;
         private CheckBox lightBoostBox, darkBaseBox, stillBox;
+        private readonly List<TextBlock> layerLabels = new List<TextBlock>();
+        private bool isDark = true;
 
         private TargetWindow target;
         private string app = "codex";
@@ -106,6 +112,27 @@ namespace LumaPane
             if (!itemCanPlay) return true;
             if (toggled) return currentChecked;
             return isSameAsActive ? profileStill : false;
+        }
+
+        internal static bool ResolveThemeIsDark(string mode, bool systemLight)
+        {
+            if (String.Equals(mode, "dark", StringComparison.OrdinalIgnoreCase)) return true;
+            if (String.Equals(mode, "light", StringComparison.OrdinalIgnoreCase)) return false;
+            return !systemLight;
+        }
+
+        internal static bool IsSystemLightTheme()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false))
+                {
+                    if (key == null) return false;
+                    object val = key.GetValue("AppsUseLightTheme");
+                    return val is int && (int)val == 1;
+                }
+            }
+            catch (Exception) { return false; }
         }
 
         internal static Rect ComputeBounds(Rect targetFrameDip, Rect workAreaDip, double desiredWidthDip)
@@ -206,19 +233,23 @@ namespace LumaPane
 
         private UIElement BuildUi()
         {
-            var outer = new Border {
+            slideTransform = new TranslateTransform(0, 0);
+            cardShadow = new DropShadowEffect {
+                Color = Color.FromRgb(10, 14, 24),
+                BlurRadius = 22,
+                ShadowDepth = 4,
+                Opacity = 0.42
+            };
+            outerCard = new Border {
                 Margin = new Thickness(8),
                 CornerRadius = new CornerRadius(14),
-                Background = Paint("#FAFBFD"),
-                BorderBrush = Paint("#D6DBE5"),
+                Background = Paint("#EA131722"),
+                BorderBrush = Paint("#367896FF"),
                 BorderThickness = new Thickness(1),
-                Effect = new DropShadowEffect {
-                    Color = Color.FromRgb(18, 22, 34),
-                    BlurRadius = 18,
-                    ShadowDepth = 4,
-                    Opacity = 0.22
-                }
+                RenderTransform = slideTransform,
+                Effect = cardShadow
             };
+            var outer = outerCard;
 
             var root = new Grid { Margin = new Thickness(13, 12, 13, 11) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -230,9 +261,21 @@ namespace LumaPane
             // Row 0: Header
             var header = new DockPanel { Margin = new Thickness(1, 0, 0, 9) };
             var headBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            muteBtn = MakeIconButton("\uE767", "壁纸静音开关", "壁纸静音");
+            muteBtn.Click += (s, e) => { shell.SetMuted(!shell.Settings.Muted); StyleHeaderIcons(); };
+            themeBtn = MakeIconButton("\uE793", "外观：跟随系统", "切换面板外观");
+            themeBtn.Margin = new Thickness(2, 0, 0, 0);
+            themeBtn.Click += (s, e) =>
+            {
+                string cur = shell.Settings.DrawerTheme;
+                string next = cur == "auto" ? "dark" : cur == "dark" ? "light" : "auto";
+                shell.SetDrawerTheme(next);
+                ApplyTheme();
+            };
             pinBtn = MakeIconButton("\uE718", "固定面板（失焦不自动收起）", "固定面板");
+            pinBtn.Margin = new Thickness(2, 0, 0, 0);
             pinBtn.Click += (s, e) => { pinned = !pinned; StylePin(); };
-            var fullBtn = MakeIconButton("\uE713", "打开完整窗口与插件设置", "打开完整窗口");
+            fullBtn = MakeIconButton("\uE713", "打开完整窗口与插件设置", "打开完整窗口");
             fullBtn.Margin = new Thickness(2, 0, 0, 0);
             fullBtn.Click += (s, e) =>
             {
@@ -240,9 +283,11 @@ namespace LumaPane
                 Close(false);
                 shell.OpenFullWindowFor(currentApp);
             };
-            var closeBtn = MakeIconButton("\uE8BB", "关闭面板 (Esc)", "关闭面板");
+            closeBtn = MakeIconButton("\uE8BB", "关闭面板 (Esc)", "关闭面板");
             closeBtn.Margin = new Thickness(2, 0, 0, 0);
             closeBtn.Click += (s, e) => Close(true);
+            headBtns.Children.Add(muteBtn);
+            headBtns.Children.Add(themeBtn);
             headBtns.Children.Add(pinBtn);
             headBtns.Children.Add(fullBtn);
             headBtns.Children.Add(closeBtn);
@@ -265,18 +310,18 @@ namespace LumaPane
             // Row 1: Search & Filters
             var searchWrap = new StackPanel { Margin = new Thickness(0, 0, 0, 7) };
             var searchRow = new DockPanel();
-            var refreshBtn = MakeIconButton("\uE72C", "刷新壁纸库 (F5)", "刷新壁纸库");
+            refreshBtn = MakeIconButton("\uE72C", "刷新壁纸库 (F5)", "刷新壁纸库");
             refreshBtn.Margin = new Thickness(5, 0, 0, 0);
             refreshBtn.Click += (s, e) => shell.DrawerRescan();
             DockPanel.SetDock(refreshBtn, Dock.Right);
             searchRow.Children.Add(refreshBtn);
 
-            var searchBorder = new Border {
+            searchBorder = new Border {
                 Height = 32, CornerRadius = new CornerRadius(9),
                 Background = Brushes.White, BorderBrush = Paint("#DCE0E8"), BorderThickness = new Thickness(1)
             };
             var searchInner = new DockPanel { Margin = new Thickness(9, 0, 4, 0) };
-            var searchGlyph = new TextBlock {
+            searchGlyph = new TextBlock {
                 Text = "\uE721", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
                 FontSize = 12.5, Foreground = Paint("#7A8190"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0)
             };
@@ -368,13 +413,14 @@ namespace LumaPane
             root.Children.Add(pager);
 
             // Row 4: Quick controls & actions
-            var footer = new Border {
+            footerBorder = new Border {
                 Background = Brushes.White,
                 BorderBrush = Paint("#E4E7EE"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(11),
                 Padding = new Thickness(11, 9, 11, 10)
             };
+            var footer = footerBorder;
             var fs = new StackPanel();
             selectedTitle = new TextBlock {
                 FontWeight = FontWeights.SemiBold, FontSize = 12.5, Foreground = Paint("#1C2029"),
@@ -411,7 +457,7 @@ namespace LumaPane
             DockPanel.SetDock(stillBox, Dock.Right);
             modeRow.Children.Add(stillBox);
 
-            var fitWrap = new Border { Background = Paint("#F1F3F7"), CornerRadius = new CornerRadius(7), Padding = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Left };
+            fitWrap = new Border { Background = Paint("#F1F3F7"), CornerRadius = new CornerRadius(7), Padding = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Left };
             var fitGrid = new UniformGrid { Columns = 3 };
             string[] fitIds = { "cover", "contain", "stretch" };
             string[] fitNames = { "填充", "适应", "拉伸" };
@@ -483,7 +529,8 @@ namespace LumaPane
             opacityValue = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Paint("#3153C7"), FontSize = 12 };
             DockPanel.SetDock(opacityValue, Dock.Right);
             head.Children.Add(opacityValue);
-            head.Children.Add(new TextBlock { Text = "壁纸不透明度", FontSize = 11.8, FontWeight = FontWeights.SemiBold, Foreground = Paint("#2F3542") });
+            opacityHeading = new TextBlock { Text = "壁纸不透明度", FontSize = 11.8, FontWeight = FontWeights.SemiBold, Foreground = Paint("#2F3542") };
+            head.Children.Add(opacityHeading);
             overlayPanel.Children.Add(head);
 
             opacitySlider = new Slider { Minimum = 0, Maximum = 85, SmallChange = 1, LargeChange = 5, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 2, 0, 4) };
@@ -544,7 +591,8 @@ namespace LumaPane
             baseValue = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Paint("#3153C7"), FontSize = 12 };
             DockPanel.SetDock(baseValue, Dock.Right);
             head.Children.Add(baseValue);
-            head.Children.Add(new TextBlock { Text = "界面底色不透明度", FontSize = 11.8, FontWeight = FontWeights.SemiBold, Foreground = Paint("#2F3542") });
+            baseHeading = new TextBlock { Text = "界面底色不透明度", FontSize = 11.8, FontWeight = FontWeights.SemiBold, Foreground = Paint("#2F3542") };
+            head.Children.Add(baseHeading);
             basePanel.Children.Add(head);
 
             baseSlider = new Slider { Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 5, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 2, 0, 4) };
@@ -621,7 +669,9 @@ namespace LumaPane
             var valText = new TextBlock { FontSize = 11.2, Foreground = Paint("#3153C7"), FontWeight = FontWeights.SemiBold };
             DockPanel.SetDock(valText, Dock.Right);
             row.Children.Add(valText);
-            row.Children.Add(new TextBlock { Text = label, FontSize = 11.2, Foreground = Paint("#373E4C") });
+            var labelBlock = new TextBlock { Text = label, FontSize = 11.2, Foreground = Paint("#373E4C") };
+            layerLabels.Add(labelBlock);
+            row.Children.Add(labelBlock);
             var slider = new Slider { Minimum = 0, Maximum = max, SmallChange = 1, LargeChange = max == 16 ? 2 : 5, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 0, 0, 2) };
             slider.ValueChanged += (s, e) =>
             {
@@ -644,18 +694,105 @@ namespace LumaPane
             foreach (var pair in map)
             {
                 bool on = pair.Key == activeVal;
-                pair.Value.Background = Paint(on ? "#EDF1FF" : "#F6F7FA");
-                pair.Value.BorderBrush = Paint(on ? "#97AEFF" : "#E1E5ED");
-                pair.Value.Foreground = Paint(on ? "#274BBF" : "#4D5362");
+                pair.Value.Background = Paint(on ? (isDark ? "#333B63F6" : "#EDF1FF") : (isDark ? "#1C2233" : "#F6F7FA"));
+                pair.Value.BorderBrush = Paint(on ? (isDark ? "#6C8FFF" : "#97AEFF") : (isDark ? "#2E364C" : "#E1E5ED"));
+                pair.Value.Foreground = Paint(on ? (isDark ? "#A9C1FF" : "#274BBF") : (isDark ? "#AEB7CB" : "#4D5362"));
                 pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
             }
         }
 
+        private void StyleHeaderIcons()
+        {
+            bool muted = shell.Settings.Muted;
+            string iconColor = isDark ? "#B7C0D6" : "#4A5160";
+            muteBtn.Content = muted ? "\uE74F" : "\uE767";
+            muteBtn.ToolTip = muted ? "取消壁纸静音" : "壁纸静音";
+            muteBtn.Background = Paint(muted ? (isDark ? "#36F59E0B" : "#FFF3CD") : "#00FFFFFF");
+            muteBtn.Foreground = Paint(muted ? (isDark ? "#FCD34D" : "#A16207") : iconColor);
+            muteBtn.BorderBrush = Paint(muted ? (isDark ? "#88F59E0B" : "#F5D076") : "#00FFFFFF");
+
+            string mode = shell.Settings.DrawerTheme;
+            themeBtn.Content = mode == "dark" ? "\uE708" : mode == "light" ? "\uE706" : "\uE793";
+            themeBtn.ToolTip = "外观：" + (mode == "dark" ? "深色毛玻璃" : mode == "light" ? "浅色" : "跟随系统");
+            themeBtn.Foreground = Paint(iconColor);
+            refreshBtn.Foreground = Paint(iconColor);
+            clearSearchBtn.Foreground = Paint(iconColor);
+            fullBtn.Foreground = Paint(iconColor);
+            closeBtn.Foreground = Paint(iconColor);
+            prevBtn.Foreground = Paint(iconColor);
+            nextBtn.Foreground = Paint(iconColor);
+        }
+
         private void StylePin()
         {
-            pinBtn.Background = Paint(pinned ? "#EDF1FF" : "#00FFFFFF");
-            pinBtn.Foreground = Paint(pinned ? "#3153C7" : "#4A5160");
-            pinBtn.BorderBrush = Paint(pinned ? "#B5C5FF" : "#00FFFFFF");
+            pinBtn.Background = Paint(pinned ? (isDark ? "#383B63F6" : "#EDF1FF") : "#00FFFFFF");
+            pinBtn.Foreground = Paint(pinned ? (isDark ? "#9EB8FF" : "#3153C7") : (isDark ? "#B7C0D6" : "#4A5160"));
+            pinBtn.BorderBrush = Paint(pinned ? (isDark ? "#6C8FFF" : "#B5C5FF") : "#00FFFFFF");
+        }
+
+        internal void ApplyTheme()
+        {
+            if (disposed || outerCard == null) return;
+            isDark = ResolveThemeIsDark(shell.Settings.DrawerTheme, IsSystemLightTheme());
+            outerCard.Background = Paint(isDark ? "#EA131722" : "#F5FAFBFD");
+            outerCard.BorderBrush = Paint(isDark ? "#3C7896FF" : "#D6DBE5");
+            cardShadow.Opacity = isDark ? 0.44 : 0.22;
+            cardShadow.BlurRadius = isDark ? 22 : 18;
+
+            string ink = isDark ? "#F2F5FC" : "#191C24";
+            string sub = isDark ? "#9AA4BA" : "#6B7280";
+            string accent = isDark ? "#8AA8FF" : "#3153C7";
+            string surface = isDark ? "#D41B2130" : "#FFFFFF";
+            string rim = isDark ? "#2D364D" : "#DCE0E8";
+
+            appTitle.Foreground = Paint(ink);
+            statusText.Foreground = Paint(sub);
+            searchBorder.Background = Paint(surface);
+            searchBorder.BorderBrush = Paint(rim);
+            searchGlyph.Foreground = Paint(sub);
+            searchPlaceholder.Foreground = Paint(isDark ? "#76819A" : "#8B919E");
+            searchBox.Foreground = Paint(ink);
+            searchBox.CaretBrush = Paint(accent);
+            emptyText.Foreground = Paint(sub);
+            pageInfo.Foreground = Paint(sub);
+
+            footerBorder.Background = Paint(isDark ? "#D81A202E" : "#FFFFFF");
+            footerBorder.BorderBrush = Paint(isDark ? "#2D364D" : "#E4E7EE");
+            selectedTitle.Foreground = Paint(ink);
+            opacityHeading.Foreground = Paint(ink);
+            opacityValue.Foreground = Paint(accent);
+            baseHeading.Foreground = Paint(ink);
+            baseValue.Foreground = Paint(accent);
+            moreLayersBtn.Foreground = Paint(accent);
+            foreach (var lbl in layerLabels) lbl.Foreground = Paint(isDark ? "#C6CEE0" : "#373E4C");
+            foreach (var tv in layerValues.Values) tv.Foreground = Paint(accent);
+
+            lightBoostBox.Foreground = Paint(isDark ? "#C6CEE0" : "#4A5160");
+            darkBaseBox.Foreground = Paint(isDark ? "#C6CEE0" : "#4A5160");
+            stillBox.Foreground = Paint(isDark ? "#C6CEE0" : "#4A5160");
+            fitWrap.Background = Paint(isDark ? "#222A3C" : "#F1F3F7");
+
+            applyBtn.Background = Paint(isDark ? "#3B63F6" : "#1D1F26");
+            applyBtn.Foreground = Brushes.White;
+            pauseBtn.Background = Paint(isDark ? "#242B3D" : "#F2F4F8");
+            pauseBtn.Foreground = Paint(isDark ? "#D7DEEF" : "#3D4452");
+            clearBtn.Background = Paint(isDark ? "#242B3D" : "#F2F4F8");
+            clearBtn.Foreground = Paint(isDark ? "#D7DEEF" : "#3D4452");
+            noticeText.Foreground = Paint(accent);
+
+            StyleHeaderIcons();
+            StylePin();
+            if (window.IsVisible)
+            {
+                UpdateCardMarkers();
+                UpdateModeControls();
+                foreach (var pair in filterButtons)
+                {
+                    bool on = pair.Key == filter;
+                    pair.Value.Background = Paint(on ? (isDark ? "#3B63F6" : "#1D1F26") : (isDark ? "#202637" : "#F2F4F8"));
+                    pair.Value.Foreground = Paint(on ? "#FFFFFF" : (isDark ? "#BCC5D9" : "#4E5564"));
+                }
+            }
         }
 
         internal void Open(TargetWindow tgt)
@@ -674,8 +811,18 @@ namespace LumaPane
                 if (moreLayersBtn != null) moreLayersBtn.Content = "展开更多分层调节";
             }
             UpdateBounds();
+            ApplyTheme();
             Refresh();
-            if (!window.IsVisible) window.Show();
+            if (!window.IsVisible)
+            {
+                outerCard.Opacity = 0.0;
+                slideTransform.X = 20.0;
+                window.Show();
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(150);
+                slideTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(20.0, 0.0, dur) { EasingFunction = ease });
+                outerCard.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, dur) { EasingFunction = ease });
+            }
             window.Activate();
             searchBox.Focus();
         }
@@ -748,6 +895,7 @@ namespace LumaPane
             var p = shell.Settings.Profiles[app];
             pauseBtn.Content = shell.Settings.Paused ? "恢复全部" : "暂停全部";
             clearBtn.IsEnabled = p.Enabled;
+            StyleHeaderIcons();
             UpdateCardMarkers();
         }
 
@@ -779,8 +927,8 @@ namespace LumaPane
             foreach (var pair in filterButtons)
             {
                 bool on = pair.Key == filter;
-                pair.Value.Background = Paint(on ? "#1D1F26" : "#F2F4F8");
-                pair.Value.Foreground = Paint(on ? "#FFFFFF" : "#4E5564");
+                pair.Value.Background = Paint(on ? (isDark ? "#3B63F6" : "#1D1F26") : (isDark ? "#202637" : "#F2F4F8"));
+                pair.Value.Foreground = Paint(on ? "#FFFFFF" : (isDark ? "#BCC5D9" : "#4E5564"));
                 pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
             }
             string[] terms = searchBox.Text.Split(new[] { ' ', '\t', '\u3000' }, StringSplitOptions.RemoveEmptyEntries);
@@ -954,12 +1102,13 @@ namespace LumaPane
                 bool sel = choice == c.Item;
                 bool fav = shell.IsFavorite(c.Item);
                 bool applied = p.Enabled && String.Equals(p.Project, c.Item.Project, StringComparison.OrdinalIgnoreCase);
-                c.Frame.BorderBrush = Paint(sel ? "#345AD9" : "#E5E8F0");
-                c.Frame.Background = Paint(sel ? "#F3F6FF" : "#FFFFFF");
+                c.Frame.BorderBrush = Paint(sel ? (isDark ? "#6C8FFF" : "#345AD9") : (isDark ? "#2A3248" : "#E5E8F0"));
+                c.Frame.Background = Paint(sel ? (isDark ? "#303B63F6" : "#F3F6FF") : (isDark ? "#D41A202E" : "#FFFFFF"));
+                c.Title.Foreground = Paint(isDark ? "#EEF2FB" : "#1F2430");
                 c.Star.Content = fav ? "\uEB52" : "\uEB51";
                 c.Star.Foreground = Paint(fav ? "#FBA9BC" : "#F3F6FA");
                 c.Badge.Text = (applied ? "已应用 · " : desktopSet.Contains(c.Item.Project) ? "桌面 · " : "") + KindLabel(c.Item.Kind);
-                c.Badge.Foreground = Paint(applied ? "#3153C7" : "#6B7280");
+                c.Badge.Foreground = Paint(applied ? (isDark ? "#8AA8FF" : "#3153C7") : (isDark ? "#96A0B8" : "#6B7280"));
             }
         }
 
@@ -1004,8 +1153,8 @@ namespace LumaPane
                     foreach (var pair in regionButtons)
                     {
                         bool on = pair.Key == baseArea;
-                        pair.Value.Background = Paint(on ? "#1D1F26" : "#F2F4F8");
-                        pair.Value.Foreground = Paint(on ? "#FFFFFF" : "#4E5564");
+                        pair.Value.Background = Paint(on ? (isDark ? "#3B63F6" : "#1D1F26") : (isDark ? "#202637" : "#F2F4F8"));
+                        pair.Value.Foreground = Paint(on ? "#FFFFFF" : (isDark ? "#BCC5D9" : "#4E5564"));
                         pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
                     }
                     int val = baseArea == "regionSide" ? p.RegionSide :
@@ -1027,8 +1176,8 @@ namespace LumaPane
                 foreach (var pair in fitButtons)
                 {
                     bool on = pair.Key == p.Fit;
-                    pair.Value.Background = on ? Brushes.White : Brushes.Transparent;
-                    pair.Value.Foreground = Paint(on ? "#1A1D26" : "#5D6370");
+                    pair.Value.Background = on ? Paint(isDark ? "#333D54" : "#FFFFFF") : Brushes.Transparent;
+                    pair.Value.Foreground = Paint(on ? (isDark ? "#F2F5FC" : "#1A1D26") : (isDark ? "#9CA6BE" : "#5D6370"));
                     pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
                 }
                 stillBox.IsChecked = choice == null

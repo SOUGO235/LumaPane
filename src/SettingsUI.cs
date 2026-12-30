@@ -65,6 +65,8 @@ namespace LumaPane
             Box("Tray").IsChecked = settings.CloseToTray;
             Box("DockButton").IsChecked = settings.DockButton;
             Box("AutoStart").IsChecked = !isolated && AutoStart.IsEnabled(Forms.Application.ExecutablePath);
+            Box("BossKey").IsChecked = settings.BossKey;
+            Box("MeetingGuard").IsChecked = settings.MeetingGuard;
             Box("SaveEnergy").Click += (s, e) =>
             {
                 settings.SleepWhenHidden = Box("SaveEnergy").IsChecked == true;
@@ -74,6 +76,8 @@ namespace LumaPane
             Box("Tray").Click += (s, e) => { settings.CloseToTray = Box("Tray").IsChecked == true; Changed(); };
             Box("DockButton").Click += (s, e) => SetDockButton(Box("DockButton").IsChecked == true);
             Box("AutoStart").Click += (s, e) => SetAutoStart(Box("AutoStart").IsChecked == true);
+            Box("BossKey").Click += (s, e) => SetBossKey(Box("BossKey").IsChecked == true);
+            Box("MeetingGuard").Click += (s, e) => SetMeetingGuard(Box("MeetingGuard").IsChecked == true);
             foreach (var width in new[] { 1280, 1920, 2560 })
             {
                 var b = new Button { Content = (width * 9 / 16) + "p", Style = StyleOf("Segment") };

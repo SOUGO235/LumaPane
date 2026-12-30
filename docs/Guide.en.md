@@ -32,7 +32,7 @@ Enter `/lumapane` in the **Code** tab. After installing or updating, run [`/relo
 
 ## Install and apply your first wallpaper
 
-1. On Windows 10 or 11 x64 with .NET Framework 4.8, extract the entire `LumaPane-0.2.1-win-x64.zip` archive. Start the Steam edition of Wallpaper Engine and check that the wallpaper you want is downloaded and plays. Run **LumaPane.exe**.
+1. On Windows 10 or 11 x64 with .NET Framework 4.8, extract the entire `LumaPane-0.2.2-win-x64.zip` archive. Start the Steam edition of Wallpaper Engine and check that the wallpaper you want is downloaded and plays. Run **LumaPane.exe**.
 2. Open **客户端插件** (Client plugins) and choose **一键接入三端** (Connect all three) or **安装** (Install) beside a single client. Confirm and check the result for each client. Codex installation requires the CLI bundled with its desktop app.
 3. For compatibility modes, restart the client normally. For page layers, follow the launch steps in the next section. Open the panel as shown above. In Codex or Antigravity, click **浏览本机壁纸** (Browse local wallpapers), choose a downloaded scene and apply it. In Claude Code, check **窗口** (Window), then select **应用动态壁纸** (Apply live wallpaper).
 

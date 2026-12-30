@@ -36,10 +36,12 @@ namespace LumaPane
         private int lastDpi = 96;
         private Rectangle lastBounds;
         private int lastRenderKey = -1;
+        private HudBubble hud;
 
         internal event Action<TargetWindow> Clicked;
         internal event Action<string, int> OffsetChanged;
         internal event Action<TargetWindow, Point> ContextRequested;
+        internal event Action<TargetWindow, int> WheelScrolled;
 
         internal IntPtr Handle { get { return surface.Handle; } }
         internal bool Visible { get { return !disposed && IsWindowVisible(Handle); } }
@@ -338,6 +340,7 @@ namespace LumaPane
 
         private void Suspend()
         {
+            if (hud != null) hud.Hide();
             if (Visible)
                 SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, NoActivation | NoGeometry | NoZOrder | HideWindow);
             lastBounds = Rectangle.Empty;
@@ -424,6 +427,21 @@ namespace LumaPane
             Redraw();
         }
 
+        internal void ShowHud(string text)
+        {
+            if (disposed || !Visible || lastBounds.Width <= 0 || String.IsNullOrEmpty(text)) return;
+            if (hud == null) hud = new HudBubble();
+            hud.Display(text, lastBounds, lastDpi, Handle);
+        }
+
+        private void HandleWheel(int delta)
+        {
+            int steps = delta > 0 ? 1 : delta < 0 ? -1 : 0;
+            if (steps == 0) return;
+            var handler = WheelScrolled;
+            if (handler != null) handler(Target, steps);
+        }
+
         private void HandleRightUp()
         {
             NativePoint pt;
@@ -437,6 +455,7 @@ namespace LumaPane
             if (disposed) return;
             Suspend();
             disposed = true;
+            if (hud != null) { hud.Dispose(); hud = null; }
             if (moveHook != IntPtr.Zero) UnhookWinEvent(moveHook);
             if (lifeHook != IntPtr.Zero) UnhookWinEvent(lifeHook);
             if (cloakHook != IntPtr.Zero) UnhookWinEvent(cloakHook);
@@ -500,12 +519,136 @@ namespace LumaPane
                     case 0x205: // WM_RBUTTONUP
                         owner.HandleRightUp();
                         return;
+                    case 0x020A: // WM_MOUSEWHEEL
+                        int wheelDelta = unchecked((short)((message.WParam.ToInt64() >> 16) & 0xFFFF));
+                        owner.HandleWheel(wheelDelta);
+                        message.Result = IntPtr.Zero;
+                        return;
                     case SyncMessage:
                         owner.pending = false;
                         owner.Sync(owner.lastOverlay, owner.rightOffsetDip, owner.active, owner.open);
                         return;
                 }
                 base.WndProc(ref message);
+            }
+        }
+
+        // Transient, click-through dark-glass pill shown left of DockButton on wheel/boss-key/mute.
+        private sealed class HudBubble : NativeWindow, IDisposable
+        {
+            private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+            private bool disposed;
+
+            internal HudBubble()
+            {
+                CreateHandle(new CreateParams {
+                    Style = unchecked((int)0x80000000), // WS_POPUP
+                    // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT
+                    ExStyle = 0x080800A0,
+                    Width = 1,
+                    Height = 1
+                });
+                int on = 1;
+                DwmSetWindowAttribute(Handle, 3, ref on, 4);
+                DwmSetWindowAttribute(Handle, 12, ref on, 4);
+                timer.Interval = 1100;
+                timer.Tick += (s, e) => { timer.Stop(); Hide(); };
+            }
+
+            internal void Display(string text, Rectangle anchor, int dpi, IntPtr ownerButton)
+            {
+                if (disposed) return;
+                int d = dpi > 0 ? dpi : 96;
+                int h = Scale(26, d, 96);
+                int padX = Scale(11, d, 96);
+                int gap = Scale(6, d, 96);
+                float fontPx = 11.5f * d / 96f;
+                using (var font = new Font("Microsoft YaHei UI", fontPx, FontStyle.Bold, GraphicsUnit.Pixel))
+                {
+                    int textW;
+                    using (var measure = new Bitmap(1, 1, PixelFormat.Format32bppPArgb))
+                    using (var mg = Graphics.FromImage(measure))
+                    {
+                        textW = (int)Math.Ceiling(mg.MeasureString(text, font).Width);
+                    }
+                    int w = Math.Max(Scale(54, d, 96), textW + padX * 2);
+                    int x = anchor.Left - w - gap;
+                    if (x < 8) x = anchor.Right + gap;
+                    int y = anchor.Top + (anchor.Height - h) / 2;
+
+                    using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.Clear(Color.Transparent);
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                        float pad = 0.75f;
+                        float r = (h - pad * 2f) * 0.42f;
+                        using (var path = RoundRect(pad, pad, w - pad * 2f, h - pad * 2f, r))
+                        using (var fill = new SolidBrush(Color.FromArgb(236, 18, 22, 34)))
+                        using (var rim = new Pen(Color.FromArgb(215, 108, 140, 255), Math.Max(1f, d / 96f)))
+                        {
+                            g.FillPath(fill, path);
+                            g.DrawPath(rim, path);
+                        }
+                        using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+                        using (var textBrush = new SolidBrush(Color.FromArgb(250, 242, 246, 255)))
+                        {
+                            g.DrawString(text, font, textBrush, new RectangleF(0, 0, w, h), sf);
+                        }
+                        IntPtr prev = GetWindow(ownerButton, 3);
+                        if (IsTopmost(prev)) prev = IntPtr.Zero;
+                        SetWindowPos(Handle, prev, x, y, w, h, NoActivation | ShowWindow);
+                        IntPtr screenDc = GetDC(IntPtr.Zero);
+                        if (screenDc != IntPtr.Zero)
+                        {
+                            IntPtr memDc = CreateCompatibleDC(screenDc);
+                            IntPtr hBmp = IntPtr.Zero;
+                            IntPtr oldBmp = IntPtr.Zero;
+                            try
+                            {
+                                if (memDc != IntPtr.Zero)
+                                {
+                                    hBmp = bmp.GetHbitmap(Color.FromArgb(0));
+                                    if (hBmp != IntPtr.Zero)
+                                    {
+                                        oldBmp = SelectObject(memDc, hBmp);
+                                        var sz = new NativeSize { Width = w, Height = h };
+                                        var src = new NativePoint { X = 0, Y = 0 };
+                                        var dst = new NativePoint { X = x, Y = y };
+                                        var blend = new BlendFunction { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+                                        UpdateLayeredWindow(Handle, screenDc, ref dst, ref sz, memDc, ref src, 0, ref blend, 2);
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                if (oldBmp != IntPtr.Zero && memDc != IntPtr.Zero) SelectObject(memDc, oldBmp);
+                                if (hBmp != IntPtr.Zero) DeleteObject(hBmp);
+                                if (memDc != IntPtr.Zero) DeleteDC(memDc);
+                                ReleaseDC(IntPtr.Zero, screenDc);
+                            }
+                        }
+                    }
+                }
+                timer.Stop();
+                timer.Start();
+            }
+
+            internal void Hide()
+            {
+                timer.Stop();
+                if (!disposed && IsWindowVisible(Handle))
+                    SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, NoActivation | NoGeometry | NoZOrder | HideWindow);
+            }
+
+            public void Dispose()
+            {
+                if (disposed) return;
+                disposed = true;
+                timer.Stop();
+                timer.Dispose();
+                DestroyHandle();
             }
         }
 

@@ -14,7 +14,7 @@
     Signature status is advisory. This is a release hygiene check, not a
     substitute for reviewing the files or independently verifying the signer.
 .EXAMPLE
-    .\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.1-win-x64.zip -SourceRoot .
+    .\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.2-win-x64.zip -SourceRoot .
 #>
 [CmdletBinding()]
 param(
@@ -470,8 +470,8 @@ function Test-ReleaseExecutable([byte[]] $Bytes) {
     }
     $image = $raw.GetString($Bytes)
     if ($image.Contains('LumaPane.skill.')) { Stop-ReleaseAudit 'obsolete skill resources in executable' }
-    $version = $raw.GetString([Text.Encoding]::Unicode.GetBytes('0.2.1.0' + [char]0))
-    if (!$image.Contains($version)) { Stop-ReleaseAudit 'expected executable version 0.2.1.0' }
+    $version = $raw.GetString([Text.Encoding]::Unicode.GetBytes('0.2.2.0' + [char]0))
+    if (!$image.Contains($version)) { Stop-ReleaseAudit 'expected executable version 0.2.2.0' }
     $resources = Read-ReleaseAssets $Bytes $image $offset
     foreach ($asset in $assets.Keys) {
         $embedded = $resources[$assets[$asset]]

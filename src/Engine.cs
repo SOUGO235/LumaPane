@@ -235,6 +235,19 @@ namespace LumaPane
             return "-control closeWallpaper -location \"" + name + "\"";
         }
 
+        internal static string MuteArguments(bool muted)
+        {
+            return muted ? "-control mute" : "-control unmute";
+        }
+
+        internal static bool SetMute(string path, bool muted)
+        {
+            var current = Detect(path);
+            if (current == null) return false;
+            Send(current, () => MuteArguments(muted));
+            return true;
+        }
+
         internal static string PresetArguments(string name, string properties)
         {
             ValidateName(name);

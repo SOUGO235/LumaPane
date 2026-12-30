@@ -20,7 +20,7 @@ namespace LumaPane
     // marketplace, and use the supported CLI to register and remove it.
     internal static class CodexPlugin
     {
-        internal const string Version = "0.2.1";
+        internal const string Version = "0.2.2";
         private const string LegacyVersion = "0.2.0";
         internal const string Market = "lumapane-local", Id = "lumapane@lumapane-local";
         private const string Family = "OpenAI.Codex_2p2nqsd0c76g0";

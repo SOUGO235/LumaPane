@@ -1,8 +1,18 @@
 # LumaPane
 
-**0.2.1 预览版 · Windows 10 / 11 x64**
+**0.2.2 预览版 · Windows 10 / 11 x64**
 
-[English README](README.en.md) · [中文指南](docs/使用指南.md) · [首次验收](docs/Verification.md#中文) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
+[![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-3159DA.svg)](LICENSE)
+![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f172a)
+
+[English README](README.en.md) · [中文指南](docs/使用指南.md) · [代码签名策略](docs/CODE_SIGNING_POLICY.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
+
+<p align="center">
+  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane 概念展示图：三端窗口右上角快捷按钮与深色毛玻璃壁纸抽屉" />
+</p>
+<p align="center"><sub>概念展示图（非实机隐私截图）· 零 DOM 注入 · 不改动客户端程序与系统桌面壁纸</sub></p>
 
 给 **Codex、Antigravity 和 Claude 桌面版** 装上你本机的 **Wallpaper Engine** 动态壁纸——三端独立选图、实时调透明度，点一下窗口右上角的图标就能换壁纸。
 
@@ -26,10 +36,10 @@ $s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1; &
 
 ### 方法 B：下载绿色版
 
-1. 打开 [Releases](https://github.com/SOUGO235/LumaPane/releases)，下载 `LumaPane-0.2.1-win-x64.zip`。
+1. 打开 [Releases](https://github.com/SOUGO235/LumaPane/releases)，下载 `LumaPane-0.2.2-win-x64.zip`。
 2. 完整解压到任意本地文件夹，双击运行 **`LumaPane.exe`**。
 
-> **提示**：当前预览版未做代码签名。若看到 SmartScreen 提示，确认来源和 SHA-256 后点“更多信息 → 仍要运行”。
+> **提示**：官方免费开源代码签名正在按 [SignPath Foundation 策略](docs/CODE_SIGNING_POLICY.md) 接入中。签名生效前若看到 SmartScreen 提示，确认来源和 SHA-256 后点“更多信息 → 仍要运行”。
 
 ## 日常使用（就两步）
 
@@ -38,8 +48,12 @@ $s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1; &
 
 **日常使用无需安装任何客户端插件、无需重启客户端、无需输入命令。**
 
+- **深色毛玻璃抽屉**：点击右上角按钮以 150ms 侧滑展开，支持 **跟随系统 / 深色毛玻璃 / 浅色** 一键切换。
+- **悬停滚轮调透明度**：鼠标移到右上角图标上直接滚动滚轮，实时调节透明度并弹出百分比气泡，连面板都不用点开。
+- **一键静音**：抽屉顶栏喇叭按钮、图标右键菜单、托盘菜单均可随时静音 / 取消静音动态壁纸。
+- **老板键与隐私护盾**：默认开启全局 **`Ctrl + Alt + Shift + L`** 一键隐藏/恢复全部壁纸；可选开启 **会议 / 录屏自动隐藏**（仅按进程名识别 OBS、腾讯会议、Zoom、Teams 等，运行期间自动隐藏、退出后恢复）。
 - **拖动图标**：按住右上角 LumaPane 图标可左右拖动位置，松手自动记住。
-- **右键菜单**：暂停/恢复全部、打开完整窗口、隐藏快捷按钮。
+- **右键菜单**：暂停/恢复全部、静音、会议自动隐藏、打开完整窗口、隐藏快捷按钮。
 - **单独绑定终端**：在完整窗口选 **终端窗口 → 绑定窗口**，10 秒内切到目标 Windows Terminal 或控制台即可。
 
 ## 显示模式一览
@@ -99,7 +113,7 @@ $s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1;
 **手动校验 SHA-256**：
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 ```
 
 **常用命令行**（在程序目录运行，目标可选 `claude`、`antigravity`、`codex`、`terminal`）：
@@ -120,7 +134,7 @@ Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.1-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.2-win-x64.zip -SourceRoot .
 ```
 
 其他可选测试：`-EngineTests`、`-LightTests`、`-ClientTests`、`-TerminalTests`、`-BaseTests`（仅在明确授权后运行），以及离线脚本 `python -B tools\CheckLayers.py`、`python -B tools\CheckPanelRegions.py`。

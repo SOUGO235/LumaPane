@@ -111,6 +111,10 @@ namespace LumaPane
         public bool SleepWhenHidden = true;
         public bool CloseToTray = true;
         public bool DockButton = true;
+        public string DrawerTheme = "auto";
+        public bool Muted;
+        public bool BossKey = true;
+        public bool MeetingGuard;
 
         private static int DefaultStrength(string id) { return id == "claude" ? 36 : 18; }
         private static int DefaultDockOffset(string id) { return id == "antigravity" ? 206 : 156; }
@@ -140,6 +144,7 @@ namespace LumaPane
             EnginePath = EnginePath ?? "";
             if (!Apps.Contains(SelectedApp)) SelectedApp = "codex";
             if (Resolution != 1280 && Resolution != 2560) Resolution = 1920;
+            if (DrawerTheme != "dark" && DrawerTheme != "light") DrawerTheme = "auto";
             Favorites = Clean(Favorites, 4000);
             Roots = Clean(Roots, 32);
         }

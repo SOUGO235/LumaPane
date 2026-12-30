@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -51,6 +52,81 @@ namespace LumaPane
                 if (trayAutoStart != null) trayAutoStart.Checked = actual;
                 Notify("未能修改开机启动项 · " + ex.Message);
             }
+        }
+
+        private void OnBossKey()
+        {
+            if (disposed || quitting) return;
+            bool pause = !settings.Paused;
+            Command(pause ? 110 : 120);
+            dock.ShowHudAll(pause ? "已隐藏全部壁纸" : "已恢复全部壁纸");
+        }
+
+        internal void SetMuted(bool muted)
+        {
+            if (settings.Muted == muted && !isolated) return;
+            settings.Muted = muted;
+            if (trayMute != null) trayMute.Checked = muted;
+            Changed();
+            dock.ShowHudAll(muted ? "壁纸已静音" : "壁纸已取消静音");
+            dock.RefreshStatus();
+            if (isolated) return;
+            string engine = String.IsNullOrEmpty(library.Engine) ? settings.EnginePath : library.Engine;
+            if (String.IsNullOrEmpty(engine)) return;
+            Task.Run(() =>
+            {
+                try { EngineWindow.SetMute(engine, muted); }
+                catch (Exception) { }
+            });
+        }
+
+        internal void SetDrawerTheme(string mode)
+        {
+            if (mode != "dark" && mode != "light") mode = "auto";
+            if (settings.DrawerTheme == mode) return;
+            settings.DrawerTheme = mode;
+            Changed();
+        }
+
+        internal void SetBossKey(bool enabled)
+        {
+            settings.BossKey = enabled;
+            if (Window != null) Box("BossKey").IsChecked = enabled;
+            if (!isolated && bossKey != null)
+            {
+                bool ok = bossKey.SetEnabled(enabled);
+                if (enabled && !ok) Notify("快捷键 Ctrl+Alt+Shift+L 已被其他程序占用。");
+                else Notify(enabled ? "已开启老板键 Ctrl+Alt+Shift+L。" : "已关闭老板键。");
+            }
+            Changed();
+        }
+
+        internal void SetMeetingGuard(bool enabled)
+        {
+            settings.MeetingGuard = enabled;
+            if (Window != null) Box("MeetingGuard").IsChecked = enabled;
+            if (trayGuard != null) trayGuard.Checked = enabled;
+            if (!isolated)
+            {
+                if (!enabled && manager.GuardPaused)
+                {
+                    guardApp = null;
+                    manager.GuardPaused = false;
+                    manager.GuardReason = null;
+                    manager.Reconcile();
+                }
+                else if (enabled)
+                {
+                    string detected = PrivacyGuard.DetectActive();
+                    guardApp = detected;
+                    manager.GuardPaused = detected != null;
+                    manager.GuardReason = detected;
+                    manager.Reconcile();
+                }
+                Indicate();
+            }
+            Changed();
+            Notify(enabled ? "已开启会议 / 录屏自动隐藏。" : "已关闭会议 / 录屏自动隐藏。");
         }
 
         internal void SetDockOffset(string app, int offsetDip)

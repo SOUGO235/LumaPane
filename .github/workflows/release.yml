@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+      tag-name: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        shell: powershell
+        run: |
+          $tag = '${{ github.ref_name }}'
+          if (-not $tag.StartsWith('v')) {
+            $info = Select-String -Path 'src\Assembly.cs' -Pattern 'AssemblyInformationalVersion\("([^"]+)"\)'
+            $tag = 'v' + $info.Matches[0].Groups[1].Value
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Build and run offline tests
+        shell: powershell
+        run: .\build.ps1 -Test
+
+      - name: Upload unsigned executable
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-lumapane-x64
+          path: build/x64/LumaPane.exe
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Submit signing request to SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          organization-id: '${{ secrets.SIGNPATH_ORGANIZATION_ID }}'
+          project-slug: '${{ vars.SIGNPATH_PROJECT_SLUG }}'
+          signing-policy-slug: '${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}'
+          github-artifact-id: '${{ needs.build.outputs.artifact-id }}'
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Upload signed executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-lumapane-x64
+          path: signed/LumaPane.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [build, sign]
+    if: ${{ always() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG_NAME: ${{ needs.build.outputs.tag-name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download executable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.sign.result == 'success' && 'signed-lumapane-x64' || 'unsigned-lumapane-x64' }}
+          path: staged
+
+      - name: Package portable archive
+        shell: powershell
+        run: .\tools\Package.ps1 -ExecutablePath '.\staged\LumaPane.exe' -OutputDirectory '.\dist'
+
+      - name: Audit release package
+        shell: powershell
+        run: |
+          $zip = Get-ChildItem -Path '.\dist' -Filter 'LumaPane-*-win-x64.zip' | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $zip) { throw 'Packaged ZIP was not found.' }
+          .\tools\Audit-Release.ps1 -PackagePath $zip -SourceRoot .
+
+      - name: Publish or update GitHub Release
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem -Path '.\dist' -Filter 'LumaPane-*-win-x64.zip' | Select-Object -First 1 -ExpandProperty FullName
+          $sha = $zip + '.sha256'
+          if (-not (Test-Path -LiteralPath $sha)) { throw 'Missing SHA-256 checksum file.' }
+          gh release view $env:TAG_NAME *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG_NAME $zip $sha --clobber
+          } else {
+            $ver = $env:TAG_NAME.TrimStart('v')
+            gh release create $env:TAG_NAME $zip $sha `
+              --title ("LumaPane $ver · Windows Preview") `
+              --prerelease `
+              --generate-notes
+          }

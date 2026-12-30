@@ -17,6 +17,7 @@ namespace LumaPane.Tests
             DrawerBounds();
             AutoStartFormatting();
             StillSelection();
+            WheelAndThemeAndGuard();
         }
 
         private static void ButtonBounds()
@@ -112,6 +113,26 @@ namespace LumaPane.Tests
             // Explicit user toggle is respected for playable items.
             Require(!DockDrawer.ResolveStill(true, true, true, true, false), "user uncheck switches to live");
             Require(DockDrawer.ResolveStill(true, false, false, true, true), "user check keeps still");
+        }
+
+        private static void WheelAndThemeAndGuard()
+        {
+            Require(DockController.AdjustWheelValue(20, 0, 85, 1, 5, false) == 25, "wheel up increases opacity");
+            Require(DockController.AdjustWheelValue(84, 0, 85, 1, 5, false) == 85, "wheel up clamps max");
+            Require(DockController.AdjustWheelValue(2, 0, 85, -1, 5, false) == 0, "wheel down clamps min");
+            Require(DockController.AdjustWheelValue(28, 0, 100, 1, 5, true) == 23, "inverted wheel up lowers shade");
+            Require(DockController.AdjustWheelValue(98, 0, 100, -1, 5, true) == 100, "inverted wheel clamps max");
+
+            Require(DockDrawer.ResolveThemeIsDark("dark", true), "explicit dark");
+            Require(!DockDrawer.ResolveThemeIsDark("light", false), "explicit light");
+            Require(DockDrawer.ResolveThemeIsDark("auto", false), "auto dark");
+            Require(!DockDrawer.ResolveThemeIsDark("auto", true), "auto light");
+
+            Require(PrivacyGuard.MatchActiveApp(new[] { "explorer", "obs64" }) == "OBS Studio", "OBS detected");
+            Require(PrivacyGuard.MatchActiveApp(new[] { "WeMeetApp" }) == "腾讯会议", "WeMeet case-insensitive");
+            Require(PrivacyGuard.MatchActiveApp(new[] { "Zoom" }) == "Zoom", "Zoom detected");
+            Require(PrivacyGuard.MatchActiveApp(new[] { "ms-teams" }) == "Microsoft Teams", "Teams detected");
+            Require(PrivacyGuard.MatchActiveApp(new[] { "Code", "chrome", "WeChat", "Discord" }) == null, "non-meeting ignored");
         }
     }
 }

@@ -65,6 +65,8 @@ namespace LumaPane.Tests
                 "\" -width 1920 -height 1080 -x 16000 -y 16100 -borderless", "named borderless renderer only");
             Check(EngineWindow.CloseArguments(Name) == "-control closeWallpaper -location \"" + Name + "\"",
                 "close named renderer only");
+            Check(EngineWindow.MuteArguments(true) == "-control mute" &&
+                EngineWindow.MuteArguments(false) == "-control unmute", "mute and unmute commands");
             const string raw = @"{""warm"":true,""mix"":0.25,""cloud"":""1 0 0""}";
             Check(EngineWindow.PresetArguments(Name, raw) == "-control applyProperties -location \"" + Name +
                 "\" -properties RAW~(" + raw + ")~END", "targeted preset");

@@ -45,6 +45,9 @@ namespace LumaPane
         internal TargetWindow Terminal { get; private set; }
         internal readonly Dictionary<string, string> State = new Dictionary<string, string>();
         internal readonly Dictionary<string, int> Count = new Dictionary<string, int>();
+        internal bool GuardPaused;
+        internal string GuardReason;
+        private bool IsPaused { get { return settings.Paused || GuardPaused; } }
         internal bool Running { get { return enginePid > 0; } }
         internal int RendererCount { get { return pool.Values.Count(s => s.Live != null); } }
         private readonly Dictionary<string, PageStream> pages = new Dictionary<string, PageStream>();
@@ -82,7 +85,7 @@ namespace LumaPane
         {
             if (!PageActive(app)) return;
             var p = settings.Profiles[app];
-            if (p.Hidden || settings.Paused || !p.Enabled) pages[app].Hide();
+            if (p.Hidden || IsPaused || !p.Enabled) pages[app].Hide();
             else pages[app].Retune(p);
         }
         internal string Warning { get; private set; }
@@ -154,7 +157,7 @@ namespace LumaPane
         internal void Preview(Wallpaper item)
         {
             if (disposed) return;
-            if (item != null && (settings.Paused || !item.CanPlay || NeedsConsent(item)))
+            if (item != null && (IsPaused || !item.CanPlay || NeedsConsent(item)))
                 throw new InvalidOperationException("请先恢复播放并确认壁纸权限。");
             previewItem = item;
             if (item != null)
@@ -230,7 +233,7 @@ namespace LumaPane
             {
                 if (b.Mode != 2) continue;
                 Profile p = settings.Profiles[b.Target.App];
-                if (settings.Paused || !p.Enabled || !p.UseBase || p.Hidden) b.Detach();
+                if (IsPaused || !p.Enabled || !p.UseBase || p.Hidden) b.Detach();
             }
             foreach (var t in closing.Where(c => c.IsCompleted).ToArray())
             {
@@ -251,7 +254,7 @@ namespace LumaPane
             if (previewItem != null)
             {
                 Wallpaper current;
-                if (!Running || settings.Paused) PreviewError = "引擎已退出或播放已暂停。";
+                if (!Running || IsPaused) PreviewError = "引擎已退出或播放已暂停。";
                 else if (!projects.TryGetValue(previewItem.Project, out current) || current.Revision != previewItem.Revision ||
                          !current.CanPlay || NeedsConsent(current)) PreviewError = "预览项目已更改，请重新选择。";
                 else
@@ -271,6 +274,7 @@ namespace LumaPane
                 Count[app] = targets.Count;
                 if (!profile.Enabled) { State[app] = "未启用"; continue; }
                 if (settings.Paused) { State[app] = "已暂停"; continue; }
+                if (GuardPaused) { State[app] = "隐私保护中 · " + (GuardReason ?? "会议/录屏"); continue; }
                 if (profile.PageOnly && page == null) { State[app] = "等待分层启动"; continue; }
                 if (page != null && !page.Ready) { State[app] = "等待进入客户端工作区"; continue; }
                 if (profile.Hidden) { State[app] = page != null ? "遮罩为 100%，已隐藏壁纸" :
@@ -362,7 +366,7 @@ namespace LumaPane
             foreach (var hwnd in bindings.Keys.Where(k => !linked.Contains(k)).ToArray()) Unlink(hwnd);
             foreach (var key in pool.Keys.Where(k => !used.Contains(k)).ToArray()) Release(key);
             Sync();
-            if (TrackingChanged != null) TrackingChanged(bindings.Count != 0 && !settings.Paused);
+            if (TrackingChanged != null) TrackingChanged(bindings.Count != 0 && !IsPaused);
         }
 
         internal void Sync()
@@ -373,7 +377,7 @@ namespace LumaPane
             foreach (var b in bindings.Values)
             {
                 Profile p = settings.Profiles[b.Target.App];
-                b.CanShow = !settings.Paused && p.Enabled && !p.Hidden && Targets.Alive(b.Target);
+                b.CanShow = !IsPaused && p.Enabled && !p.Hidden && Targets.Alive(b.Target);
                 bool gpuMode = p.UseBase || p.LightBoost;
                 if (b.CanShow && gpuMode)
                     b.CanShow = Overlay.HiddenReason(b.Target.Handle, p.FocusOnly).Length == 0;

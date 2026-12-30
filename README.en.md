@@ -1,8 +1,18 @@
 # LumaPane
 
-**0.2.1 preview · Windows 10 / 11 x64**
+**0.2.2 preview · Windows 10 / 11 x64**
 
-[简体中文](README.md) · [English guide](docs/Guide.en.md) · [First-run checklist](docs/Verification.md#english) · [Security and privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
+[![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-3159DA.svg)](LICENSE)
+![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f172a)
+
+[简体中文](README.md) · [English guide](docs/Guide.en.md) · [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) · [Security and privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+<p align="center">
+  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane visual showcase: docked quick button and dark smoked-glass wallpaper drawer" />
+</p>
+<p align="center"><sub>Stylized visual showcase (no private screenshots) · Zero DOM injection · Client binaries and Windows desktop wallpaper stay untouched</sub></p>
 
 Bring your local **Wallpaper Engine** library to **Codex, Antigravity and Claude Desktop** — independent wallpapers per client, live opacity controls, and a one-click icon docked in the top-right corner of every window.
 
@@ -26,10 +36,10 @@ $s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1; &
 
 ### Option B: Portable ZIP
 
-1. Download `LumaPane-0.2.1-win-x64.zip` from [Releases](https://github.com/SOUGO235/LumaPane/releases).
+1. Download `LumaPane-0.2.2-win-x64.zip` from [Releases](https://github.com/SOUGO235/LumaPane/releases).
 2. Extract the full archive to any local folder and double-click **`LumaPane.exe`**.
 
-> **Note**: This preview build is unsigned. If SmartScreen prompts, verify the source and SHA-256 digest, then choose **More info → Run anyway**.
+> **Note**: Free open-source code signing is being set up via [SignPath Foundation](docs/CODE_SIGNING_POLICY.md). Until active, verify the SHA-256 digest and choose **More info → Run anyway** if SmartScreen prompts.
 
 ## Daily use (2 steps)
 
@@ -38,8 +48,12 @@ $s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1; &
 
 **No client plugins, no client restarts, and no commands required for daily use.**
 
+- **Dark smoked-glass drawer**: Smooth 150ms slide-in with **Auto / Dark / Light** theme switching.
+- **Hover-wheel opacity**: Scroll the mouse wheel directly over the top-right icon to tune opacity live with a floating percentage HUD pill.
+- **One-click mute**: Mute or unmute live wallpapers from the drawer header, button context menu, or tray menu.
+- **Boss key & privacy guard**: Press **`Ctrl + Alt + Shift + L`** anytime to hide/restore all wallpapers. Optional **meeting / screen-recording auto-hide** detects OBS, Tencent Meeting, Zoom, Teams, etc. strictly by process name and restores automatically afterward.
 - **Reposition**: Drag the docked icon horizontally to adjust its position (saved per client).
-- **Right-click menu**: Pause/resume all, open the full companion window, or hide the docked button.
+- **Right-click menu**: Pause/resume all, mute, meeting auto-hide, open the full companion window, or hide the docked button.
 - **Bind a terminal**: Open the full window, choose **终端窗口 → 绑定窗口**, and switch to your Windows Terminal or console within 10 seconds.
 
 ## Display modes
@@ -99,7 +113,7 @@ $s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1;
 **Manual SHA-256 check**:
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 ```
 
 **Command line** (run from the app directory; valid targets: `claude`, `antigravity`, `codex`, `terminal`):
@@ -120,7 +134,7 @@ Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.1-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.2-win-x64.zip -SourceRoot .
 ```
 
 Optional suites: `-EngineTests`, `-LightTests`, `-ClientTests`, `-TerminalTests`, `-BaseTests` (authorized only), plus offline checks `python -B tools\CheckLayers.py` and `python -B tools\CheckPanelRegions.py`.
