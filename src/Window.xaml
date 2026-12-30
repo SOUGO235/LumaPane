@@ -664,7 +664,7 @@
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="置顶窗口会隐藏背景。网页项目可能联网，动态壁纸可能播放声音。退出 LumaPane 可停止所有效果。"/>
                 </StackPanel>
               </Border>
-              <TextBlock Margin="4,3,0,12" Text="LumaPane 0.2.6 高刷修订版  ·  Windows 10 / 11  ·  非官方独立工具" Style="{StaticResource Hint}"/>
+              <TextBlock Margin="4,3,0,12" Text="LumaPane 0.2.6 高刷修订版 R2  ·  Windows 10 / 11  ·  非官方独立工具" Style="{StaticResource Hint}"/>
               <Button Name="Ofl" Content="Google Sans 字体许可" Style="{StaticResource Ghost}" Padding="4,4" Foreground="#3159DA" HorizontalAlignment="Left" FontSize="12"/>
             </StackPanel>
           </Grid>

@@ -73,6 +73,7 @@ namespace LumaPane
         // client and stroke map, including the paper between the strokes.
         private const string ReadingShader = Shader + @"
 Texture2D<float2> strokes : register(t2);
+Texture2D<float4> controls : register(t3);
 float shadeAt(float2 position) {
     float2 xy = (position + extent.xy) * extent.zw;
     float left = 1.0 - smoothstep(0.0, 0.46, xy.x);
@@ -133,23 +134,30 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
     // is bright. The underlay already excludes high-chroma client pixels.
     ui.rgb = saturate(ui.rgb / max(ui.a,0.14));
     float chroma = max(ui.r, max(ui.g,ui.b)) - min(ui.r, min(ui.g,ui.b));
-    float accent = smoothstep(0.15,0.38,chroma);
+    float2 mask = ink.r >= 0.0 ? strokes.Load(int3(pos,0)) : 0.0;
+    float coverage = mask.r;
+    uint bw, bh;
+    controls.GetDimensions(bw,bh);
+    float2 controlUV = pos * 0.25 / max(float2(bw,bh),1.0);
+    float4 marker = ink.r >= 0.0 ? controls.SampleLevel(linearClamp,controlUV,0) : 0;
+    bool flat = marker.x == 0.0 && coverage == 0.0 && chroma < 0.035;
+    // As a tinted core leaves the neutral range, hand it to the
+    // native accent path before its antialiased edges lose opacity.
+    float accent = smoothstep(0.12,0.235,chroma);
     if (reading.w != 2.0) {
-        float protect = 0.72 * accent;
-        [branch] if (reading.z > 0.0 && ink.r >= 0.0 && layer.a > 0.20) {
+        float protect = 0.90 * accent;
+        [branch] if (!flat && reading.z > 0.0 && ink.r >= 0.0 && layer.a > 0.20) {
             // Retain the native colours of links, status icons and model
             // badges, with a thin rim of their own panel at high strength.
             float2 a = 1.28 * delta.xy, b = float2(a.x,-a.y);
             float3 area = (accentSample(uv-a)+accentSample(uv+a)+
                            accentSample(uv-b)+accentSample(uv+b)) * 0.25;
             float near = max(area.r,max(area.g,area.b)) - min(area.r,min(area.g,area.b));
-            float rim = max(accent, 0.58 * smoothstep(0.07,0.235,near));
+            float rim = max(accent, 0.82 * smoothstep(0.035,0.17,near));
             protect = lerp(protect, rim, smoothstep(0.20,0.7,layer.a));
         }
         layer *= 1.0-protect;
     }
-    float2 mask = ink.r >= 0.0 ? strokes.Load(int3(pos,0)) : 0.0;
-    float coverage = mask.r;
     float3 color = ink.rgb;
     if (reading.z > 1.5) {
         // Follow the client's own local panel, independent of wallpaper
@@ -170,14 +178,30 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
     if (reading.z > 0.0 && ink.r >= 0.0 && dot(color,float3(0.2126,0.7152,0.0722)) < 0.48)
         fade *= 0.44;
     paper *= lerp(1.0, factor, fade);
-    [branch] if (ink.r >= 0.0) {
+    [branch] if (!flat && ink.r >= 0.0) {
+        // The wide parts of an icon and the cut-outs inside it belong together.
+        // Preserve the control's own polarity. Recolouring a dark arrow on a
+        // light button to match the surrounding page would erase it.
+        [branch] if (marker.x > 0.01) {
+            float2 tones = marker.zw/marker.x;
+            float level = dot(ui.rgb,float3(0.2126,0.7152,0.0722));
+            float diff = tones.y-tones.x;
+            float contrast = (level-tones.x)*(diff>0?1.0:-1.0);
+            float edge = smoothstep(max(0.105,0.23*abs(diff)),max(0.18,0.62*abs(diff)),contrast);
+            float keep = max(smoothstep(0.12,0.58,marker.y),smoothstep(0.06,0.57,marker.x)*edge);
+            float boost = reading.z > 0.0 ? 0.70 * smoothstep(0.12,0.35,contrast) : 0.0;
+            float3 native = lerp(ui.rgb, diff>0?1.0:0.0, boost*(1.0-smoothstep(0.1,0.2,chroma)));
+            if (keep >= 0.999) return float4(native,1);
+            paper = lerp(paper, native, keep);
+            coverage *= 1.0-keep;
+        }
         if (coverage >= 0.999) return float4(color,1);
         [branch] if (reading.z > 0.0) {
             // Sample the stroke map in view space even for an inset crop.
             // Keep antialiased edges continuous. A small midtone lift
             // helps thin secondary labels without hardening their contours.
             coverage += 0.29 * coverage * (1.0 - coverage);
-            paper = contrastAt(pos, paper, coverage, color);
+            paper = lerp(contrastAt(pos, paper, coverage, color), paper, accent);
         }
         paper = lerp(paper, color, coverage);
     }
@@ -227,7 +251,8 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
             data.BottomFade = style.Bottom * 0.0085f;
             IntPtr shader = client == IntPtr.Zero ? OptionalPixel("FadePixel", ref compiledFade, ref fadePixel)
                 : OptionalPixel("ReadingPixel", ref compiledReading, ref readingPixel);
-            DrawPass(wallpaper, client, target, output, ref data, shader, coverage);
+            DrawPass(wallpaper, client, target, output, ref data, shader, coverage,
+                coverage == IntPtr.Zero ? IntPtr.Zero : map.Controls);
         }
 
 #if LUMAPANE_TESTS

@@ -16,9 +16,9 @@
 
 Click the top-right shortcut in **Codex, Antigravity, Claude Desktop or DeepSeek Harness** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-**0.2.6 high-refresh revision** · [Smoother scrolling and clearer labels](#standard-text), [independent left and bottom gradients](#reading-layout) and adaptive contrast with or without a custom color. The companion can request a borderless Windows capture session per client.
+**0.2.6 high-refresh revision R2** · [Smoother scrolling and clearer labels](#standard-text), [independent left and bottom gradients](#reading-layout) and adaptive contrast with or without a custom color. The companion can request a borderless Windows capture session per client.
 
-If you installed the original 0.2.6, download the ZIP and checksum again. Update the companion and client plugins. Look for **0.2.6 高刷修订版** at the bottom of Settings.
+R2 fixes hollow toolbar labels and fragmented button icons. If you already have 0.2.6, download the ZIP and checksum again, then update the companion and client plugins. Look for **0.2.6 高刷修订版 R2** at the bottom of Settings.
 
 **[DeepSeek Harness for Windows](clients/deepseek/README.md#english)** · After the first run, fully quit Harness. In LumaPane choose **客户端插件 → DeepSeek Harness → 安装** or **更新**. Reopen Harness and click **LumaPane** above Settings in its sidebar. The top-right drawer works on its own.
 
