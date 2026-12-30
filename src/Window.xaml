@@ -536,6 +536,8 @@
                   <CheckBox Name="Tray" Content="关闭主窗口时保留在系统托盘" Margin="0,15,0,0"/>
                   <CheckBox Name="DockButton" Content="在客户端窗口右上角显示快捷按钮" Margin="0,15,0,0"
                       ToolTip="在 Codex、Antigravity 和 Claude 桌面版右上角贴靠 LumaPane 图标，一键打开壁纸面板，可按住水平拖动位置"/>
+                  <CheckBox Name="AutoStart" Content="开机自动在托盘启动" Margin="0,15,0,0"
+                      ToolTip="登录 Windows 时自动在后台启动 LumaPane，打开客户端即可直接看到右上角快捷按钮"/>
                 </StackPanel>
               </Border>
             </StackPanel>

@@ -8,6 +8,7 @@
 
 ### 在客户端里打开壁纸库
 
+- 新增 **一行命令安装 / 卸载脚本**（`install.ps1`、`uninstall.ps1`，自动校验 SHA-256 并创建开始菜单快捷方式）与 **开机自动在托盘启动** 开关（设置及托盘菜单），日常开箱即用。
 - 新增 **窗口右上角快捷按钮与贴边滑出面板**：在 **Codex、Antigravity 和 Claude 桌面版** 右上角贴靠原生 Win32 图标按钮（零 DOM 注入、不抢占焦点、支持按住水平拖动并按客户端记忆偏移），点击即在当前窗口右侧弹出快捷壁纸面板，支持搜索、筛选、收藏、双击应用及实时调节不透明度/打底分区/页面分层。可在设置与托盘菜单随时开关。
 - **Codex** 可在桌面伴侣点 **打开全页**，或运行 `LumaPane.exe --open-codex-panel`。想边聊边选壁纸，可在本机新对话中打开右侧 **＋ → LumaPane**，部分版本将它放在 **Plugins** 下。也可输入 `$`，搜索 `lumapane` 并选择 `$lumapane:lumapane` 技能。安装前已打开的对话可能没有新工具。
 - **Antigravity** 新增 `/lumapane` 技能，并将 `open_lumapane` 配置为预先加载。桌面 App 可用侧面板的 **＋** 菜单或 **Plugins → LumaPane** 全页入口。CLI 和 IDE 提供文字提示。
@@ -97,6 +98,7 @@
 
 ### Open the library in your client
 
+- Added **one-line install / uninstall PowerShell scripts** (`install.ps1`, `uninstall.ps1` with automatic SHA-256 verification and Start Menu shortcut) plus a built-in **start at login** toggle in Settings and the tray menu.
 - Added a **Win32 window-docked quick button and edge-docked slide-out panel** on the top-right titlebar of **Codex, Antigravity and Claude Desktop** (no DOM injection, no focus stealing, horizontally draggable with per-client saved offset). Click once to open the quick picker beside the active window with search, filters, favorites, double-click apply, and live opacity/underlay/layer controls. Toggleable from Settings and the tray menu.
 - **Codex** adds **打开全页** (Open full page) in the companion and the shortcut `LumaPane.exe --open-codex-panel`. To browse beside a chat, start a new local conversation and choose **＋ → LumaPane** in the right panel. Some versions list it under **Plugins**. You can also type `$`, search for `lumapane` and select the `$lumapane:lumapane` skill. Older conversations may lack newly installed tools.
 - **Antigravity** adds the `/lumapane` skill and requests eager loading for `open_lumapane`. In the desktop app, use the side panel’s **＋** menu or open **Plugins → LumaPane** for a full page. The CLI and IDE provide text instructions.

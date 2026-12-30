@@ -34,6 +34,25 @@ namespace LumaPane
             if (!enabled) Notify("已隐藏窗口快捷按钮。可在托盘或设置中重新开启。");
         }
 
+        internal void SetAutoStart(bool enabled)
+        {
+            if (isolated) return;
+            try
+            {
+                AutoStart.Set(enabled, System.Windows.Forms.Application.ExecutablePath);
+                if (Window != null) Box("AutoStart").IsChecked = enabled;
+                if (trayAutoStart != null) trayAutoStart.Checked = enabled;
+                Notify(enabled ? "已开启开机自动在托盘启动。" : "已关闭开机自动启动。");
+            }
+            catch (Exception ex)
+            {
+                bool actual = AutoStart.IsEnabled(System.Windows.Forms.Application.ExecutablePath);
+                if (Window != null) Box("AutoStart").IsChecked = actual;
+                if (trayAutoStart != null) trayAutoStart.Checked = actual;
+                Notify("未能修改开机启动项 · " + ex.Message);
+            }
+        }
+
         internal void SetDockOffset(string app, int offsetDip)
         {
             if (!PluginApi.Host(app)) return;

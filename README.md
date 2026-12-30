@@ -2,170 +2,133 @@
 
 **0.2.1 预览版 · Windows 10 / 11 x64**
 
-[English README](README.en.md) · [中文指南](docs/使用指南.md) · [English guide](docs/Guide.en.md) · [首次验收](docs/Verification.md#中文) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
+[English README](README.en.md) · [中文指南](docs/使用指南.md) · [首次验收](docs/Verification.md#中文) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
-在 **Claude Code、Antigravity 和 Codex** 里挑选本机 Wallpaper Engine 壁纸。可以给三个客户端分别设置背景，也可以一键同步。用命令行工作时，还能单独绑定一个终端窗口。
+给 **Codex、Antigravity 和 Claude 桌面版** 装上你本机的 **Wallpaper Engine** 动态壁纸——三端独立选图、实时调透明度，点一下窗口右上角的图标就能换壁纸。
 
-三个插件都内置在 Windows 桌面伴侣里。[Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html) 在独立窗口中播放动态项目。**Codex 和 Antigravity** 可选实验性的 **页面分层**，将壁纸放进主页面的文字下方。**Claude 桌面版** 和另外两端都可使用三种兼容模式。鼠标和键盘仍由原应用接收，客户端程序文件和 Windows 桌面壁纸保持原样。
+> **环境要求**：Windows 10 / 11 x64 · .NET Framework 4.8（系统自带） · Steam 版 [Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html)（先启动并确认壁纸能播放）
 
-## 在客户端里打开面板
+## 30 秒快速开始
 
-| 客户端 | 首选入口 | 其他打开方式 |
+### 方法 A：一行命令安装（推荐）
+
+打开 PowerShell，粘贴回车即可自动下载、校验 SHA-256、创建开始菜单快捷方式并启动：
+
+```powershell
+irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | iex
+```
+
+想顺便开启**开机自动在托盘启动**：
+
+```powershell
+$s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1; & ([scriptblock]::Create($s)) -AutoStart
+```
+
+### 方法 B：下载绿色版
+
+1. 打开 [Releases](https://github.com/SOUGO235/LumaPane/releases)，下载 `LumaPane-0.2.1-win-x64.zip`。
+2. 完整解压到任意本地文件夹，双击运行 **`LumaPane.exe`**。
+
+> **提示**：当前预览版未做代码签名。若看到 SmartScreen 提示，确认来源和 SHA-256 后点“更多信息 → 仍要运行”。
+
+## 日常使用（就两步）
+
+1. **保持 LumaPane 在后台运行**：关闭主窗口默认最小化到系统托盘；可在 **设置 → 播放与窗口** 或右键托盘图标勾选 **开机自动启动**。
+2. **点右上角图标换壁纸**：打开 **Codex、Antigravity 或 Claude 桌面版**，点击窗口右上角的 **LumaPane 图标**，在滑出面板里选图 → 应用（**双击卡片直接应用**）。
+
+**日常使用无需安装任何客户端插件、无需重启客户端、无需输入命令。**
+
+- **拖动图标**：按住右上角 LumaPane 图标可左右拖动位置，松手自动记住。
+- **右键菜单**：暂停/恢复全部、打开完整窗口、隐藏快捷按钮。
+- **单独绑定终端**：在完整窗口选 **终端窗口 → 绑定窗口**，10 秒内切到目标 Windows Terminal 或控制台即可。
+
+## 显示模式一览
+
+| 模式 | 效果 | 使用方式 |
 | --- | --- | --- |
-| **Codex** | 在本机新会话里，点对话右侧的新建标签 **＋ → LumaPane**。部分版本放在 **＋ → Plugins → LumaPane**。 | 在新会话输入 `$`，搜索 `lumapane`，选中 `$lumapane:lumapane` 并发送，或请求调用 `open_lumapane`。要看全页，在插件详情页点 **打开插件**。 |
-| **Antigravity** | 在桌面 App 的侧面板点 **＋ → LumaPane**，或从左栏 **Plugins → LumaPane** 打开全页。 | 在桌面会话输入 `/lumapane` 调用技能。CLI 和 IDE 只返回文字，不加载[交互面板](https://antigravity.google/docs/mcp-apps/)。 |
-| **Claude Code** | 在 Claude 桌面版的 **Code** 标签页或本机 Claude Code 终端输入 `/lumapane`，或直接点输入框上方的 **`LumaPane 壁纸`** 快捷按钮。已打开的会话可先运行 `/reload-plugins`。兼容别名为 `/open_lumapane`。 | 内置 Claude Code 2.1.335 用文字列表，支持图片的 2.1.337 及更新版本可显示封面。终端用数字键选择。[Mod 说明](https://code.claude.com/docs/en/plugins/mods/overview) |
+| **普通 / 浅色增强** | 开箱即用，无需捕获窗口；默认不透明度 Claude **36%**、其余 **18%** | 选图后直接点 **应用** |
+| **壁纸打底** | 保留文字清晰，支持 **主区 / 侧栏 / 顶栏 / 输入区** 独立调节底色 | 在完整窗口开启 **壁纸打底** 并单独授权 |
+| **页面分层（实验）** | 仅 **Codex & Antigravity**，把壁纸放进主页面文字下方 | 彻底退出目标客户端，在完整窗口点 **分层启动** |
 
-**三端窗口快捷按钮（默认开启）。** 桌面伴侣运行期间，会在 **Codex、Antigravity 和 Claude 桌面版** 的右上角贴靠一个 Win32 图标按钮（零 DOM 注入、不抢占焦点、不开放调试接口）。点击一下直接在当前窗口右侧滑出快捷壁纸面板，按住可水平拖动位置并自动记忆；右键按钮或打开 **客户端插件 → 播放与窗口**（以及系统托盘菜单）可随时隐藏或重新开启。
+---
 
-**想让面板与 Codex 当前对话并排显示，请点对话右侧的 ＋。** [会话标签](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#thread-entrypoint)与全页入口相互独立。如果旧会话没有加载该工具，请新建本机会话。LumaPane 无法把工具添加到旧会话中。
+<details>
+<summary><strong>进阶：客户端内置面板插件（Codex / Antigravity / Claude Code）与原生柔光</strong></summary>
 
-要打开全页，可在桌面伴侣选 **客户端插件 → Codex → 打开全页**，或在 Windows 按 **Win + R**，粘贴 `codex://plugins/lumapane@lumapane-local/app/open_lumapane` 并回车。也可从解压目录运行 `.\LumaPane.exe --open-codex-panel`。
+桌面伴侣已自带右上角快捷按钮。如果你还想把壁纸库嵌进客户端侧栏或终端里，可以在完整窗口点 **客户端插件 → 一键接入三端**（安装后重启对应客户端）：
 
-只有文字回复时，Codex 和 Antigravity 不会自动弹出独立选择器。请检查插件是否已启用。Antigravity 可尝试重启对应的 MCP 服务。[按客户端排查](docs/使用指南.md)或手动运行 `LumaPane.exe`。桌面伴侣可独立使用。
-
-## 第一次使用
-
-> **此预览版没有代码签名。** 下载 ZIP 和同名 `.sha256` 文件，在下载目录运行 `Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256`，核对结果与校验文件中的摘要一致，并确认来源可信。
-
-1. 准备好 .NET Framework 4.8 和 Steam 版 Wallpaper Engine。启动引擎，确认要用的壁纸已下载并能正常播放。
-2. 从 [Releases](https://github.com/SOUGO235/LumaPane/releases) 下载 `LumaPane-0.2.1-win-x64.zip`，完整解压后运行 `LumaPane.exe`。
-3. 点 **客户端插件 → 一键接入三端**，或在需要的客户端旁点 **安装**。确认后检查每一行的结果。Codex 安装需要桌面版自带的 CLI。使用兼容模式时正常重启客户端。要试页面分层，请按下文从桌面伴侣启动。
-4. 按上表打开面板，在 Codex 或 Antigravity 中点 **浏览本机壁纸**，选图并应用。Claude Code 请核对目标后点 **应用动态壁纸**。普通模式首次使用时，Claude 桌面版的壁纸不透明度为 **36%**，Antigravity、Codex 和终端为 **18%**。更新会保留已设置的不透明度。
-
-## 页面分层 · Codex 与 Antigravity
-
-1. 保存工作，从系统托盘彻底退出目标客户端。在桌面伴侣中选择 **Codex** 或 **Antigravity**，点 **分层启动**，阅读提示并确认。每次启动都需单独确认。
-2. 看到 **已连接 · 本机管道** 后，进入工作区并应用壁纸。只有在桌面伴侣确认启动且连接有效时，对应的内置面板才显示分层控件。已有面板可点刷新。面板里的封面是模拟预览，实际效果请看这次启动的主窗口。
-3. 点 **断开分层** 可移除本次页面样式，保留选择和参数，下次等待手动启动。点 **改用兼容模式** 可恢复窗口合成。若要恢复常规启动，完全退出客户端，再从原图标打开。
-
-| 调节项 | 默认值 | 效果 |
+| 客户端 | 内置入口 | 说明 |
 | --- | --- | --- |
-| 壁纸遮罩 | 28% | 越高，壁纸越淡。100% 隐藏壁纸。 |
-| 会话区底色 | 18% | 提高数值可减少对话区透出的壁纸。 |
-| 侧栏底色 | 56% | 独立调整侧栏的遮挡程度。 |
-| 顶部栏底色 | 38% | 单独调节顶部工具栏。 |
-| 输入框底色 | 54% | 单独调节消息输入框。 |
-| 用户气泡底色 | 54% | 仅调节 Codex 的用户消息气泡。Antigravity 没有此项。 |
-| **工具面板底色** | 56% | 单独调节 Codex 右侧工具面板。页面没有展开工具面板时不影响主区。 |
-| 壁纸柔化 | 3 px | 仅柔化壁纸，可调 0–16 px。 |
+| **Codex** | 本地新对话右侧 **＋ → LumaPane**（或输入 `$lumapane`） | 全页入口：`客户端插件 → Codex → 打开全页` 或 `.\LumaPane.exe --open-codex-panel` |
+| **Antigravity** | 侧面板 **＋ → LumaPane** / 左栏 **Plugins → LumaPane** | 对话里也可输入 `/lumapane`（CLI/IDE 仅返回文字提示） |
+| **Claude Code** | 点输入框上方的 **`LumaPane 壁纸`** 按钮，或输入 `/lumapane` | 旧会话先执行 `/reload-plugins`；兼容别名 `/open_lumapane`；2.1.335 用文字列表，2.1.337+ 支持封面 |
 
-各项百分比均可独立调节，范围为 0%–100%。**动态壁纸帧率上限** 可选 15、24、30、45 或 60 帧/秒，默认 **30 帧/秒**。即使选择 60 帧/秒，实际帧率仍受壁纸源帧率、采集和编解码速度限制。点 **恢复分层预设** 可还原表中各项和帧率上限。
+**Claude Code 原生柔光**：在桌面版 Code 标签页点 **原生柔光 · 封面配色 → 从封面取色**（与窗口背景互斥），把本地封面的 20 × 12 色板变成抽象玻璃渐变，可分别调节用户消息、Claude 回复和玻璃底色不透明度。确认后会替换当前会话主题。
 
-桌面伴侣播放动态分层时，会在客户端名称下显示最近约两秒内页面确认绘制的平均帧率。显示器刷新率、视频原始帧率和实际可见的不同画面数都可能与它不同。
+</details>
 
-只有识别到支持的工作区，程序才向页面传送壁纸图像。若显示 **等待进入客户端工作区**，请在主窗口完成登录或引导并进入工作区。登录页或引导页上的连接检查只能证明管道可用，无法验证登录后会话、输入框或气泡的效果。实际覆盖范围取决于版本与页面结构。Claude Code 与终端不支持页面分层。
+<details>
+<summary><strong>进阶：页面分层、壁纸打底与隐私说明</strong></summary>
 
-> **启动前请了解权限。** LumaPane 通过匿名调试管道连接刚启动的已签名客户端。调试接口具备访问会话的能力。页面分层只向匹配的主页面添加临时样式、传入本机壁纸并检查效果，不读取聊天、截取客户端画面或开放调试端口。插件无法代为启动。
+- **页面分层（实验）**：仅 Codex 和 Antigravity 支持。先保存工作并从托盘彻底退出目标客户端，再在桌面伴侣点 **分层启动** 并确认。通过匿名调试管道向已签名的主页面添加临时样式和 1280 × 720 JPEG 壁纸帧（默认 30 fps，可选 15–60 fps），不读取聊天、不截屏、不开放调试端口。各层默认值：壁纸遮罩 `28%`、会话区 `18%`、侧栏 `56%`、顶栏 `38%`、输入框 `54%`、用户气泡 `54%`（仅 Codex）、工具面板 `56%`（仅 Codex）、壁纸柔化 `3 px`。
+- **壁纸打底**：默认关闭，需按应用单独授权。使用 [Windows.Graphics.Capture](https://learn.microsoft.com/zh-cn/windows/uwp/audio-video-camera/screen-capture) 在本机 GPU 上处理客户端像素，不保存或上传任何帧。可开启 **分区调节**（主区 `20%`、侧栏 `56%`、顶栏 `38%`、输入区 `54%`）和 **流畅打底 · 60 帧**。处理敏感内容或共享屏幕前请关闭打底。
+- **网页壁纸**：网页项目及其预设可能运行脚本、联网或发声，每次运行需手动确认。应用类壁纸不会被执行。
+- 完整参数与排障见 [中文指南](docs/使用指南.md) 与 [安全与隐私](SECURITY.md)。
 
-连接 Antigravity 时，LumaPane 还会核验本机回环端口归属，只接受本次启动的主进程或同一安装目录下由它直接启动的 `language_server.exe`。若该组件的 Google 签名无法验证，警告框默认选 **否**。只有明确了解并信任自己的修改时才手动确认，否则请取消并检查安装。
+</details>
 
-动态分层会把壁纸画面编码为 1280 × 720 的 JPEG 帧传给页面，增加 CPU 和 GPU 开销。卡顿时可将帧率上限降到 24 或 15，或选 **改用静态封面**。连接失败时，请先彻底退出目标客户端，再点 **分层启动** 重试。若客户端更新导致样式失效，可先使用兼容模式。
+<details>
+<summary><strong>更新、卸载、手动校验、命令行与源码构建</strong></summary>
 
-## Claude Code · 原生柔光
+**更新**：再次运行一行安装命令即可自动退出旧进程、校验新包并覆盖更新：
 
-要在 Claude 桌面版显示原图或实时壁纸，请使用下文的三种兼容模式。若只想使用封面配色，可在 **Code** 标签页的本机会话启用 **原生柔光**。LumaPane 通过 [Claude Code Mod 主题接口](https://code.claude.com/docs/en/plugins/mods/interface) 把本地封面的 20 × 12 个颜色样本绘制成抽象玻璃渐变。
+```powershell
+irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | iex
+```
 
-1. 输入 `/lumapane`，目标选 **Claude 桌面**。柔光与 Claude 窗口背景互斥。若已有窗口背景，先点 **清除当前窗口背景**。
-2. 选中有封面的壁纸，点 **原生柔光 · 封面配色 → 从封面取色**。预览后选择 **取消** 或 **确认替换主题**。确认会替换当前会话的主题，包括原有样式和声音。
-3. 在 **分区不透明度** 下分别调节 **用户消息**、**Claude 回复** 和 **玻璃底色**，默认值依次为 45%、45% 和 42%。需要换回窗口壁纸时，先点 **停用柔光**。若无法确认主题归属，可结束本次会话。停用后不会自动恢复其他 Mod 的主题。
+**卸载**：（如曾安装过客户端插件，请先在 LumaPane 的 **客户端插件** 里点卸载）
 
-## 三种兼容模式
+```powershell
+# 卸载程序、快捷方式和开机启动项（保留个人设置）
+irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1 | iex
 
-按常规方式启动客户端即可使用。它们在 Windows 桌面上合成画面，独立于页面分层。
+# 连同设置文件一起清除
+$s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1; & ([scriptblock]::Create($s)) -Purge
+```
 
-| 模式 | 适合什么场景 | 如何处理画面 |
-| --- | --- | --- |
-| **普通** | 日常使用或处理敏感内容 | Windows 桌面窗口管理器（DWM）混合整个窗口，文字也会着色。无需捕获客户端画面。 |
-| **浅色增强** | 白底上壁纸颜色太淡 | 只处理 LumaPane 新建的壁纸窗口或静态封面，尽量保持深色文字清晰。增强失败时回退到普通模式。 |
-| **壁纸打底** | 想让壁纸透过界面底色，同时保留文字 | 识别已授权客户端画面中的底色区域，尽量避开文字。处理失败时隐藏壁纸，方便阅读。仅支持三个桌面客户端，终端不可用。 |
+**手动校验 SHA-256**：
 
-**壁纸打底默认关闭。** 首次使用时，在桌面伴侣中选中目标应用，点右侧 **壁纸打底**，核对应用名称并确认。每个应用单独授权，范围包括该应用当前和之后打开的匹配主窗口。未授权时插件无法开启。授权后刷新对应的内置面板，即可切换开关或调整 **界面底色不透明度**。使用深色主题时，可在桌面伴侣中打开 **深色界面**。
+```powershell
+Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256
+```
 
-**底色越透明，壁纸越明显。** 默认全窗口使用同一数值，提供 **0%**、**20%**、**45%** 和 **100%** 四个快捷档。0% 让识别出的底色区域完全显示壁纸，100% 显示原界面并释放该目标的打底资源。打底模式另有独立的 GPU **壁纸柔化**，可调 0–12 px，默认 3 px。若要阻止插件重新开启打底，请点 **撤销授权**。
-
-**流畅打底 · 60 帧** 默认关闭。动态壁纸打底默认按约 30 帧/秒取帧，在桌面伴侣中勾选后以 60 帧/秒为目标。共用同一张动态壁纸的打底窗口按较高档位取帧。实际帧率取决于壁纸源和设备性能，开启后可能增加 GPU 占用和耗电。静态封面不会触发高速刷新。
-
-**分区调节** 默认关闭。在桌面伴侣中授权 **壁纸打底** 并勾选 **分区调节**，再刷新 Codex 或 Antigravity 的 MCP 面板，或 Claude 桌面版 Code 标签页的 `/lumapane` 面板。可在面板中分别调节主区、侧栏、顶部栏和输入区的底色不透明度，每项范围 0%–100%，默认依次为 **20%、56%、38%、54%**。正在播放的壁纸会随调整更新，其他壁纸可先预调再应用。**主区设为 100% 时，其他区域仍可能显示壁纸。**
-
-只有桌面伴侣能管理授权、开关分区或流畅打底、设置 **区域边界**。左侧栏先占满全高，默认宽 24%，右侧再分出顶部 8% 和底部 18%。收起侧栏或改变布局后，请手动对齐边界。如果启用分区后插件仍只能调主区，请一并更新桌面伴侣和对应插件。详见[分区与排障指南](docs/使用指南.md)。
-
-> 壁纸打底使用 [Windows.Graphics.Capture](https://learn.microsoft.com/zh-cn/windows/uwp/audio-video-camera/screen-capture)，在本机 GPU 上处理 LumaPane 的壁纸画面和指定客户端的整个窗口。LumaPane 不保存或上传捕获画面。系统可能显示捕获边框。移动窗口或滚动时可能短暂延迟，颜色接近底色的图块也可能被误识别。**处理敏感内容或共享屏幕前请关闭打底。缩到托盘仍会继续运行。**
-
-浅色增强和壁纸打底都会增加 GPU 占用，建议从 **720p** 开始。只想统一切换增强时，用 **三端开启** 或 **三端关闭**，各端的壁纸和不透明度保持不变。即使选择 **同步到三端**，各端的打底模式和授权仍保持独立。
-
-## 预览与切换
-
-- **调节壁纸不透明度。** 普通和浅色增强模式的范围为 **0%–85%**，可选 **轻柔 10%**、**标准 18%**、**醒目 36%** 或 **浓郁 52%**。设为 **0%** 会隐藏该目标的背景并释放其占用的渲染资源，保留壁纸选择。
-- **浅色壁纸太淡时**，在面板中点 **浓郁 52%**。超过 **40%** 时会提示小字可能变淡。如果部分区域的文字难以辨认，可调回 **36%** 或 **18%**。
-- **实时调整。** 在桌面伴侣或内置面板中选中当前已启用的壁纸，改变不透明度即可看到效果。全局暂停期间只保存调整，恢复后生效。
-- **先看效果。** 在 WPF 桌面伴侣里选中项目，点 **动态预览**。页面分层和壁纸打底的动态预览显示原画，封面可模拟分层效果。预览不会替换已应用的壁纸。点 **应用到…** 为当前客户端换图，点 **同步到三端** 将所选壁纸同步给三个桌面客户端。
-- **查找壁纸。** 用标题或创意工坊 ID 搜索，按 **F5** 重新扫描。可播放场景、视频、网页及依赖完整的兼容预设。有封面的项目可选择 **改用静态封面**。应用程序类壁纸不会被执行。
-- **绑定终端。** 选 **终端窗口 → 绑定窗口**，在 **10 秒内** 切到目标 Windows Terminal 或控制台窗口，再回来应用壁纸。该窗口的所有标签页共用效果。关闭终端或退出 LumaPane 后需重新绑定。
-- **暂时隐藏。** **暂停全部** 暂停窗口壁纸和页面分层。此时从插件应用壁纸只会保存选择，点 **恢复全部** 后生效。Claude 会话的柔光主题需在插件中单独停用。关闭主窗口默认保留托盘进程。
-
-> 网页壁纸及其预设在预览或播放时可能运行脚本、联网或发声。请只批准信任的项目。使用插件时，客户端可以看到搜索词、项目名称和缩略图。详见[安全与隐私](SECURITY.md)。
-
-## 更新与卸载
-
-先退出对应客户端和托盘里的 LumaPane，再从**新版 ZIP 的独立解压目录**启动桌面伴侣，在 **客户端插件** 中逐项点 **更新** 或 **卸载**。安装会为当前用户写入插件和程序副本，Codex 还会注册本地插件市场。遇到文件冲突时请先检查并备份。
-
-卸载插件会保留背景偏好和打底授权。要清除背景，右键托盘图标，选 **恢复全部默认背景**。如需同时取消窗口捕获权限，请先在桌面伴侣中为每个已授权的客户端点 **撤销授权**。移除所有插件后，可退出程序并删除解压目录。个人设置保存在 `%LOCALAPPDATA%\LumaPane\settings.json`，同目录可能还有 `settings.json.bak`。
-
-## 命令行
-
-从解压目录运行。目标名称为 `claude`、`antigravity`、`codex` 或 `terminal`。
+**常用命令行**（在程序目录运行，目标可选 `claude`、`antigravity`、`codex`、`terminal`）：
 
 | 命令 | 作用 |
 | --- | --- |
 | `.\LumaPane.exe` | 打开桌面伴侣 |
-| `.\LumaPane.exe --open-codex-panel` | 请求在 Codex 客户端打开 LumaPane 全页。要与对话并排显示，请用对话右侧的 **＋**。 |
-| `.\LumaPane.exe --app codex` | 打开并选中指定目标，壁纸仍需手动选择和应用 |
+| `.\LumaPane.exe --resident` | 仅在系统托盘后台启动 |
+| `.\LumaPane.exe --open-codex-panel` | 在 Codex 中打开 LumaPane 全页 |
+| `.\LumaPane.exe --app codex` | 打开并选中指定目标 |
 | `.\LumaPane.exe --pause` / `--resume` | 暂停或恢复全部背景 |
-| `.\LumaPane.exe --clear codex` / `--clear all` | 清除指定目标或全部目标的背景选择，保留壁纸文件 |
-| `.\LumaPane.exe --exit` | 退出正在运行的桌面伴侣并释放图层，保留已保存的选择 |
+| `.\LumaPane.exe --clear codex` / `--clear all` | 清除指定或全部背景选择 |
+| `.\LumaPane.exe --exit` | 退出并释放所有图层 |
 
-命令行不接收壁纸路径或创意工坊 ID。`--clear` 会保留打底授权，撤销需在桌面伴侣中操作。`open_lumapane` 是 Codex 和 Antigravity 的插件工具名。
-
-## 从源码构建与测试
-
-在源码根目录打开 Windows PowerShell 5.1。构建使用 .NET Framework 4.8 自带的 C# 编译器。
+**从源码构建与测试**（Windows PowerShell 5.1）：
 
 ```powershell
 .\build.ps1 -Test
-.\build\x64\LumaPane.exe
-```
-
-`-Test` 编译程序并运行离线测试。交互式桌面上可按需运行 `.\build.ps1 -DesktopTests -UiTests`。下列实机测试会操作真实窗口，请先启动 Wallpaper Engine。
-
-| 可选测试 | 运行条件 |
-| --- | --- |
-| `.\build.ps1 -EngineTests` | 保持测试窗口可见。装有 FFmpeg 时会额外测试无声视频。 |
-| `.\build.ps1 -LightTests` | 需要真实 GPU 和引擎内置的 Neon Sunset 场景。在自建测试窗口上验证浅色增强和打底效果。 |
-| `.\build.ps1 -BaseTests` | **仅在获得明确授权后运行。** 安装 Neon Sunset，打开三个真实桌面客户端。测试使用独立配置，可能还原最小化的窗口，并把窗口画面读入显存。请先关闭敏感内容。 |
-| `.\build.ps1 -ClientTests` | 安装引擎内置的 Neon Sunset 场景，打开三个桌面客户端。 |
-| `.\build.ps1 -TerminalTests` | 需要 Neon Sunset、Windows Terminal 和默认位置的已签名 Claude Code CLI。 |
-
-### 浏览器与发布包自检
-
-安装 Python 3、Playwright 的 Python 包和 Chrome 或 Edge 后，可从源码目录运行两项离线测试。它们使用临时浏览器和合成内容，无需登录。
-
-```powershell
-python -B tools\CheckLayers.py
-python -B tools\CheckPanelRegions.py
-```
-
-构建 x64 后可用以下命令创建便携包，并核对文件清单、摘要和嵌入资源。仅分发审核后的 ZIP 和校验文件，保留两份字体声明。
-
-```powershell
+.\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
 .\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.1-win-x64.zip -SourceRoot .
 ```
 
+其他可选测试：`-EngineTests`、`-LightTests`、`-ClientTests`、`-TerminalTests`、`-BaseTests`（仅在明确授权后运行），以及离线脚本 `python -B tools\CheckLayers.py`、`python -B tools\CheckPanelRegions.py`。
+
+</details>
+
 ## 致谢与字体
 
-页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
-
-Google Sans © 2025 The Google Sans Project Authors。该字体采用 [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/googlesans/OFL.txt)。完整许可见程序设置中的 **Google Sans 字体许可** 或便携包内的 `licenses/GoogleSans/OFL.txt`。
-
-LumaPane 使用你本机的壁纸，便携包不含 Wallpaper Engine 或创意工坊作品。
+- 页面分层设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)），LumaPane 独立实现且未复用其代码。
+- 内嵌字体 Google Sans © 2025 The Google Sans Project Authors，采用 [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/googlesans/OFL.txt)（见程序内 **Google Sans 字体许可** 或 `licenses/GoogleSans/OFL.txt`）。
+- 本项目为非官方独立工具，不包含 Wallpaper Engine 或创意工坊作品。

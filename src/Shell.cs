@@ -40,6 +40,7 @@ namespace LumaPane
         private PluginApi.Endpoint endpoint;
         private Forms.ToolStripMenuItem trayToggle;
         private Forms.ToolStripMenuItem trayDock;
+        private Forms.ToolStripMenuItem trayAutoStart;
         private System.Drawing.Icon trayIcon;
         private bool quitting, disposed, suppress, scanning, dirty, trayHint;
         private DateTime bindDeadline;
@@ -330,6 +331,10 @@ namespace LumaPane
             trayDock = new Forms.ToolStripMenuItem("显示窗口快捷按钮", null, (s, e) => SetDockButton(!settings.DockButton));
             trayDock.Checked = settings.DockButton;
             menu.Items.Add(trayDock);
+            trayAutoStart = new Forms.ToolStripMenuItem("开机自动启动", null, (s, e) =>
+                SetAutoStart(!AutoStart.IsEnabled(Forms.Application.ExecutablePath)));
+            trayAutoStart.Checked = AutoStart.IsEnabled(Forms.Application.ExecutablePath);
+            menu.Items.Add(trayAutoStart);
             menu.Items.Add("恢复全部默认背景", null, (s, e) =>
             {
                 if (MessageBox.Show("移除三个客户端和当前终端的背景效果？", "LumaPane", MessageBoxButton.YesNo,
@@ -422,6 +427,8 @@ namespace LumaPane
             if (disposed) return;
             if (trayToggle != null) trayToggle.Text = settings.Paused ? "恢复全部" : "暂停全部";
             if (trayDock != null) trayDock.Checked = settings.DockButton;
+            if (trayAutoStart != null && !isolated)
+                trayAutoStart.Checked = AutoStart.IsEnabled(Forms.Application.ExecutablePath);
             dock.RefreshDrawer();
             if (Window == null) return;
             UpdateLayerStatus();

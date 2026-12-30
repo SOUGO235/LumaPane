@@ -15,6 +15,7 @@ namespace LumaPane.Tests
         {
             ButtonBounds();
             DrawerBounds();
+            AutoStartFormatting();
         }
 
         private static void ButtonBounds()
@@ -74,6 +75,24 @@ namespace LumaPane.Tests
             var slim = new Rect(100, 50, 340, 500);
             Rect narrow = DockDrawer.ComputeBounds(slim, work, 392);
             Require(narrow.Width == 316 && narrow.Height == 444, "narrow target sizing");
+        }
+
+        private static void AutoStartFormatting()
+        {
+            string exe = @"D:\Apps\Luma Pane\LumaPane.exe";
+            string cmd = AutoStart.FormatCommand(exe);
+            Require(cmd == "\"D:\\Apps\\Luma Pane\\LumaPane.exe\" --resident", "quoted resident command");
+            Require(AutoStart.MatchesCommand(cmd, exe), "exact match");
+            Require(AutoStart.MatchesCommand("  \"d:\\apps\\luma pane\\lumapane.exe\" --resident  ", exe), "case-insensitive trimmed match");
+            Require(!AutoStart.MatchesCommand("\"D:\\Other\\LumaPane.exe\" --resident", exe), "different path rejected");
+            Require(!AutoStart.MatchesCommand("\"D:\\Apps\\Luma Pane\\LumaPane.exe\"", exe), "missing --resident rejected");
+            foreach (string bad in new[] { null, "", "relative\\LumaPane.exe", @"D:\Apps\LumaPane.bat", @"\\server\share\LumaPane.exe", "D:\\Bad\"Quote\\LumaPane.exe" })
+            {
+                bool threw = false;
+                try { AutoStart.FormatCommand(bad); }
+                catch (ArgumentException) { threw = true; }
+                Require(threw, "invalid executable path accepted");
+            }
         }
     }
 }
