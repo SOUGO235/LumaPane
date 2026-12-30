@@ -22,11 +22,13 @@ namespace LumaPane
         private readonly uint targetThread, targetPid, sourceThread, sourcePid;
         private readonly Surface surface;
         private BaseView backdrop;
+        private OverlayRegions lastRegions;
+        private RegionTiles regionTiles;
         internal int BaseFrames { get { return backdrop == null ? 0 : backdrop.Draws; } }
         internal void UseBase(BaseView view)
         {
             if (view == null) throw new ArgumentNullException("view");
-            if (disposed || thumbnail != IntPtr.Zero || backdrop != null)
+            if (disposed || thumbnail != IntPtr.Zero || regionTiles != null || backdrop != null)
             {
                 if (view != backdrop) view.Dispose();
                 throw new InvalidOperationException("Cannot reuse an active overlay.");
@@ -58,9 +60,8 @@ namespace LumaPane
             }
         }
 
-        public Overlay(IntPtr target, IntPtr source) : this(target, source, false) { }
-
-        internal Overlay(IntPtr target, IntPtr source, bool preserveAlpha)
+        // An ordinary overlay can switch to per-tile alpha without replacing its HWND.
+        public Overlay(IntPtr target, IntPtr source)
         {
             if (target == IntPtr.Zero || source == IntPtr.Zero || target == source)
                 throw new ArgumentException("Expected distinct target and wallpaper windows.");
@@ -68,7 +69,7 @@ namespace LumaPane
             this.source = source;
             targetThread = GetWindowThreadProcessId(target, out targetPid);
             sourceThread = GetWindowThreadProcessId(source, out sourcePid);
-            surface = new Surface(this, preserveAlpha);
+            surface = new Surface(this);
             // Out-of-context notification on this message loop. No code runs
             // inside the target. The caller's timer also works without a hook.
             if (targetThread != 0 && targetPid != 0)
@@ -93,6 +94,20 @@ namespace LumaPane
 
         public void Sync(int strength, string fit, bool activeOnly)
         {
+            SyncCore(strength, fit, activeOnly, default(OverlayRegions));
+        }
+
+        internal void SyncRegions(Profile profile, bool enhanced)
+        {
+            if (disposed || syncing) return;
+            if (profile == null) throw new ArgumentNullException("profile");
+            if (backdrop != null) throw new InvalidOperationException("Cannot tile a client mask.");
+            var regions = new OverlayRegions(profile, enhanced);
+            SyncCore(regions.Peak, profile.Fit, profile.FocusOnly, regions);
+        }
+
+        private void SyncCore(int strength, string fit, bool activeOnly, OverlayRegions regions)
+        {
             if (disposed || syncing) return;
             syncing = true;
             try
@@ -100,6 +115,7 @@ namespace LumaPane
                 lastStrength = Math.Max(0, Math.Min(100, strength));
                 lastFit = fit;
                 lastActiveOnly = activeOnly;
+                lastRegions = regions;
                 Rectangle client, image, frame;
                 if (lastStrength == 0 || !Matches(target, targetThread, targetPid) ||
                     TargetState(target, activeOnly, out client, out frame).Length != 0 ||
@@ -111,6 +127,13 @@ namespace LumaPane
 
                 Rectangle position, crop;
                 Layout(client, image.Size, fit, out position, out crop);
+                // A contain margin can hide every nonzero area. Do not create
+                // and discard a thumbnail on every tracking tick in that case.
+                if (regions.Split && regionTiles == null && !regions.Intersects(client, position))
+                {
+                    Suspend();
+                    return;
+                }
                 Place(position, frame, image, crop, (lastStrength * 255 + 50) / 100, client);
             }
             catch
@@ -223,11 +246,10 @@ namespace LumaPane
         {
             IntPtr hwnd = Handle;
             bool initial = backdrop != null ? lastAlpha < 0 : thumbnail == IntPtr.Zero;
-            if (initial)
-            {
-                SetAlpha(0);
-                if (backdrop == null) CheckDwm("DwmRegisterThumbnail", DwmRegisterThumbnail(hwnd, source, out thumbnail));
-            }
+            bool switching = lastRegions.Split != (regionTiles != null);
+            if (initial || switching) SetAlpha(0);
+            if (initial && backdrop == null)
+                CheckDwm("DwmRegisterThumbnail", DwmRegisterThumbnail(hwnd, source, out thumbnail));
             // Insert immediately above the target. A topmost predecessor must
             // never promote this popup to the global topmost band.
             IntPtr previous = GetWindow(target, 3); // GW_HWNDPREV
@@ -276,8 +298,16 @@ namespace LumaPane
                 ClipCorners(frame, diameter);
             // Moving a source, including moving it off-screen, can invalidate
             // DWM's client-area mapping even if its dimensions are unchanged.
-            if (backdrop == null && (move || show || image != lastSource || crop != lastCrop))
+            bool remap = switching || move || show || image != lastSource || crop != lastCrop;
+            if (lastRegions.Split)
             {
+                if (regionTiles == null) regionTiles = new RegionTiles();
+                if (!regionTiles.Apply(this, lastRegions, client, position, crop, remap)) { Suspend(); return; }
+                alpha = 255; // Opacity is already applied once to each DWM thumbnail.
+            }
+            else if (backdrop == null && remap)
+            {
+                ReleaseTiles();
                 var props = new ThumbnailProperties
                 {
                     Flags = 1 | 2 | 4 | 8 | 16,
@@ -350,6 +380,7 @@ namespace LumaPane
             }
             if (Visible)
                 SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, NoActivation | NoGeometry | NoZOrder | HideWindow);
+            ReleaseTiles();
             if (thumbnail != IntPtr.Zero)
             {
                 DwmUnregisterThumbnail(thumbnail);
@@ -374,16 +405,16 @@ namespace LumaPane
         {
             private readonly Overlay owner;
 
-            internal Surface(Overlay owner, bool preserveAlpha)
+            internal Surface(Overlay owner)
             {
                 this.owner = owner;
                 CreateHandle(new CreateParams
                 {
                     Style = unchecked((int)0x80000000), // WS_POPUP
                     // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT
-                    // A redirection bitmap would flatten the GPU surface's
-                    // transparent highlights onto black before DWM blends it.
-                    ExStyle = 0x080800A0 | (preserveAlpha ? 0x00200000 : 0), Width = 1, Height = 1
+                    // WS_EX_NOREDIRECTIONBITMAP keeps translucent thumbnails and
+                    // GPU highlights from being flattened onto a black backing.
+                    ExStyle = 0x082800A0, Width = 1, Height = 1
                 });
                 int on = 1;
                 DwmSetWindowAttribute(Handle, 3, ref on, 4); // Disable show/hide transitions.
@@ -400,7 +431,7 @@ namespace LumaPane
                         owner.pending = false;
                         if (owner.lastStrength > 0)
                         {
-                            try { owner.Sync(owner.lastStrength, owner.lastFit, owner.lastActiveOnly); }
+                            try { owner.SyncCore(owner.lastStrength, owner.lastFit, owner.lastActiveOnly, owner.lastRegions); }
                             catch (InvalidOperationException) { } // Timer will retry and report.
                             catch (Win32Exception) { }
                         }

@@ -248,6 +248,8 @@ namespace LumaPane.Tests
             Check(PluginApi.BaseMessage(regions).Contains("主区底色不透明度 100%") &&
                 !PluginApi.BaseMessage(regions).Contains("已显示原界面"), "an opaque main area can still have visible regions");
             regions.RegionSide = 100;
+            Check(!regions.Hidden, "visible footer independent of input");
+            regions.RegionFooter = 100;
             Check(PluginApi.BaseMessage(regions).Contains("已显示原界面"), "all regions opaque");
             Check(PluginCatalog.Validate("codex", Request("library", "baseMode", true, "panelOpacity", 10, "darkBase", false)) != "",
                 "base group forbidden on library");
@@ -314,6 +316,8 @@ namespace LumaPane.Tests
                 p.RegionBottom == 33, "legacy main-area update preserves regions");
             var opaque = new Data(legacy) { { "regionSide", 100 }, { "regionTop", 100 }, { "regionBottom", 100 } };
             PluginApi.SetBaseLook(p, opaque);
+            Check(!p.Hidden && !(bool)status()["baseHidden"], "legacy opaque group preserves independent footer");
+            Appearance.Set(p, "base", "footer", 100);
             Check(p.Hidden && (bool)status()["baseHidden"], "opaque group releases the source");
             var bad = new Data(request);
             bad["regionBottom"] = 101;
@@ -660,7 +664,8 @@ namespace LumaPane.Tests
             Check((string)PluginCatalog.Query("claude", Request("status"), settings, library)["active"] == "", "separate host profile");
             var savedClaude = settings.Profiles["claude"];
             var regions = new Profile { Enabled = true, Project = current.Project, BaseAllowed = true, BaseMode = true,
-                BaseRegions = true, PanelOpacity = 100, RegionSide = 100, RegionTop = 100, RegionBottom = 100 };
+                BaseRegions = true, PanelOpacity = 100, RegionSide = 100, RegionTop = 100,
+                RegionBottom = 100, RegionFooter = 100, RegionTools = 100 };
             settings.Profiles["claude"] = regions;
             var adjust = Request("base", "target", "claude", "id", current.Revision,
                 "baseMode", true, "panelOpacity", 100, "darkBase", false);

@@ -57,6 +57,17 @@ BASE = """
   #title > div {height:100%; background:var(--color-surface)}
   #tools {top:292px; background:var(--color-surface-secondary)}
   #tools > div {height:100%; background:var(--app-shell-panel-background,var(--color-surface))}
+  #footer {position:absolute; bottom:0; left:0; width:100%; height:28px;
+           background:linear-gradient(#756873,#584364)}
+  #nav-copy,#body-copy,[contenteditable] {color:#855029}
+  #body-copy {position:absolute; left:34px; top:58px; margin:0}
+  #controls {position:absolute; top:4px; left:170px; display:flex}
+  #controls input, #controls textarea {width:42px; height:24px}
+  #guards {position:absolute; top:28px; left:318px; width:120px; height:88px;
+           overflow:hidden; font-size:9px; color:#537c04}
+  #guards pre, #guards p {margin:0}
+  #guards .token, #guards a {color:#c9bbd2}
+  #guards svg {width:10px; height:10px; fill:currentColor}
   .safe, .safe::before, .safe::after {background-color:#7b4e63; color:white}
   .safe {--composer-layout-surface-fill:#7b4e63}
   .login {padding:40px; color:white; background-color:#156573}
@@ -71,7 +82,7 @@ CODEX = """
   <header id="title" data-app-shell-titlebar="true"><div data-app-shell-main-titlebar="true"></div></header>
   <aside id="tools" data-app-shell-focus-area="right-panel"><div></div></aside>
   <div id="side" class="app-shell-left-panel" data-app-shell-leading-sidebar>
-    <div class="nav" data-sidebar-navigation-root></div>
+    <div class="nav" data-sidebar-navigation-root><span id="nav-copy">Navigation</span></div>
   </div>
   <div id="main" data-app-shell-main-surface="chat" data-app-shell-main-pane>
     <div class="viewport" data-app-shell-pane-content-viewport>
@@ -79,12 +90,13 @@ CODEX = """
         <div id="bubble" data-user-message-bubble></div>
         <div class="foot" data-thread-scroll-footer>
           <div data-composer-surface-variant="default" style="--composer-layout-surface-fill:#f2e6d0">
-            <div id="input"><div contenteditable="true"></div></div>
+            <div id="input">{editor}</div>
           </div>
         </div>
         {controls}
       </div>
     </div>
+    <footer id="footer" data-thread-scroll-footer></footer>
   </div>
 </div></div>
 """
@@ -92,25 +104,42 @@ CODEX = """
 ANTIGRAVITY = """
 <div class="wrap {theme}"><div class="frame agy-shell bg-background">
   <div class="viewport agy-inset-shell">
-    <div id="side" class="bg-sidebar" role="navigation"></div>
+    <div id="side" class="bg-sidebar" role="navigation"><span id="nav-copy">Navigation</span></div>
     <div id="title" data-main-content-header></div>
     <div id="main" data-main-content-body>
       <div class="foot">
         <div id="border" class="surface-composer bg-card-border">
           <div id="input" class="surface-composer-card bg-card" data-chat-mention-drop-target>
-            <div contenteditable="true"></div>
+            {editor}
           </div>
         </div>
       </div>
       {controls}
+      <footer id="footer" data-main-content-footer></footer>
     </div>
   </div>
 </div></div>
 """
 
+EDITOR = """
+<div contenteditable="true"></div>
+<div id="controls"><input type="text"><textarea></textarea></div>
+"""
+
 CONTROLS = """
 <span id="label">Sample</span>
+<p id="body-copy">Plain paragraph</p>
 <button id="click"><svg id="icon" viewBox="0 0 12 12"><rect width="12" height="12"/></svg> Test</button>
+<div id="guards">
+  <p><a href="#here"><span>Link</span></a> <button><span>Button</span></button>
+    <svg><rect width="9" height="9"/></svg><img alt="Sample"></p>
+  <pre><code><span class="token">Code</span><span>Plain code</span></code></pre>
+  <div class="monaco-editor"><span>Syntax</span></div>
+  <div role="alert"><span>Warning</span></div>
+  <div role="dialog"><p>Dialog</p><input type="text"><footer data-main-content-footer data-app-shell-footer></footer></div>
+  <div class="text-destructive"><span>Danger</span></div>
+  <div data-composer-request-card><span>Approval</span></div>
+</div>
 <div id="guard">
   <div role="menu" class="safe"><div class="safe" data-user-message-bubble data-main-content-body>Menu</div></div>
   <div role="dialog" aria-modal="true" class="safe">
@@ -157,17 +186,22 @@ css => {
     settings.id = "fixture-controls";
     document.head.append(settings);
     document.documentElement.setAttribute("data-lumapane", "fixture");
-    return style.sheet.cssRules.length;
+    const count = rules => [...rules].reduce((n, rule) =>
+        n + 1 + (rule.cssRules ? count(rule.cssRules) : 0), 0);
+    return count(style.sheet.cssRules);
 }
 """
 
 TUNE = """
-([dim, main, panel, bubble, blur, fit, editor = bubble, top = 38, tools = 56]) => {
+([dim, main, panel, bubble, blur, fit, editor = bubble, top = 38, tools = 56, footer = 0, ink = ""]) => {
+    document.getElementById("lumapane-wall").toggleAttribute("data-lp-ink", ink !== "");
+    document.getElementById("lumapane-wall").toggleAttribute("data-lp-footer", footer > 0);
     document.getElementById("fixture-controls").textContent =
         ":root[data-lumapane]{--lp-dim:" + dim + "%;--lp-main:" + main +
         "%;--lp-panel:" + panel + "%;--lp-bubble:" + bubble +
         "%;--lp-composer:" + editor + "%;--lp-topbar:" + top + "%;--lp-tools:" + tools +
-        "%;--lp-blur:" + blur + "px;--lp-fit:" + fit + "}";
+        "%;--lp-footer:" + footer + "%;--lp-blur:" + blur + "px;--lp-fit:" + fit +
+        (ink ? ";--lp-ink:" + ink : "") + "}";
 }
 """
 
@@ -181,7 +215,8 @@ SNAPSHOT = """
     const ink = ["color","fill","opacity","filter","font","pointer-events"];
     const surface = [...ink,"background-color","background-image","--composer-layout-surface-fill"];
     return {
-        ink: styles("#label,#click,#icon,[contenteditable]", ink),
+        ink: styles("#label,#body-copy,#nav-copy,[contenteditable],#controls input,#controls textarea", ink),
+        protected: styles("#click,#icon,#guards *", [...ink,"background-color","background-image"]),
         safety: styles(".safe,.login", surface),
         base: styles("body,#root,.wrap,.frame,.back,#main,#side,#bubble,#input", surface)
     };
@@ -205,7 +240,7 @@ async png => {
     const context = pad.getContext("2d");
     context.drawImage(bitmap, 0, 0);
     bitmap.close();
-    const points = [[65,100],[302,100],[302,157],[302,237],[620,100],[302,8],[418,12],[418,305]];
+    const points = [[65,100],[302,100],[302,157],[302,237],[620,100],[302,8],[418,12],[418,305],[302,386],[302,374]];
     return points.map(([x,y]) => Array.from(context.getImageData(x,y,1,1).data).slice(0,3));
 }
 """
@@ -268,7 +303,7 @@ def samples(page):
 def exercise(page, client, theme, css, login):
     codex = client == "Codex"
     fixture = LOGIN if login else (CODEX if codex else ANTIGRAVITY)
-    markup = fixture.format(controls=CONTROLS, theme=theme)
+    markup = fixture.format(controls=CONTROLS, editor=EDITOR, theme=theme)
     page.set_content(f'<!doctype html><html data-theme="{theme}"><head>{BASE}</head>'
                      f'<body class="{theme}"><div id="root">{markup}</div></body></html>')
     page.evaluate("""() => {
@@ -283,8 +318,9 @@ def exercise(page, client, theme, css, login):
     check(state[:3] == ["fixed", "none", "-1"], "Canvas must stay behind controls")
     check(state[3] == ("none" if login else "block"), "Unexpected canvas visibility")
     if login:
+        page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover", 50, 15, 25, 76, "#922345"])
         after = page.evaluate(SNAPSHOT)
-        check(after["safety"] == native["safety"] and after["ink"] == native["ink"], "Login UI changed")
+        check(all(after[key] == native[key] for key in ("safety", "ink", "protected")), "Login UI changed")
         if not codex:
             check(after == native, "Antigravity onboarding must not change")
     else:
@@ -310,17 +346,37 @@ def exercise(page, client, theme, css, login):
                 pixel(colors[2], blend(chat, bubble, card), "user bubble")
             pixel(colors[3], blend(chat, editor, card), "input card")
             pixel(colors[4], blend(blend(STRIPE, paper, dim), paper, main), "second swatch")
-        for message, composer, header, tools in [(0, 100, 41, 62), (54, 27, 0, 100), (100, 0, 100, 0)]:
-            page.evaluate(TUNE, [0, 0, 0, message, 0, "cover", composer, header, tools])
+        bar = page.locator("#footer")
+        background = "el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).backgroundImage]"
+        idle_bar = bar.evaluate(background)
+        for message, composer, header, tools, footer in [(0, 100, 41, 62, 0), (54, 27, 0, 100, 74), (100, 0, 100, 0, 100)]:
+            page.evaluate(TUNE, [0, 0, 0, message, 0, "cover", composer, header, tools, footer])
             colors = samples(page)
             if codex:
                 pixel(colors[2], blend(WALL, bubble, message), "independent message")
                 pixel(colors[7], blend(WALL, side, tools), "independent tool pane")
             pixel(colors[3], blend(WALL, editor, composer), "independent composer")
             pixel(colors[6], blend(WALL, paper, header), "independent title bar")
+            if footer:
+                pixel(colors[8], blend(WALL, paper, footer), "independent bottom bar")
+                pixel(colors[9], colors[8], "native bar tinted twice or not fully covered")
+            else:
+                check(bar.evaluate(background) == idle_bar, "disabled footer changed its native fill")
             check(page.locator("#title").evaluate(
                 "e => getComputedStyle(e).getPropertyValue('-webkit-app-region')") == "drag",
                 "Title bar lost drag handling")
+        page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover"])
+        check(bar.evaluate(background) == idle_bar, "clearing footer did not restore the native fill")
+        # Older layouts put an editor at the bottom with no separate footer.
+        bar.evaluate("node => { window.bar = node; node.remove(); }")
+        for level in (0, 36, 100):
+            page.evaluate(TUNE, [0, 18, 0, 0, 0, "cover", 34, 0, 0, level])
+            colors = samples(page)
+            chat = blend(WALL, paper, 18)
+            pixel(colors[8], blend(chat, paper, level), "workspace bottom strip")
+            pixel(colors[9], chat, "bottom strip exceeded its 4% limit")
+            pixel(colors[3], blend(chat, editor, 34), "bottom strip changed input opacity")
+        page.evaluate("document.getElementById('main').append(window.bar)")
         for fit in FORMATS:
             page.evaluate(TUNE, [0, 0, 0, 0, 0, fit])
             check(page.evaluate(WALL_STATE)[4] == fit, "Object fit was ignored")
@@ -329,9 +385,18 @@ def exercise(page, client, theme, css, login):
             page.evaluate(TUNE, [18, 18, 18, 18, blur, "cover"])
             check(page.evaluate(WALL_STATE)[5] == f"blur({blur}px)", "Wallpaper blur changed")
             check(page.evaluate(SNAPSHOT)["ink"] == native["ink"], "Blur affected foreground")
+        page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover", 54, 24, 35, 64, "#922345"])
+        tinted = page.evaluate(SNAPSHOT)
+        check(len(tinted["ink"]) == 6 and all(item[0] == "rgb(146, 35, 69)" for item in tinted["ink"]),
+              f"Custom body, navigation or input color missing: {tinted['ink']}")
+        check(all(tinted[key] == native[key] for key in ("safety", "protected")),
+              "Custom color changed a link, image, button, code, dialog or warning")
+        click(page)
         field = page.locator("#input [contenteditable]")
         field.fill("Test")
         check(field.inner_text() == "Test", "Editor did not accept input")
+        page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover", 54, 24, 35, 64, ""])
+        check(page.evaluate(SNAPSHOT)["ink"] == native["ink"], "Clearing custom color did not restore the theme")
         if codex:
             # Put the pane and surface markers on adjacent elements instead
             # of one node. An opaque inner pane must not obscure the swatch.
@@ -345,14 +410,19 @@ def exercise(page, client, theme, css, login):
             }""")
             pixel(samples(page)[1], blend(WALL, paper, 18), "nested conversation")
             page.locator("#main").evaluate("n => n.setAttribute('data-app-shell-main-surface','browser')")
+            page.evaluate(TUNE, [0, 18, 0, 0, 0, "cover", 34, 0, 0, 96, "#922345"])
             pixel(samples(page)[1], paper, "embedded browser")
+            check(page.evaluate(SNAPSHOT)["ink"][1:] == native["ink"][1:], "Embedded browser text changed")
         else:
             page.locator("#side").evaluate("node => node.removeAttribute('role')")
             check(page.evaluate(WALL_STATE)[3] == "block", "Collapsed navigation hid wallpaper")
             page.locator("#side").evaluate("node => node.setAttribute('role','navigation')")
             shell = page.locator(".agy-shell")
+            page.evaluate(TUNE, [0, 18, 0, 0, 0, "cover", 34, 0, 0, 96, "#922345"])
             shell.evaluate("node => node.classList.add('onboarding-shell')")
             check(page.evaluate(WALL_STATE)[3] == "none", "Onboarding transition exposed canvas")
+            check(page.evaluate(SNAPSHOT)["ink"] == native["ink"], "Onboarding inherited custom text")
+            check(bar.evaluate(background) == idle_bar, "Onboarding inherited custom footer")
             shell.evaluate("node => node.classList.remove('onboarding-shell')")
             check(page.evaluate(WALL_STATE)[3] == "block", "Canvas failed to resume")
     click(page)

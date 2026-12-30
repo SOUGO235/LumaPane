@@ -24,11 +24,20 @@
 
 从 0.2.0、0.2.1、0.2.2 或 0.2.3 升级时，安装器会核验旧版受管文件和安装记录。核验通过后点 **更新**。如提示冲突，请先检查并备份手动改动。
 
-### 两种显示方式
+### 分区和客户端文字颜色
 
-- **兼容模式**支持常规启动。普通和浅色增强无需捕获客户端画面。GPU **壁纸打底**会处理整个客户端窗口，终端不可用。
-  - **分区打底**需先在桌面伴侣中为 Codex 授权 **壁纸打底** 并勾选 **分区调节**。刷新 MCP 面板，选择壁纸，用四个滑块分别调节主区、侧栏、顶部栏和输入区的底色不透明度（0%–100%）。正在播放的壁纸即时更新，其他壁纸可先预调再应用。只有桌面伴侣能管理授权、开关分区或流畅打底、修改区域边界。若分区后仍只能调主区，请一并更新桌面伴侣和插件。
-- **页面分层**需先保存工作并从托盘完全退出 Codex，再在 LumaPane 中点 **分层启动**。进入主工作区后刷新面板，可分别调整遮罩、会话区、侧栏、顶部栏、输入框、用户消息气泡、右侧工具面板及壁纸柔化。动态帧率上限为 15、24、30、45 或 60 fps，默认 30，实际帧率受壁纸源和设备性能限制。
+点 **浏览本机壁纸**，选中 Codex 当前已应用的壁纸。新控件只编辑本客户端，终端目标不可用。若控件缺失，请同步更新桌面伴侣和插件，再刷新面板。
+
+- **普通 / 浅色增强** 无需捕获客户端画面。打开 **分区调节** 后，各区独立调节壁纸不透明度（0%–85%），数值越高壁纸越明显。
+- **壁纸打底** 需先在桌面伴侣为 Codex 单独授权并启用。此模式在本机 GPU 处理整个客户端窗口，不保存或上传捕获画面。打开 **分区调节** 后，各区调整底色不透明度（0%–100%），数值越低壁纸越明显。处理敏感内容前请关闭打底。
+
+两种方式都可分别调节主区、侧栏、顶部栏、输入框、底栏和右栏。在 **分区边界** 按窗口比例对齐。左右栏占满全高，右栏默认宽 0%，调宽后才可见。输入框居中，宽度和高度可调，两侧归主区。
+
+在 **客户端文字颜色** 里点预设色，或用拾色器选色、输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。普通和浅色增强只保存选择。已授权的打底可给近中性文字着色，颜色相近的图标也可能变化。打底全部区域设为 100% 时不显示自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。
+
+### 页面分层（实验）
+
+保存工作并从托盘彻底退出 Codex。在桌面伴侣点 **分层启动** 并确认，进入主工作区后刷新面板。可分别调整遮罩、会话区、侧栏、顶部栏、输入框、**底栏底色** 和壁纸柔化。Codex 还支持用户消息气泡和右侧工具面板。帧率上限可选 15、24、30、45 或 60 fps，默认 30，实际帧率取决于壁纸源和设备。
 
 页面分层通过匿名调试管道向匹配的主页面添加临时样式并传送壁纸图像。调试接口有能力访问会话。插件无法发起此连接。**断开分层**保留偏好，**改用兼容模式**恢复窗口合成。详见[安全与隐私](../../SECURITY.md#zh-cn)。
 
@@ -62,11 +71,20 @@ Expand **Wallpaper Engine 播放** (Playback). **音量** (Volume, 0–100%) and
 
 To migrate from 0.2.0, 0.2.1, 0.2.2 or 0.2.3, let the installer verify the managed files and installation record, then select **更新** (Update). If it reports a conflict, inspect and back up any manual edits first.
 
-### Display options
+### Regions and client text color
 
-- **Compatibility mode** works after a normal launch. Standard mode and light theme enhancement require no client capture. GPU **underlay** processes the entire client window and is unavailable for terminals.
-  - **Underlay regions** require granting Codex access for **壁纸打底** and enabling **分区调节** in the companion. Refresh the MCP panel and choose a wallpaper. Use the four sliders to adjust the main area, sidebar, top bar and input area independently from 0% to 100%. Adjust the playing wallpaper live or set values for a different wallpaper before applying it. Only the companion can manage access, toggle region controls or smooth underlay, and change region boundaries. If you still see only the main area after enabling regions, update both the companion and the plugin.
-- **Page layers** require saving your work, quitting Codex completely from the tray and selecting **分层启动** (Launch with page layers) in LumaPane. Enter the main workspace and refresh the panel. Adjust the wallpaper shade, conversation background, sidebar, top bar, composer, user message bubbles, right tool pane and wallpaper blur independently. Live frame rate caps are 15, 24, 30, 45 or 60 fps, with 30 as the default. The source and device limit the actual frame rate.
+Select **浏览本机壁纸** (Browse local wallpapers) and choose the wallpaper currently applied to Codex. The new controls edit this client directly and are unavailable for terminal targets. If missing, update the companion and plugin, then refresh the panel.
+
+- **Standard mode and light enhancement** require no client capture. Enable **分区调节** (Regions) to adjust wallpaper opacity independently from 0% to 85%. Higher values show more wallpaper.
+- **Underlay** requires separate approval for Codex in the companion. Enable **壁纸打底** (Underlay) there. The local GPU processes the entire client window without saving or uploading captured frames. Enable **分区调节** to adjust each region’s background opacity from 0% to 100%. Lower values show more wallpaper. Disable underlay before handling sensitive content.
+
+Both modes support the main area, sidebar, top bar, composer, bottom bar and right panel. Under **分区边界** (Region boundaries), align them by window proportions. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. The centered composer has adjustable width and height. Its margins belong to the main area.
+
+For **客户端文字颜色** (Client text color), select a preset. To use a custom color, choose one with the picker or enter a `#RRGGBB` value such as `#E6EDF3`, then click **应用** (Apply). Select **恢复默认** (Restore default) to clear the color. Standard mode and light enhancement only save the choice. An authorized underlay tints near-neutral text and may affect similar icons. Setting all background opacities to 100% also hides the tint. Page layers style body text in supported areas and skip code, links and buttons.
+
+### Experimental page layers
+
+Save your work and quit Codex completely from the tray. In the companion, select **分层启动** (Launch with page layers) and confirm. Enter the main workspace and refresh the panel. Adjust the shade, conversation area, sidebar, top bar, composer, **底栏底色** (Bottom bar background) and wallpaper blur independently. Codex also supports user message bubbles and the right tools pane. Choose a cap of 15, 24, 30, 45 or 60 fps. The default is 30. The source and device limit the actual frame rate.
 
 Page layers use an anonymous debugging pipe to add temporary styles and send wallpaper images to the matching main page. The debugging interface can access session content. The plugin cannot initiate this connection. **断开分层** (Disconnect layers) keeps your preferences. **改用兼容模式** (Switch to compatibility mode) restores window compositing. See [Security and privacy](../../SECURITY.md#en).
 

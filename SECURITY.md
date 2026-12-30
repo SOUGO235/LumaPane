@@ -24,9 +24,13 @@ LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定�
 
 打底使用 Windows.Graphics.Capture 的 [`CreateForWindow`](https://learn.microsoft.com/zh-cn/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) 逐窗捕获，排除鼠标指针，不捕获整个桌面。Windows 可能显示捕获边框。GPU 按客户端像素的亮度和色彩计算遮罩，调节壁纸颜色和透明度。柔化仅作用于壁纸。LumaPane 不把客户端帧读回 CPU、编码为 JPEG、传给插件或其他客户端，也不保存或上传这些帧。**合成结果仍可能显露文字或图形的轮廓。处理敏感信息或共享屏幕前，请关闭打底。**
 
-**分区调节只改变显示效果。** 三个桌面客户端都可以按窗口宽度划出左侧栏，再按高度划出主区的顶部和底部。各区独立调节底色不透明度，边界按手动设置的百分比计算。程序不会识别控件或跟踪侧栏位置。即使某一区域完全不透明，只要其他区域还显示壁纸，打底仍会捕获整个客户端窗口。请勿用分区遮挡敏感内容。
+**分区调节只改变显示效果。** 三端普通模式和打底模式按窗口比例划分主区、左右栏、顶部栏、输入区和底栏，手动设置输入框宽度和各区边界。程序不跟踪真实控件位置，也不操作 Windows 任务栏。普通模式只改变壁纸的不透明度，不捕获客户端。只要任一区域还在显示打底壁纸，打底仍会处理整个客户端窗口。请勿用分区遮挡敏感内容。
 
-**插件权限。** 授权和撤销、**分区调节** 开关、区域边界及 **流畅打底 · 60 帧** 开关仅由桌面伴侣管理。只有当前桌面客户端已授权且启用分区时，插件才可提交四区底色。提交分区值时，`base` 或 `apply` 请求须显式指定当前客户端 `target`、壁纸项目 `id`、`baseMode=true`、主区 `panelOpacity` 和布尔值 `darkBase`。其他三区的 `regionSide`、`regionTop`、`regionBottom` 可一起附加或全部省略。四个不透明度值均须为 0 至 100 的整数。终端窗口不接受打底参数。
+**客户端文字颜色。** 每端仅保存一个 `#RRGGBB` 色值或代表默认颜色的空字符串。普通模式只预选。已授权的打底模式在本机 GPU 上根据亮度、色彩和局部对比度尝试给近中性笔画着色。部分小字可能漏色，图标和图像中的细线也可能着色。页面分层仅向内置样式传入校验过的色值，不接受用户提供的 CSS 或脚本。
+
+**插件权限。** 壁纸打底的授权与撤销、流畅打底开关和分层启动确认仍归桌面伴侣管理。内嵌面板只为当前客户端正在使用的壁纸提供外观设置。私有 `appearance` 请求须同时匹配当前客户端、壁纸修订标识和显示模式，每次只接受一个经校验的字段。分区开启后才接受各分区和边界参数。面板能看到对应百分比及预选色值。指令不能授权、切换显示模式、启动分层连接或修改终端。
+
+兼容旧版面板的 `base` 和 `apply` 仍可在已授权、已开启分区时提交原有四区底色。显式指定 `target`、`id`、`baseMode=true`、主区 `panelOpacity` 和布尔值 `darkBase`。其他三区的 `regionSide`、`regionTop`、`regionBottom` 须一起附加或全部省略。四个不透明度值均须为 0 至 100 的整数。原有参数保留独立底栏、右栏和文字选色。
 
 暂停播放、移除背景、撤销授权、离开打底模式或退出程序会释放对应的客户端捕获会话。关闭主窗口到托盘后，打底仍可继续运行。浅色增强失败时会回退到普通模式，打底失败时会隐藏背景。
 
@@ -121,9 +125,13 @@ LumaPane identifies targets by process identity, window class and position. A ma
 
 Underlay uses Windows.Graphics.Capture [`CreateForWindow`](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) for each window. It excludes the mouse pointer and never captures the entire desktop. Windows may show a capture border. The GPU uses each client pixel's luminance and color to compute a mask that adjusts wallpaper color and opacity. Only the wallpaper is softened. LumaPane does not read client frames back to the CPU, encode them as JPEG, pass them to plugins or other clients, save them or upload them. **The composite can still reveal outlines of text or graphics. Turn off underlay before working with sensitive information or sharing your screen.**
 
-**Region controls only change appearance.** In all three desktop clients you can set the left sidebar's width and the heights of the top and bottom bands in the main area. Each region has its own background opacity. The boundaries use percentages you set manually. LumaPane does not detect controls or track the sidebar's position. Even if one region is fully opaque, underlay still captures the entire client window while any other region shows the wallpaper. Do not rely on these controls to conceal sensitive content.
+**Region controls only change appearance.** All three clients use window percentages for the main area, left and right sidebars, top bar, input and footer in overlay and underlay modes. You can adjust the boundaries and input width. LumaPane does not track actual controls or modify the Windows taskbar. Overlay only changes wallpaper opacity and does not capture the client. Underlay still processes the entire client window while any region displays the wallpaper. Do not rely on regions to conceal sensitive content.
 
-**Plugin permissions.** Only the companion can grant or revoke access, toggle **分区调节** or **流畅打底 · 60 帧**, and change region boundaries. Plugins can submit all four opacities only if the current desktop client has permission and region controls are enabled. A regional `base` or `apply` request must explicitly provide the current client as `target`, the wallpaper project `id`, `baseMode=true`, main area `panelOpacity` and a Boolean `darkBase`. Include `regionSide`, `regionTop` and `regionBottom` together or omit all three. Each opacity must be an integer from 0 to 100. Terminal targets reject underlay parameters.
+**Client text color.** Each profile stores one `#RRGGBB` value or an empty string for the default. Overlay only saves the choice. With underlay permission, the local GPU uses luminance, color and nearby contrast to tint neutral strokes. It can miss small type or tint icons and thin lines in images. Page layers accept only a validated color in bundled styles. Arbitrary CSS and scripts are rejected.
+
+**Plugin permissions.** Underlay consent and revocation, the smooth underlay switch and page launch confirmation stay with the companion. Embedded panels offer appearance settings for the current client's active wallpaper. Each private `appearance` request must match the client, wallpaper revision and display mode and carry exactly one validated setting. Individual regions and boundaries require region controls to be on. The panel can see the corresponding percentages and selected color. The command cannot grant permission, switch display mode, start a page session or target a terminal.
+
+Older panels can still submit the original four background opacities with `base` or `apply` when authorized and regions are on. Specify `target`, `id`, `baseMode=true`, main area `panelOpacity` and a Boolean `darkBase`. Include `regionSide`, `regionTop` and `regionBottom` together or omit all three. Each opacity must be an integer from 0 to 100. These fields preserve the separate footer, right sidebar and text color.
 
 Pausing playback, removing a background, revoking permission, leaving underlay mode or quitting LumaPane releases the corresponding client capture sessions. Underlay can continue while LumaPane runs in the tray. If light theme enhancement fails, LumaPane returns to standard mode. If underlay fails, it hides the background.
 

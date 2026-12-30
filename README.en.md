@@ -16,6 +16,8 @@
 
 Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
+To improve text contrast while keeping more wallpaper visible in the sidebar, [adjust opacity by region and choose a client text color](#client-colors).
+
 > **[Download the 0.2.4 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4)
 
 **New in 0.2.4** · [Automatic GPU balancing](#gpu-balance) keeps your 4K preference while temporarily lowering wallpaper resolution under sustained load. Quality returns in steps when capacity is available. Fully covered windows can sleep, too.
@@ -82,13 +84,23 @@ Open **客户端插件 → 播放与窗口** (Client plugins → Playback and wi
 - A separate option on the same page releases unused renderers after a window stays minimized or fully covered for six seconds. Wallpapers in use by other windows keep playing. A live preview stops when it stays out of view. Select **动态预览** (Live preview) to restart it.
 - **Underlay** follows each window’s frame rate cap and skips redundant draws. **Page layers** stop receiving wallpaper frames when the page is hidden. Live layers transfer 4K frames while rendering at 4K and 720p frames at other resolutions.
 
-## Display modes
+<a id="client-colors"></a>
 
-| Mode | Effect | How to enable |
+## Regions and client text color · 0.2.4
+
+Choose a client in the full companion or select the currently applied wallpaper in its embedded panel. Each desktop client saves its own settings and keeps its original text color by default. Region controls and text color leave the Windows taskbar and terminals unchanged.
+
+| Display mode | How to enable | To show more wallpaper |
 | --- | --- | --- |
-| **Standard / Light enhancement** | Both avoid client capture. Standard opacity defaults to **36%** on Claude and **18%** elsewhere. Enhancement processes only the wallpaper. | Choose and apply a wallpaper. |
-| **Wallpaper underlay** | Tries to preserve text and supports independent opacity for the main area, sidebar, top bar and input area. | Turn on **壁纸打底** in the full window and approve each client separately. |
-| **Page layers (experimental)** | Places the wallpaper below text on the main page in **Codex and Antigravity**. | Fully quit the client, then select **分层启动** in the full window. |
+| **Standard / Light enhancement** | Apply a wallpaper and enable **分区调节** (Regions). Neither mode captures the client. Enhancement processes only the wallpaper. | Raise **wallpaper opacity** per region (0–85%). Standard mode defaults to 36% on Claude and 18% elsewhere. |
+| **Wallpaper underlay** | In the full companion, grant the client separate access, enable **壁纸打底** (Underlay) and turn on **分区调节**. | Lower **background opacity** per region (0–100%). Try 20% in the main area and 56% in the sidebar. |
+| **Page layers (experimental)** | Codex and Antigravity only. Fully quit the client, then select **分层启动** (Launch with page layers) in the companion and approve the debugging connection. | Reduce the shade or lower background opacity for the conversation, sidebar, top bar, composer or bottom bar. Codex also supports user bubbles and the right tools pane. |
+
+Standard mode, light enhancement and underlay divide the window by proportion into a main area, sidebar, top bar, composer, bottom bar and right panel. Expand **区域边界** (Region boundaries) in the companion. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. Narrowing the centered composer leaves its margins in the main area. The bottom bar has its own height. Light and dark previews are simulations.
+
+Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Standard mode and light enhancement only save the choice. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint. Claude Desktop requires underlay for custom text color.
+
+See the embedded panel instructions for [Codex](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/codex/README.md#en), [Antigravity](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/antigravity/README.md#en) and [Claude Code](https://github.com/SOUGO235/LumaPane/blob/v0.2.4/clients/claude/README.md#english).
 
 ---
 
@@ -110,8 +122,8 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 <details>
 <summary><strong>Page layers, wallpaper underlay and privacy</strong></summary>
 
-- **Page layers** require saving your work and fully quitting the target client from the tray. Select **分层启动** in the companion and confirm. The private debugging pipe can access session content. LumaPane adds temporary styling and a background to the newly launched, signed client's main page and sends local wallpaper frames. It does not read chats, take screenshots or open debugging ports. The default is 30 fps, with 15, 24, 30, 45 and 60 available. Defaults are 28% shade, 18% conversation, 56% sidebar, 38% top bar, 54% composer and 3 px blur. Codex also has 54% user bubbles and a 56% tools pane.
-- **Wallpaper underlay** is off by default and needs separate approval per app. [Windows.Graphics.Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture) processes the entire client window on the local GPU without saving or uploading captured frames. Try **分区调节** (main 20%, sidebar 56%, top bar 38%, input 54%) and **流畅打底 · 60 帧**. Turn it off before handling sensitive content or sharing your screen.
+- **Page layers** require saving your work and fully quitting the target client from the tray. Select **分层启动** in the companion and confirm. The private debugging pipe can access session content. LumaPane adds temporary styling and a background to the newly launched, signed client's main page and sends local wallpaper frames. It does not read chats, take screenshots or open debugging ports. The default is 30 fps, with 15, 24, 30, 45 and 60 available. Defaults are 28% shade, 18% conversation, 56% sidebar, 38% top bar, 54% composer, 0% bottom bar and 3 px blur. Codex also has 54% user bubbles and a 56% tools pane.
+- **Wallpaper underlay** is off by default and needs separate approval per app. [Windows.Graphics.Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture) processes the entire client window on the local GPU without saving or uploading captured frames. **分区调节** (Regions) and **流畅打底 · 60 帧** (Smooth underlay) are independent switches. Turn it off before handling sensitive content or sharing your screen.
 - Web wallpapers and their presets may run scripts, access the network or play audio and require manual confirmation each run. Application wallpapers are never executed.
 - See the [English guide](docs/Guide.en.md) and [Security and privacy](SECURITY.md) for details and troubleshooting.
 

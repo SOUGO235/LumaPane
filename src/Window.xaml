@@ -326,13 +326,18 @@
                       <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <Grid.RowDefinitions><RowDefinition Height="26"/><RowDefinition/></Grid.RowDefinitions>
                       <Border Name="LayerSide" Grid.RowSpan="2" CornerRadius="12,0,0,12"/>
-                      <StackPanel Grid.RowSpan="2" Margin="9,17,9,0">
+                      <StackPanel Grid.RowSpan="2" Margin="9,7,9,0">
+                        <TextBlock Name="LayerSideLabel" Text="侧栏" FontSize="11" HorizontalAlignment="Center"
+                            Foreground="{Binding Foreground, ElementName=SampleTitle}" Margin="0,0,0,10"/>
                         <Border Name="LayerLine" Height="5" Margin="0,0,0,16" CornerRadius="2"/>
                         <Border Height="12" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="4" Opacity=".48"/>
                         <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,11,4,0"/>
                         <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,11,10,0"/>
                       </StackPanel>
                       <Border Grid.Column="1" Grid.ColumnSpan="2" Name="LayerTopbar" CornerRadius="0,12,0,0"/>
+                      <TextBlock Grid.Column="1" Name="LayerTopLabel" Text="顶栏" FontSize="11"
+                          Foreground="{Binding Foreground, ElementName=SampleTitle}" HorizontalAlignment="Right"
+                          VerticalAlignment="Center" Margin="0,0,12,0"/>
                       <Border Grid.Column="1" Grid.Row="1" Name="LayerCenter" CornerRadius="0,0,12,0"/>
                       <Grid Grid.Column="2" Grid.Row="1" Name="LayerTools" Width="44" Visibility="Collapsed">
                         <Border Name="LayerToolsFill" CornerRadius="0,0,12,0"/>
@@ -344,30 +349,26 @@
                           <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,7,3,0"/>
                         </StackPanel>
                       </Grid>
-                      <Border Grid.Column="1" Grid.Row="1" Name="LayerBubble" Margin="0,0,11,45" Width="78" Height="18"
+                      <Border Grid.Column="1" Grid.Row="1" Name="LayerBubble" Margin="0,0,11,50" Width="78" Height="18"
                           HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="9">
-                        <Border Background="{Binding Background, ElementName=LayerLine}" Height="4" CornerRadius="2" Margin="11,0"/>
+                        <TextBlock Text="用户气泡" HorizontalAlignment="Center" FontSize="11"
+                            Foreground="{Binding Foreground, ElementName=SampleTitle}"/>
                       </Border>
-                      <Border Grid.Column="1" Grid.Row="1" Name="LayerInput" Margin="11,0,11,10" Padding="11,6" CornerRadius="9" VerticalAlignment="Bottom">
+                      <Border Grid.Column="1" Grid.Row="1" Name="LayerInput" Margin="11,0,11,15" Padding="11,6" CornerRadius="9" VerticalAlignment="Bottom">
                         <DockPanel>
                           <TextBlock Name="LayerIcon" Text="&#xE74A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" DockPanel.Dock="Right"/>
-                          <TextBlock Name="LayerPlus" Text="＋" FontSize="14" HorizontalAlignment="Left"/>
+                          <TextBlock Name="LayerPlus" Text="＋" FontSize="14" DockPanel.Dock="Left"/>
+                          <TextBlock Text="输入框" FontSize="11" Margin="5,0,0,0"
+                              Foreground="{Binding Foreground, ElementName=SampleTitle}"/>
                         </DockPanel>
                       </Border>
+                      <Border Grid.Column="1" Grid.Row="1" Name="LayerFooter" Height="14" VerticalAlignment="Bottom" Visibility="Collapsed"/>
+                      <TextBlock Grid.Column="1" Grid.Row="1" Name="LayerFooterLabel" Text="底栏" FontSize="10" Height="14"
+                          VerticalAlignment="Bottom" TextAlignment="Center" Visibility="Collapsed"
+                          Foreground="{Binding Foreground, ElementName=SampleTitle}"/>
                     </Grid>
                     <Grid Name="RegionDemo" Visibility="Collapsed" Panel.ZIndex="1" IsHitTestVisible="False" ClipToBounds="True"
-                        TextElement.Foreground="{Binding Foreground, ElementName=SampleTitle}">
-                      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                      <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                      <Border Name="RegionSideFill" Grid.RowSpan="3"/>
-                      <Border Name="RegionTopFill" Grid.Column="1"/>
-                      <Border Name="RegionCenterFill" Grid.Column="1" Grid.Row="1"/>
-                      <Border Name="RegionBottomFill" Grid.Column="1" Grid.Row="2"/>
-                      <Viewbox Name="RegionSideLabel" Grid.RowSpan="3" StretchDirection="DownOnly"><TextBlock Text="侧栏" FontSize="12"/></Viewbox>
-                      <Viewbox Name="RegionTopLabel" Grid.Column="1" StretchDirection="DownOnly"><TextBlock Text="顶部栏" FontSize="11"/></Viewbox>
-                      <Viewbox Grid.Column="1" Grid.Row="1" StretchDirection="DownOnly"><TextBlock Text="主区" FontWeight="SemiBold" FontSize="15"/></Viewbox>
-                      <Viewbox Name="RegionBottomLabel" Grid.Column="1" Grid.Row="2" StretchDirection="DownOnly"><TextBlock Text="底部输入区" FontSize="12"/></Viewbox>
-                    </Grid>
+                        TextElement.Foreground="{Binding Foreground, ElementName=SampleTitle}"/>
                     <StackPanel Name="Sample" Margin="18,20,16,14" VerticalAlignment="Top">
                       <StackPanel Orientation="Horizontal">
                         <Ellipse Width="6" Height="6" Fill="#C9D0DA"/>
@@ -420,6 +421,7 @@
                       <UniformGrid Name="LayerRates" Columns="5"/>
                     </Border>
                     <StackPanel Name="LayerLevels"/>
+                    <StackPanel Name="LayerFooterOptions"/>
                     <DockPanel Margin="0,1,0,1">
                       <Button Name="LayerStop" Content="改用兼容模式" DockPanel.Dock="Right" Style="{StaticResource Ghost}" FontSize="12" Padding="6,4"/>
                       <Button Name="LayerClassic" Content="恢复分层预设" HorizontalAlignment="Left" Style="{StaticResource Ghost}" FontSize="12" Padding="3,4" Foreground="#3153C7"/>
@@ -434,7 +436,7 @@
                   <CheckBox Name="FastBase" Content="流畅打底 · 60 帧" Margin="0,0,0,10"
                       ToolTip="动态壁纸以每秒 60 帧为目标，实际帧率取决于壁纸和设备。共享同一壁纸时按较高频率取帧，耗电会增加。"/>
                   <CheckBox Name="BaseRegions" Content="分区调节" Margin="0,0,0,11"
-                      ToolTip="按窗口比例分别调节主区、左侧栏、顶部栏和底部输入区。关闭后全窗口使用主区设置。"/>
+                      ToolTip="分别调整主区、侧栏、顶部栏、输入框、底栏和右栏的界面底色。关闭后使用主区设置。"/>
                   <DockPanel>
                     <TextBlock Name="PanelLevel" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold"/>
                     <TextBlock Name="PanelCaption" Text="界面底色不透明度" Style="{StaticResource Label}"/>
@@ -450,14 +452,15 @@
                   <TextBlock Name="PanelHint" Style="{StaticResource Hint}" Margin="0,0,0,11"/>
                   <StackPanel Name="RegionOptions" Visibility="Collapsed" Margin="0,0,0,10">
                     <StackPanel Name="RegionLevels"/>
+                    <TextBlock Name="RegionToolsHint" Text="右栏宽度为 0，可在「区域边界」中调整。" Style="{StaticResource Hint}"/>
                     <Expander Name="RegionBounds" Header="区域边界" Margin="0,5,0,0" IsExpanded="False">
                       <StackPanel>
-                        <TextBlock Text="按窗口比例划分。左侧栏占满全高，右侧再分顶部和底部。设为 0 可取消该区。" Style="{StaticResource Hint}" Margin="0,5,0,4"/>
+                        <TextBlock Text="左右栏占满全高，输入框在中间居中。宽度或高度为 0 时隐藏该区。边界与普通模式共用。" Style="{StaticResource Hint}" Margin="0,5,0,4"/>
                         <StackPanel Name="RegionSizes"/>
                       </StackPanel>
                     </Expander>
                     <Button Name="RegionReset" Content="恢复分区预设" HorizontalAlignment="Left" Style="{StaticResource Ghost}"
-                        FontSize="12" Padding="3,4" Margin="0,3,0,0" Foreground="#3153C7" ToolTip="还原四区底色和区域边界，保留壁纸柔化及深色界面设置"/>
+                        FontSize="12" Padding="3,4" Margin="0,3,0,0" Foreground="#3153C7" ToolTip="还原六区底色和共用边界，保留壁纸柔化、文字颜色及深色界面设置"/>
                   </StackPanel>
                   <DockPanel>
                     <TextBlock Name="SoftnessLevel" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
@@ -468,9 +471,11 @@
                   <CheckBox Name="DarkBase" Content="深色界面" Margin="0,0,0,12" ToolTip="应用为深色模式时打开，识别深色底和浅色文字"/>
                 </StackPanel>
                 <StackPanel Name="OverlayOptions">
+                <CheckBox Name="OverlayRegions" Content="分区调节" Margin="0,0,0,11" Visibility="Collapsed"
+                    ToolTip="按窗口比例分区设置壁纸不透明度，无需处理客户端画面。关闭后使用主区设置。"/>
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Right" Name="Level" Width="52" TextAlignment="Right" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="15"/>
-                  <TextBlock Text="壁纸不透明度" Style="{StaticResource Label}"/>
+                  <TextBlock Name="OverlayCaption" Text="壁纸不透明度" Style="{StaticResource Label}"/>
                 </DockPanel>
                 <Slider Name="OpacityControl" Minimum="0" Maximum="85" SmallChange="1" LargeChange="5" ToolTip="向右拖动使壁纸更明显，0% 隐藏，方向键可逐级微调" Value="18" Margin="0,3,0,7" AutomationProperties.Name="壁纸不透明度"/>
                 <UniformGrid Columns="4" Margin="-2,-3,-2,12">
@@ -480,6 +485,59 @@
                   <Button Name="Rich" Content="浓郁 52%" Style="{StaticResource Preset}" ToolTip="在浅色底上突出壁纸，可能减弱文字对比度"/>
                 </UniformGrid>
                 <TextBlock Name="HighStrength" Text="不透明度较高，可能影响小字的可读性。" Style="{StaticResource Hint}" Foreground="#99600E" Margin="0,0,0,8" Visibility="Collapsed"/>
+                <StackPanel Name="OverlayRegionOptions" Visibility="Collapsed" Margin="0,0,0,10">
+                  <StackPanel Name="OverlayRegionLevels"/>
+                  <TextBlock Name="OverlayRegionToolsHint" Text="右栏宽度为 0，可在「区域边界」中调整。" Style="{StaticResource Hint}"/>
+                  <Expander Name="OverlayRegionBounds" Header="区域边界" Margin="0,5,0,0" IsExpanded="False">
+                    <StackPanel>
+                      <TextBlock Text="左右栏占满全高，输入框在中间居中。宽度或高度为 0 时隐藏该区。边界与壁纸打底共用。" Style="{StaticResource Hint}" Margin="0,5,0,4"/>
+                      <StackPanel Name="OverlayRegionSizes"/>
+                    </StackPanel>
+                  </Expander>
+                  <Button Name="OverlayRegionReset" Content="恢复分区预设" HorizontalAlignment="Left" Style="{StaticResource Ghost}"
+                      FontSize="12" Padding="3,4" Margin="0,3,0,0" Foreground="#3153C7" ToolTip="还原六区壁纸不透明度与共用边界，保留文字颜色"/>
+                </StackPanel>
+                </StackPanel>
+                <StackPanel Name="ClientColors" Visibility="Collapsed" Margin="0,0,0,13">
+                  <DockPanel Margin="0,0,0,5">
+                    <Button DockPanel.Dock="Right" Name="ClientColorReset" Style="{StaticResource Ghost}" Content="恢复默认"
+                        Foreground="{StaticResource Accent}" FontSize="12" Padding="5,3" AutomationProperties.Name="恢复客户端默认文字颜色"/>
+                    <TextBlock Text="客户端文字颜色" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <DockPanel>
+                    <Button Name="ClientColorPick" DockPanel.Dock="Left" Padding="7,5" FontSize="12" Margin="0,0,6,0"
+                        ToolTip="打开系统颜色选择器" AutomationProperties.Name="选择客户端文字颜色">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse Name="ClientColorChip" Width="14" Height="14" Stroke="#80919AAF" Margin="0,0,5,0"/>
+                        <TextBlock Text="选色" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Name="ClientColorApply" DockPanel.Dock="Right" Content="应用" Padding="11,5" Margin="6,0,0,0"
+                        FontSize="12" Background="#EDF1FF" Foreground="#3153C7" AutomationProperties.Name="应用客户端文字颜色"/>
+                    <Border BorderThickness="1" CornerRadius="8" Background="White" Padding="7,2">
+                      <Border.Style>
+                        <Style TargetType="Border">
+                          <Setter Property="BorderBrush" Value="#DCE0E8"/>
+                          <Style.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                              <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Border.Style>
+                      <Grid>
+                        <TextBlock Name="ClientColorPlaceholder" Text="#RRGGBB" Foreground="#788197" IsHitTestVisible="False"
+                            FontSize="12.5" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                        <TextBox Name="ClientHex" AutomationProperties.Name="客户端文字颜色，六位十六进制"
+                            Background="Transparent" VerticalContentAlignment="Center" Padding="0" FontSize="12.5"
+                            BorderThickness="0" MaxLength="40" ToolTip="输入 #RRGGBB，按回车应用，按 Esc 放弃编辑"/>
+                      </Grid>
+                    </Border>
+                  </DockPanel>
+                  <UniformGrid Name="ClientColorPresets" Columns="6" Margin="-2,6,-2,0"/>
+                  <TextBlock Name="ClientColorError" Text="请输入六位十六进制颜色，例如 #A5D8FF。" Style="{StaticResource Hint}"
+                      Foreground="#B44242" Visibility="Collapsed" Margin="0,5,0,0"/>
+                  <TextBlock Name="ClientColorHint" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                 </StackPanel>
                 <DockPanel>
                   <TextBlock Text="画面布局" Style="{StaticResource Label}" Margin="0,0,10,0"/>

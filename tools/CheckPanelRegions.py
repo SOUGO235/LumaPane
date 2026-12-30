@@ -1,4 +1,4 @@
-"""Exercise the panel handshake, region and playback controls in an isolated, offline MCP host.
+"""Exercise the panel handshake, appearance and playback controls in an isolated, offline MCP host.
 
 Run python tools/CheckPanelRegions.py [--chromium PATH] with Python 3,
 Playwright and a locally installed Chromium-family browser. The fake host
@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 REGIONS = ("regionSide", "regionTop", "regionBottom")
 READ_ONLY = {
     "baseAllowed", "baseHidden", "baseRegions", "sidePercent", "topPercent",
-    "bottomPercent", "pageLayer", "pagePending",
+    "bottomPercent", "pageLayer", "pagePending", "overlayHidden", "appearance",
+    "footerPercent", "toolsPercent", "inputPercent", "inputWidth", "textColor",
+    "zones", "main", "side", "top", "input", "tools", "footer",
 }
 
 # This page emulates the host side of the iframe's postMessage protocol.
@@ -50,7 +52,41 @@ HOST = r"""
         playbackSupported: true, volume: 28, muted: true, resolution: 1920,
         audioStatus: "模拟音频，未连接实际引擎"
     });
-    if (scenario === "queue") profile.baseMode = false;
+    if (scenario === "queue" || scenario === "appearance") profile.baseMode = false;
+    const geometry = {sidePercent:24, topPercent:8, inputPercent:18,
+                      footerPercent:4, inputWidth:100, toolsPercent:0};
+    const zones = {
+        overlay: {zones:false, side:22, top:32, input:42, footer:12, tools:48},
+        base: {footer:61, tools:74}, surface: {footer:0}
+    };
+    let textColor = "";
+    function appearance(arg, data) {
+        const mode = profile.pageLayer ? "surface" : profile.baseMode ? "base" : "overlay";
+        const state = zones[mode];
+        if (arg.action === "appearance") {
+            const {field, value} = arg;
+            if (arg.id !== profile.active || arg.appearanceMode !== mode ||
+                arg.target === "terminal" || !profile.enabled || profile.pagePending)
+                throw new Error("Appearance drifted to an invalid target");
+            if (field === "textColor") textColor = value;
+            else if (field === "zones" && mode === "base") data.baseRegions = profile.baseRegions = value;
+            else if (field in geometry) {
+                geometry[field] = value;
+                geometry.toolsPercent = Math.min(geometry.toolsPercent, 90 - geometry.sidePercent);
+            } else if (field in state) state[field] = value;
+            else throw new Error("Unexpected appearance field");
+        }
+        const a = data.appearance = {version:1, mode, textColor, ...state};
+        if (mode === "surface") return;
+        Object.assign(a, geometry);
+        if (mode === "base") Object.assign(a, {zones:profile.baseRegions, main:profile.panelOpacity,
+            side:profile.regionSide, top:profile.regionTop, input:profile.regionBottom});
+        else a.main = profile.strength;
+        const hidden = mode === "base" ? 100 : 0;
+        data[mode === "base" ? "baseHidden" : "overlayHidden"] = a.main === hidden &&
+            (!a.zones || ["side","top","input","tools","footer"].every(k =>
+                a[k + "Percent"] === 0 || a[k] === hidden));
+    }
     const frame = document.createElement("iframe");
     window.calls = [];
     window.events = [];
@@ -118,6 +154,10 @@ HOST = r"""
                 (!profile.baseRegions || regions.every(k => profile[k] === 100));
         }
         const data = {...profile};
+        if (scenario === "appearance" && !window.omitAppearance && (!terminal || window.leakSnapshot)) {
+            appearance(arg, data);
+            if (window.badSnapshot) Object.assign(data.appearance, window.badSnapshot);
+        }
         if (terminal) Object.assign(data, {
             baseAllowed: false, baseMode: false, baseRegions: false,
             baseHidden: false, pageLayer: false, pagePending: false
@@ -353,6 +393,8 @@ def check_connection(context, host, scenario):
 
 def check_layout(panel):
     expect(panel.element("playback")).to_be_hidden()
+    for key in ("zones-toggle", "zone-fields", "zone-boundaries", "text-controls"):
+        expect(panel.element(key)).to_be_hidden()
     for key, value in zip(REGIONS, (13, 24, 90)):
         expect(panel.element(key)).to_have_value(str(value))
         expect(panel.element(key + "-value")).to_have_text(f"{value}%")
@@ -466,6 +508,208 @@ def check_page_mode(panel):
     check(request["fps"] == 60 and request["id"] == "7" * 64, "FPS update changed the wrong item")
     expect(panel.element("surface-state")).not_to_contain_text("同步")
     check(panel.release("sidebar", 78, "surface")["sidebar"] == 78, "Page slider not committed")
+
+
+def check_appearance(panel):
+    page, el = panel.page, panel.element
+
+    def request(mode, field, value):
+        actual = page.evaluate("calls.filter(c => c.action === 'appearance').at(-1)")
+        expected = {"nonce": "ab" * 32, "target": panel.host, "action": "appearance",
+                    "id": "1" * 64, "appearanceMode": mode, "field": field, "value": value}
+        check(actual == expected, f"Wrong appearance payload: {actual}")
+
+    def click(key, mode, field, value):
+        before = panel.count()
+        el(key).click()
+        panel.next_call(before)
+        expect(el("appearance-status")).to_be_hidden()
+        request(mode, field, value)
+
+    def moved(mode, field, value):
+        panel.release("zone-" + field, value, "appearance")
+        request(mode, field, value)
+
+    el("browse").click()
+    expect(el("zones")).not_to_be_checked()
+    expect(el("zone-fields")).to_be_hidden()
+    el("text-controls").locator("summary").click()
+    expect(el("text-hint")).to_contain_text("预选")
+    expect(el("text-picker")).to_have_attribute("type", "color")
+    el("text-picker").evaluate("""input => {
+        input.value = '#45abd9';
+        input.dispatchEvent(new Event('input'));
+    }""")
+    expect(el("text-hex")).to_have_value("#45ABD9")
+    check(panel.count() == 2, "Opening color controls wrote settings")
+    click("text-save", "overlay", "textColor", "#45ABD9")
+    for value in ("", "#fff", "1256FF", "#1234567", "#ababzz", "red"):
+        before = panel.count()
+        el("text-hex").fill(value)
+        el("text-save").click()
+        expect(el("text-error")).to_be_visible()
+        check(panel.count() == before, "Invalid client color sent")
+    el("text-hex").fill("#aabbcc")
+    el("text-hex").press("Enter")
+    expect(el("text-summary")).to_have_text("#AABBCC")
+    expect(el("appearance-status")).to_be_hidden()
+    request("overlay", "textColor", "#AABBCC")
+    el("text-presets").locator("button").first.click()
+    expect(el("text-summary")).to_have_text("#FFFFFF")
+    expect(el("appearance-status")).to_be_hidden()
+    request("overlay", "textColor", "#FFFFFF")
+    click("text-reset", "overlay", "textColor", "")
+    expect(el("text-summary")).to_have_text("跟随客户端")
+    click("zones", "overlay", "zones", True)
+    expect(el("zone-side")).to_have_attribute("max", "85")
+    expect(el("zone-map")).to_be_visible()
+    el("zone-boundaries").locator("summary").click()
+    for width in (275, 320, 450, 760, 1180):
+        page.set_viewport_size({"width": width, "height": 900})
+        check(panel.frame.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+              f"Appearance editor overflow at {width}px")
+        check(el("zone-sizes").evaluate(
+            "e => Array.from(e.querySelectorAll('input')).every(i => i.clientWidth > 40)"),
+            "Geometry slider collapsed")
+    for key, value in (("side", 0), ("top", 85), ("input", 23), ("footer", 47), ("tools", 69),
+                       ("topPercent", 25), ("inputPercent", 45), ("footerPercent", 15),
+                       ("inputWidth", 20), ("toolsPercent", 45), ("sidePercent", 70)):
+        moved("overlay", key, value)
+    expect(el("zone-toolsPercent")).to_have_value("20")
+    expect(el("zone-toolsPercent")).to_have_attribute("max", "20")
+    sizes = el("zone-map").evaluate("""m => ['.left','.right','.top','.input','.foot'].map(s => {
+        const cell = m.querySelector(s).getBoundingClientRect();
+        const box = m.getBoundingClientRect();
+        return [Math.round(100*cell.width/box.width), Math.round(100*cell.height/box.height)];
+    })""")
+    check(sizes == [[70,100],[20,100],[10,25],[2,45],[10,15]], f"Wrong region geometry: {sizes}")
+    panel.release("level", 0, "opacity")
+    check(not el("preview").evaluate("e => e.classList.contains('zero')"),
+          "The main area hid other visible overlay zones")
+    el("baseMode").click()
+    expect(el("region-sliders")).to_be_visible()
+    expect(el("zone-side")).to_be_hidden()
+    expect(el("zone-footer")).to_have_attribute("max", "100")
+    expect(el("base-regions")).not_to_contain_text("桌面版")
+    expect(el("text-hint")).to_contain_text("同色图标")
+    panel.check_fields(panel.release("regionBottom", 72, "base"), (13, 24, 72))
+    moved("base", "footer", 29)
+    moved("base", "tools", 99)
+    click("zones", "base", "zones", False)
+    expect(el("region-sliders")).to_be_hidden()
+    expect(el("zone-boundaries")).to_be_hidden()
+    click("zones", "base", "zones", True)
+    expect(el("region-sliders")).to_be_visible()
+    expect(el("zone-footer")).to_have_value("29")
+    panel.refresh("""Object.assign(profile, {
+        pageLayer:true, baseMode:false, shade:28, sidebar:56, bubble:54, composer:54,
+        topbar:38, area:18, blur:3, fps:30, toolsOpacity:56
+    })""")
+    expect(el("zones-toggle")).to_be_hidden()
+    expect(el("zone-boundaries")).to_be_hidden()
+    expect(el("zone-tools")).to_be_hidden()
+    expect(el("zone-footer")).to_be_visible()
+    moved("surface", "footer", 76)
+    if not el("text-controls").evaluate("e => e.open"):
+        el("text-controls").locator("summary").click()
+    el("text-hex").fill("#eE3214")
+    click("text-save", "surface", "textColor", "#EE3214")
+    expect(el("preview")).to_have_css("color", "rgb(238, 50, 20)")
+    page.evaluate("window.leakSnapshot = true")
+    el("mode").select_option("terminal")
+    expect(el("opacity-controls")).to_be_visible()
+    expect(el("appearance")).to_be_hidden()
+    el("mode").select_option("desktop")
+    expect(el("zone-footer")).to_be_visible()
+    expect(el("zone-footer")).to_have_value("76")
+    for change in ("window.omitAppearance = true", "window.badSnapshot = {version:2}",
+                   "window.badSnapshot = {mode:'base'}", "window.badSnapshot = {footer:101}",
+                   "window.badSnapshot = {textColor:'var(--ink)'}", "profile.enabled = false",
+                   "Object.assign(profile, {pageLayer:false, pagePending:true})"):
+        panel.refresh(change)
+        expect(el("text-controls")).to_be_hidden()
+        expect(el("zone-fields")).to_be_hidden()
+        panel.refresh("""window.omitAppearance = false; window.badSnapshot = null;
+            Object.assign(profile, {enabled:true, pageLayer:true, pagePending:false})""")
+        expect(el("zone-footer")).to_be_visible()
+
+    def drag(value):
+        el("zone-footer").evaluate("""(e,value) => {
+            e.value = value;
+            for (const name of ["input", "change", "change"])
+                e.dispatchEvent(new Event(name, {bubbles:true}));
+        }""", value)
+
+    def delayed(first, last):
+        before = panel.count()
+        panel.hold("appearance")
+        drag(first)
+        panel.wait_held()
+        drag(last)
+        return before
+
+    def sent(before):
+        return page.evaluate("""n => calls.slice(n).filter(c => c.action === "appearance")
+            .map(c => [c.field,c.value])""", before)
+
+    # One in flight, one latest per field. Changing cards waits for both.
+    el("text-controls").locator("summary").click()
+    before = delayed(22, 55)
+    el("text-presets").locator("button").first.click()
+    el("cards").locator(".tile").nth(1).click()
+    check(sent(before) == [["footer", 22]], "Concurrent appearance writes")
+    page.evaluate("flush()")
+    expect(el("chosen")).to_have_text("Item2")
+    expect(el("text-controls")).to_be_hidden()
+    drag(99)
+    el("cards").locator(".tile").first.click()
+    expect(el("zone-footer")).to_have_value("55")
+    check(sent(before) == [["footer", 22], ["footer", 55], ["textColor", "#FFFFFF"]],
+          "A delayed change drifted to a different card or overwrote another field")
+
+    # A stale gallery response cannot undo a newer acknowledged value.
+    panel.hold("library")
+    el("refresh").click()
+    panel.wait_held()
+    moved("surface", "footer", 64)
+    page.evaluate("flush()")
+    expect(el("cards")).to_have_attribute("aria-busy", "false")
+    expect(el("zone-footer")).to_have_value("64")
+    before = panel.count()
+    page.evaluate("window.rejectNext = true")
+    drag(78)
+    expect(el("notice")).to_contain_text("TEST-DECLINED")
+    expect(el("zone-footer")).to_have_value("64")
+    check(page.evaluate("n => calls.slice(n).map(c=>c.action)", before) == ["appearance", "status"],
+          "Rejected appearance write was replayed")
+
+    before = delayed(45, 54)
+    el("mode").select_option("terminal")
+    expect(el("opacity-controls")).to_be_visible()
+    expect(el("appearance")).to_be_hidden()
+    page.evaluate("flush()")
+    el("mode").select_option("desktop")
+    expect(el("zone-footer")).to_be_visible()
+    expect(el("zone-footer")).to_have_value("45")
+    check(sent(before) == [["footer", 45]], "Stale appearance replayed across targets")
+    for patch in ("{active:'2'.repeat(64)}", "{appearance:null}", "{pagePending:true,pageLayer:false}"):
+        before = delayed(58, 84)
+        el("pause").click()
+        page.evaluate(f"flush({patch})")
+        expect(el("pause")).to_be_enabled()
+        expect(el("text-controls")).to_be_hidden()
+        check(panel.count() == before + 1, "Revoked editor sent an old write or deferred action")
+        panel.refresh("profile.active = '1'.repeat(64)")
+        expect(el("zone-footer")).to_be_visible()
+        moved("surface", "footer", 45)
+    before = delayed(26, 63)
+    el("pause").click()
+    page.evaluate("failDeferred()")
+    expect(el("browse")).to_have_text("重新连接")
+    el("browse").click()
+    expect(el("status")).to_have_text("引擎已连接")
+    check(page.evaluate("n => calls.slice(n).map(c=>c.action)", before) == ["appearance", "status"],
+          "Reconnect repeated an appearance edit")
 
 
 def check_playback(panel):
@@ -680,6 +924,8 @@ def exercise(context, host, scenario="normal"):
         panel = Picker(page, host, scenario)
         if scenario == "playback":
             check_playback(panel)
+        elif scenario == "appearance":
+            check_appearance(panel)
         elif scenario == "queue":
             check_delayed_edits(panel)
         else:
@@ -690,6 +936,10 @@ def exercise(context, host, scenario="normal"):
             check_page_mode(panel)
         for request in page.evaluate("calls"):
             check(READ_ONLY.isdisjoint(request), "Panel tried to change a desktop-only setting")
+            if request["action"] == "appearance":
+                check(set(request) == {"nonce", "action", "target", "id", "appearanceMode", "field", "value"}
+                      and request["id"] == "1" * 64 and request["target"] == host,
+                      "Panel mixed settings or targeted another client")
         check(not errors, f"Panel errors: {errors}")
         print(f"PASS {host} {scenario} ({panel.count()} simulated calls)")
     finally:
@@ -721,7 +971,7 @@ def main():
                 for scenario in ("blocked", "delay", "empty", "hold", "incomplete", "alternate"):
                     check_connection(context, host, scenario)
                 print(f"PASS {host} handshake, fallback, timeout and reconnect")
-                for scenario in ("normal", "playback", "queue"):
+                for scenario in ("normal", "playback", "queue", "appearance"):
                     exercise(context, host, scenario)
                 check(not requests, "The panel attempted a network request")
             context.close()

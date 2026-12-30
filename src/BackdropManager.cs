@@ -257,7 +257,7 @@ namespace LumaPane
             return Targets.List().Find(w => w.App == "terminal" && w.Handle == fg);
         }
 
-        private bool CheckPermission(string app)
+        internal bool CheckPermission(string app)
         {
             if (!settings.ObserveDenial(app)) return true;
             // Sync can discover a denial while iterating this collection.
@@ -532,10 +532,14 @@ namespace LumaPane
                     if (mode == 2 && b.Mode != 2 && !CheckPermission(b.Target.App)) continue;
                     b.ChangeMode(mode, p);
                     if (!b.CanShow) b.Window.Hide();
+                    else if (mode != 2 && p.OverlayRegions && PluginApi.Host(b.Target.App))
+                        b.Window.SyncRegions(p, mode == 1);
                     else b.Window.Sync(mode == 2 ? p.BaseStrength :
                         mode == 1 ? LightTone.Weight(p.Strength) : p.Strength, p.Fit, p.FocusOnly);
                     if (mode == 2 && b.Window.Presented) State[b.Target.App] =
                         (p.BaseRegions ? "分区打底 · 主区 " : "壁纸打底 · 底色 ") + p.PanelOpacity + "%";
+                    else if (mode != 2 && p.OverlayRegions && b.Window.Presented && !b.Source.GpuFailed)
+                        State[b.Target.App] = (mode == 1 ? "浅色增强分区" : "壁纸分区") + " · 主区 " + p.Strength + "%";
                     else if (mode == 1) State[b.Target.App] = "浅色增强 · 壁纸 " + p.Strength + "%";
                     else if (p.LightBoost && b.Source.GpuFailed) State[b.Target.App] = "浅色增强不可用 · 已切回普通模式";
                 }
@@ -678,7 +682,7 @@ namespace LumaPane
                 if (Mode == next) return;
                 // Never depend on creating a replacement HWND to close a mask.
                 if (Mode == 2) Detach();
-                var replacement = new Overlay(Target.Handle, next == 1 ? Source.Light.Handle : Source.Handle, next != 0);
+                var replacement = new Overlay(Target.Handle, next == 1 ? Source.Light.Handle : Source.Handle);
                 try
                 {
                     if (next == 2) replacement.UseBase(new BaseView(replacement.Handle, Target, p, Source.Light));

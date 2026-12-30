@@ -21,6 +21,7 @@ namespace LumaPane.Tests
                         Check("desktop selection", UiTests.Selection);
                         Check("process identity", TargetTests.Run);
                         Check("overlay geometry", OverlayTests.RunLayout);
+                        Check("wallpaper region geometry", OverlayRegionTests.RunLayout);
                         Check("window coverage", WindowCoverageTests.Run);
                         Check("GPU 3D counters", GpuLoadProbeTests.Run);
                         Check("automatic rendering budget", RenderBudgetTests.Run);
@@ -36,11 +37,15 @@ namespace LumaPane.Tests
                         Check("isolated native plugin installer", NativePluginsTests.Run);
                         Check("isolated Codex plugin installer", CodexPluginTests.Run);
                         Check("private catalog API", PluginCatalogTests.Run);
+                        Check("client colors and independent regions", AppearanceTests.Run);
                         Check("MCP stdio and panel", McpTests.Run);
                         Check("settings and commands", StateTests.Run);
                         Check("WPF resources", LoadShell);
                         break;
-                    case "--desktop-tests": Check("desktop composition", OverlayTests.Run); break;
+                    case "--desktop-tests":
+                        Check("desktop composition", OverlayTests.Run);
+                        Check("regional wallpaper composition", OverlayRegionTests.Run);
+                        break;
                     case "--gpu-tests": Check("GPU source switching and recovery", GpuRuntimeTests.Run); break;
                     case "--base-tests": Check("authorized desktop backgrounds", BaseClientTests.Run); break;
                     case "--light-tests":

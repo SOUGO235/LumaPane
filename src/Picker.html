@@ -114,13 +114,13 @@ button.heart:hover:not(:disabled) {background:#12141ccc}
 #preview-art {position:absolute;inset:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
 #preview.boost {background:#fff}
 #preview.boost img {filter:saturate(1.6) contrast(1.08)}
-#preview.boost:not(.zero)::after {content:"白底模拟预览";position:absolute;left:8px;bottom:8px;padding:2px 6px;
+#preview.boost:not(.zero,.zoned)::after {content:"白底模拟预览";position:absolute;left:8px;bottom:8px;padding:2px 6px;
   color:#25272c;background:#ffffffd9;border-radius:5px;font-size:11px}
 #preview.zero::after {content:"0% · 隐藏并休眠";position:absolute;inset:0;background:var(--bg);display:grid;place-items:center;color:var(--quiet)}
 /* Only the selected cover is blurred. The sample controls are independent
    foreground layers, never a capture of the host or an interactive form. */
-#preview:is(.base,.surface) {--glass:255 255 255;--edge:16 25 42;background:#fff;color:#1c2330;isolation:isolate}
-#preview:is(.base,.surface).dark {--glass:28 29 32;--edge:240 245 255;background:#1c1d20;color:#f7f8fb}
+#preview:is(.base,.surface,.zoned) {--glass:255 255 255;--edge:16 25 42;background:#fff;color:#1c2330;isolation:isolate}
+#preview:is(.base,.surface,.zoned).dark {--glass:28 29 32;--edge:240 245 255;background:#1c1d20;color:#f7f8fb}
 #preview.base #preview-art img {filter:blur(3px);transform:scale(1.06)}
 .prism {display:none;pointer-events:none;user-select:none}
 #preview:is(.base,.surface) .prism {position:absolute;inset:0;display:grid;grid-template-columns:30px minmax(0,1fr);
@@ -151,8 +151,7 @@ button.heart:hover:not(:disabled) {background:#12141ccc}
 #preview.surface .prism-bubble {display:block;grid-column:2;grid-row:2;place-self:center end;position:relative;
   padding:2px 9px;margin-right:4px;border-radius:9px 9px 3px 9px;background:rgb(var(--glass)/var(--bubble))}
 #preview.surface .prism-composer {background:rgb(var(--glass)/var(--composer))}
-/* A separate schematic for GPU regions. The panel receives opacities only,
-   never window sizes, region boundaries or a client image. */
+/* The legacy region API supplies only three opacities. */
 #preview.base.regions .prism {background:none;grid-template-columns:clamp(32px,24%,72px) minmax(0,1fr);
   grid-template-rows:26px 1fr 34px;gap:0;padding:0}
 #preview.base.regions .prism::before {content:"";grid-column:2;grid-row:2;background:rgb(var(--glass)/var(--panelOpacity))}
@@ -166,6 +165,23 @@ button.heart:hover:not(:disabled) {background:#12141ccc}
   border:1px solid rgb(var(--edge)/.12)}
 .prism-tools::after {content:"";width:70%;height:2px;margin-top:3px;border-radius:2px;
   background:currentColor;box-shadow:0 6px currentColor,0 12px currentColor;opacity:.35}
+/* All geometry uses percentages over a synthetic cover. The side rails
+   span the full height and the two input margins use the main fill. */
+#preview.zoned .prism,#zone-map {display:none}
+#preview.zoned #zone-map {display:grid;position:absolute;inset:0;font-size:11px;pointer-events:none;
+  grid-template-columns:var(--left) minmax(0,1fr) var(--span) minmax(0,1fr) var(--right);
+  grid-template-rows:var(--top) minmax(0,1fr) var(--input) var(--foot)}
+#zone-map span {display:grid;place-items:center;white-space:nowrap;overflow:hidden}
+#zone-map .left {grid-area:1/1/-1/2;background:var(--side-fill)}
+#zone-map .right {grid-area:1/5/-1/6;background:var(--tools-fill)}
+#zone-map .top {grid-area:1/2/2/5;background:var(--top-fill)}
+#zone-map .body {grid-area:2/2/3/5;background:var(--main-fill)}
+#zone-map .input {grid-area:3/3/4/4;background:var(--input-fill)}
+#zone-map .foot {grid-area:4/2/5/5;background:var(--footer-fill)}
+#zone-map::before,#zone-map::after {content:"";grid-row:3;grid-column:2;background:var(--main-fill)}
+#zone-map::after {grid-column:4}
+#preview.surface .prism::after {content:"";position:absolute;bottom:0;left:0;right:0;height:5px;
+  background:rgb(var(--glass)/var(--footer,0))}
 @container(max-width:220px) {
   #preview:is(.base,.surface) .prism {padding:6px;column-gap:6px;grid-template-columns:25px minmax(0,1fr)}
   .prism-rail {padding:6px 0}
@@ -192,10 +208,32 @@ input[type="range"] {width:100%;accent-color:var(--blue);cursor:pointer;margin:9
 #base-open {color:var(--blue);font-weight:600;padding:3px 0}
 #base-controls {margin-bottom:8px}
 #base-regions {margin:7px 0 2px}
-#region-sliders {display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;align-items:center;
+#region-sliders,.zone-line {display:grid;grid-template-columns:4em minmax(0,1fr) 3.2em;align-items:center;
   gap:7px 8px;margin:12px 0 6px;font-size:12px}
-#region-sliders input {display:block;min-width:0;margin:0}
-#region-sliders output {color:var(--blue);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+#region-sliders input,.zone-line input {display:block;min-width:0;margin:0}
+#region-sliders output,.zone-line output {color:var(--blue);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.zone-line {margin:7px 0}
+#zone-boundaries,#text-controls {margin:8px 0;border-radius:10px;background:var(--soft);padding:0 10px}
+#zone-boundaries summary,#text-controls summary {cursor:pointer;padding:9px 0;font-size:12px;font-weight:600}
+#zone-boundaries p,#text-controls p {padding:2px 0 10px;line-height:1.55}
+#appearance {margin:0 0 12px}
+#appearance-status {color:var(--blue);margin-bottom:6px}
+#text-summary {font-weight:400;color:var(--quiet);margin-left:6px;font-variant-numeric:tabular-nums}
+#text-entry {display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:5px}
+#text-entry input {border-radius:7px;background:var(--surface);height:32px;border:1px solid var(--line);width:100%}
+#text-picker {cursor:pointer;padding:2px}
+#text-picker::-webkit-color-swatch-wrapper {padding:0}
+#text-picker::-webkit-color-swatch {border:none;border-radius:5px}
+#text-hex {padding:0 6px;font:12px Consolas,monospace}
+#text-hex[aria-invalid=true] {border-color:var(--warn)}
+#text-error {color:var(--warn)}
+#text-save,#text-reset {font-weight:550;font-size:12px;color:var(--blue);padding:5px}
+#text-save {background:var(--surface)}
+#text-actions,#text-presets {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#text-actions {justify-content:space-between;margin:6px 0}
+#text-presets button {width:19px;height:19px;box-shadow:inset 0 0 0 1px #80808066;border-radius:50%;padding:0}
+#text-presets [aria-pressed=true] {outline:2px solid var(--blue);outline-offset:1px}
+@container(max-width:215px) {#text-summary {display:block;margin-left:14px}#text-actions {gap:2px}}
 #base-controls .presets {grid-template-columns:repeat(4,minmax(0,1fr))}
 #base-range {margin:0 0 6px}
 #surface-controls,#surface-tip {margin-bottom:13px}
@@ -319,6 +357,10 @@ footer button {font-size:12px;color:var(--quiet)}
     <section id="inspector" hidden>
       <div id="preview" role="img" aria-label="所选壁纸的封面预览">
         <div id="preview-art"></div>
+        <div id="zone-map" aria-hidden="true">
+          <span class="left">侧栏</span><span class="top"></span><span class="body">主区</span>
+          <span class="input">输入框</span><span class="foot"></span><span class="right">右栏</span>
+        </div>
         <div class="prism" aria-hidden="true">
           <span class="prism-rail">
             <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>
@@ -344,7 +386,7 @@ footer button {font-size:12px;color:var(--quiet)}
       <div id="surface-controls" hidden>
         <div class="row spread" id="surface-head">
           <h3>__LUMAPANE_LABEL__ 真分层</h3>
-          <button id="surface-reset" aria-label="重置分层设置和帧率上限" title="恢复默认分层设置和 30 fps 帧率上限">重置</button>
+          <button id="surface-reset" aria-label="重置分层滑块和帧率上限，保留底栏和文字颜色" title="恢复分层滑块和 30 fps 上限，保留底栏和文字颜色">重置</button>
         </div>
         <div id="surface-sliders">
           <div>
@@ -405,6 +447,17 @@ footer button {font-size:12px;color:var(--quiet)}
         <input type="range" id="panelOpacity" min="0" max="100" step="1" value="20" aria-describedby="base-range base-state">
         <div class="row spread sub" id="base-range"><span>0% 纯壁纸</span><span>100% 原界面</span></div>
         <div class="presets" id="panel-presets" role="group" aria-label="快速调整界面底色不透明度"></div>
+        <label class="row spread toggle">深色客户端<input id="darkBase" type="checkbox" role="switch"></label>
+        <p class="sub" id="base-state" role="status"></p>
+      </div>
+      <div id="opacity-controls">
+        <label class="row spread" for="level"><span id="level-label">壁纸不透明度</span><span id="value">18%</span></label>
+        <input type="range" id="level" min="0" max="85" step="1" value="18" aria-describedby="opacity-state">
+        <div class="presets" id="presets" role="group" aria-label="快速调整不透明度"></div>
+        <p class="sub" id="opacity-state"></p>
+      </div>
+      <div id="appearance" hidden>
+        <label class="row spread toggle" id="zones-toggle" hidden>分区调节<input id="zones" type="checkbox" role="switch" aria-controls="zone-fields zone-boundaries"></label>
         <div id="region-sliders" role="group" aria-label="其他分区底色不透明度" hidden>
           <label for="regionSide">侧栏</label>
           <input type="range" id="regionSide" min="0" max="100" step="1" value="56" aria-describedby="base-regions base-state">
@@ -412,19 +465,33 @@ footer button {font-size:12px;color:var(--quiet)}
           <label for="regionTop">顶部栏</label>
           <input type="range" id="regionTop" min="0" max="100" step="1" value="38" aria-describedby="base-regions base-state">
           <output id="regionTop-value" for="regionTop">38%</output>
-          <label for="regionBottom">输入区</label>
+          <label for="regionBottom">输入框</label>
           <input type="range" id="regionBottom" min="0" max="100" step="1" value="54" aria-describedby="base-regions base-state">
           <output id="regionBottom-value" for="regionBottom">54%</output>
         </div>
+        <div id="zone-fields" role="group" hidden></div>
         <p class="sub" id="base-regions" hidden>分区边界和其他区域的底色请在桌面版调整。</p>
-        <label class="row spread toggle">深色客户端<input id="darkBase" type="checkbox" role="switch"></label>
-        <p class="sub" id="base-state" role="status"></p>
-      </div>
-      <div id="opacity-controls">
-        <label class="row spread" for="level">壁纸不透明度 <span id="value">18%</span></label>
-        <input type="range" id="level" min="0" max="85" step="1" value="18" aria-describedby="opacity-state">
-        <div class="presets" id="presets" role="group" aria-label="快速调整不透明度"></div>
-        <p class="sub" id="opacity-state"></p>
+        <details id="zone-boundaries" hidden>
+          <summary>分区边界</summary>
+          <div id="zone-sizes"></div>
+          <p class="sub">按窗口比例估算。左右栏贯穿全高，宽度或高度为 0 时关闭。输入框在两栏之间居中，两侧沿用主区。</p>
+        </details>
+        <details id="text-controls" hidden>
+          <summary>客户端文字颜色<span id="text-summary"></span></summary>
+          <div id="text-entry">
+            <input id="text-picker" type="color" aria-label="选择客户端文字颜色" aria-describedby="text-hint">
+            <input id="text-hex" type="text" aria-label="文字颜色 HEX" placeholder="#RRGGBB" autocomplete="off"
+              spellcheck="false" aria-describedby="text-hint text-error">
+            <button id="text-save" type="button">应用</button>
+          </div>
+          <p id="text-error" class="sub" role="alert" hidden>请输入 # 和 6 位十六进制数，例如 #2875E8。</p>
+          <div id="text-actions">
+            <div id="text-presets" role="group" aria-label="预设文字颜色"></div>
+            <button id="text-reset" type="button">恢复默认</button>
+          </div>
+          <p id="text-hint" class="sub"></p>
+        </details>
+        <p id="appearance-status" class="sub" role="status" hidden>正在同步外观…</p>
       </div>
       <div class="fits" id="fits" role="group" aria-label="画面布局"></div>
       <div id="lighting-controls">
@@ -468,11 +535,21 @@ footer button {font-size:12px;color:var(--quiet)}
   const surfaceSliders=["shade","area","sidebar","bubble","composer","topbar","blur"];
   if(codexLayers) surfaceSliders.push("toolsOpacity");
   const regionSliders=["regionSide","regionTop","regionBottom"];
+  const zoneLabels={side:"侧栏",top:"顶部栏",input:"输入框",footer:"底栏",tools:"右栏"};
+  const boundaries={
+    sidePercent:["侧栏宽",0,70],toolsPercent:["右栏宽",0,45],topPercent:["顶栏高",0,25],
+    inputPercent:["输入框高",0,45],inputWidth:["输入框宽",20,100],footerPercent:["底栏高",0,15]
+  };
+  const colorPattern=/^#[0-9a-f]{6}$/i;
+  let colorDraft=null;
   const frameRates=Array.from($("fps").options,option=>Number(option.value));
   const resolutions=Array.from($("quality").options,option=>Number(option.value));
   let playback=null, volumeDraft=null, audioCheck;
   const frameRate=value=>frameRates.includes(value)?value:30;
   const settings={
+    // The response is one snapshot. Pending writes are keyed by individual
+    // fields, so a footer update never replaces a queued color or boundary.
+    appearance:{keys:["appearance"],edits:0,delay:210,write(){}},
     opacity:{keys:["strength"],edits:0,delay:210,read:()=>({strength:Number($("level").value)}),
       write:data=>$("level").value=data.strength},
     lighting:{keys:["lightBoost"],edits:0,delay:0,read:()=>({lightBoost:$("lightBoost").checked}),
@@ -492,8 +569,8 @@ footer button {font-size:12px;color:var(--quiet)}
     base:{keys:["baseMode","panelOpacity","darkBase",...regionSliders],edits:0,delay:210,
       read(){
         const values={baseMode:$("baseMode").checked,panelOpacity:Number($("panelOpacity").value),darkBase:$("darkBase").checked};
-        // Only the desktop can grant access or change region geometry. Older
-        // versions may advertise baseRegions without exposing the opacities.
+        // Only the desktop can grant access. Older versions may advertise
+        // baseRegions without exposing the opacities.
         if(values.baseMode && canAdjustRegions())
           for(const key of regionSliders) values[key]=Number($(key).value);
         return values;
@@ -549,6 +626,7 @@ footer button {font-size:12px;color:var(--quiet)}
       if(reply.isError || (action==="status" && (typeof data.engine!=="boolean" ||
          typeof data.enabled!=="boolean" || !Number.isInteger(data.total) || data.total<0)))
         throw new LinkError("未收到完整的插件状态，请检查插件版本。");
+      data.appearance=readAppearance(data);
       return data;
     } catch(e) {
       if(connected && e instanceof LinkError && epoch===liveEpoch &&
@@ -755,15 +833,101 @@ footer button {font-size:12px;color:var(--quiet)}
     return canBase(data)!==canBase() || canAdjustRegions(data)!==canAdjustRegions() ||
       (canBase(data) && (data.baseRegions===true)!==(prefs.baseRegions===true));
   }
+  function readAppearance(data) {
+    const a=data.appearance;
+    if(target!==host || data.enabled!==true || !/^[0-9a-f]{64}$/i.test(data.active) ||
+       pagePending(data) || !record(a) || a.version!==1 ||
+       typeof a.textColor!=="string" || (a.textColor!=="" && !colorPattern.test(a.textColor))) return null;
+    const expected=layered(data)?"surface":canBase(data) && data.baseMode===true?"base":"overlay";
+    const within=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
+    if(a.mode!==expected || !within(a.footer,0,expected==="overlay"?85:100)) return null;
+    if(expected==="surface") return {version:1,mode:expected,footer:a.footer,textColor:a.textColor.toUpperCase()};
+    if(expected==="overlay" && data.baseMode!==false) return null;
+    if(typeof a.zones!=="boolean" || (expected==="base" &&
+       (a.zones!==data.baseRegions || (a.zones && !canAdjustRegions(data))))) return null;
+    if(!["main",...Object.keys(zoneLabels)].every(k=>within(a[k],0,expected==="overlay"?85:100)) ||
+       !Object.entries(boundaries).every(([k,[,min,max]])=>within(a[k],min,max))) return null;
+    a.textColor=a.textColor.toUpperCase();
+    return a;
+  }
+  function appearanceAccessChanged(data) {
+    return data.appearance?.mode!==prefs.appearance?.mode || data.appearance?.zones!==prefs.appearance?.zones;
+  }
+  function activeAppearance() {
+    if(!connected || !isActive() || target!==host || pagePending()) return null;
+    const mode=layered()?"surface":canBase() && $("baseMode").checked?"base":"overlay";
+    return prefs.appearance?.mode===mode?prefs.appearance:null;
+  }
+  function canSetField(a,field) {
+    if(!a) return false;
+    if(field==="textColor") return true;
+    if(a.mode==="surface") return field==="footer";
+    if(field==="zones") return true;
+    return a.zones && (field in boundaries || field in zoneLabels &&
+      (a.mode==="overlay" || field==="footer" || field==="tools"));
+  }
+  function appearanceValues() {
+    const a=activeAppearance();
+    if(!a) return null;
+    const values={...a};
+    const overlay=job=>{
+      if(job?.action==="appearance" && currentLive(job)) values[job.value.field]=job.value.value;
+    };
+    overlay(liveFlight?.change);
+    queued.forEach(overlay);
+    if(a.mode!=="surface") {
+      values.main=Number($(a.mode==="base"?"panelOpacity":"level").value);
+      if(a.mode==="base" && a.zones)
+        [values.side,values.top,values.input]=regionSliders.map(k=>Number($(k).value));
+      values.toolsPercent=Math.min(values.toolsPercent,90-values.sidePercent);
+    }
+    return values;
+  }
+  function hasAppearanceEdits() {
+    return liveFlight?.change.action==="appearance" && currentLive(liveFlight.change) ||
+      [...queued.values()].some(job=>job.action==="appearance");
+  }
+  function editAppearance(field,value,immediate) {
+    const a=activeAppearance();
+    if(!canSetField(a,field) || busy || closed || afterEdits) return;
+    if(field==="zones") {
+      if(typeof value==="boolean" && value!==a.zones)
+        mutate("appearance",{id:chosen.id,appearanceMode:a.mode,field,value});
+      return;
+    }
+    if(field==="textColor") {
+      if(typeof value!=="string" || value!=="" && !colorPattern.test(value)) return;
+      value=value.toUpperCase();
+    } else {
+      const [,min,max]=boundaries[field] || [null,0,a.mode==="overlay"?85:100];
+      if(!Number.isInteger(value) || value<min || value>max) return;
+    }
+    const key="appearance:"+field, now=performance.now();
+    if(value===appearanceValues()[field]) {
+      if(immediate && queued.has(key)) {queued.get(key).due=now;scheduleLive();}
+      detail();
+      return;
+    }
+    const s=settings.appearance;
+    ++s.edits;
+    queued.set(key,{action:"appearance",key,epoch:liveEpoch,target,id:chosen.id,
+      value:{appearanceMode:a.mode,field,value},due:immediate?now:(queued.get(key)?.due ?? now+s.delay)});
+    scheduleLive();
+    detail();
+  }
   function currentLive(change) {
-    return change && !pagePending() && change.epoch===liveEpoch && change.target===target && isActive() && change.id===chosen.id &&
-      (change.action==="surface")===layered() && (change.action!=="base" || canBase());
+    if(!change || pagePending() || change.epoch!==liveEpoch || change.target!==target ||
+       !isActive() || change.id!==chosen.id) return false;
+    if(change.action==="appearance") return target===host && change.value.appearanceMode===prefs.appearance?.mode &&
+      canSetField(prefs.appearance,change.value.field);
+    return (change.action==="surface")===layered() && (change.action!=="base" || canBase());
   }
   function syncing(action) {
     return queued.has(action) || (liveFlight?.change.action===action && currentLive(liveFlight.change));
   }
   function cancelLive() {
     ++liveEpoch;
+    colorDraft=null;
     clearTimeout(liveTimer);
     queued.clear();
     if(afterEdits) showPlayback(playback);
@@ -784,6 +948,20 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   function restoreLive() {
     for(const s of Object.values(settings)) s.write(prefs);
+  }
+  // A rejected field can mean the host revoked this snapshot. Re-read the
+  // capability once, never retry the write or carry it into the next mode.
+  async function recoverAppearance() {
+    invalidateCatalog();
+    lock(true);
+    try {
+      const data=await invoke("status");
+      if(!closed && connected) configure(data,false);
+    } catch {
+      prefs.appearance=null;
+    } finally {
+      if(!closed && connected) lock(false);
+    }
   }
   // Serialize writes, but keep a separate latest value and deadline for each
   // control. Toggling light mode never drops a pending slider adjustment.
@@ -815,15 +993,16 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   async function sendLive(change) {
     const {action,target,id,value}=change;
-    if(queued.get(action)!==change || liveFlight || busy || !currentLive(change)) return;
-    queued.delete(action);
+    const key=change.key || action;
+    if(queued.get(key)!==change || liveFlight || busy || !currentLive(change)) return;
+    queued.delete(key);
     const s=settings[action];
     liveFlight={change,promise:invoke(action,{target,id,...value})};
     try {
       const data=await liveFlight.promise;
       if(!currentLive(change)) return;
       if(!data.enabled || data.active!==id || layered(data)!==layered() ||
-         pagePending(data)!==pagePending() || baseAccessChanged(data)) {
+         pagePending(data)!==pagePending() || baseAccessChanged(data) || appearanceAccessChanged(data)) {
         configure(data,true);
         detail();
         return;
@@ -835,6 +1014,9 @@ footer button {font-size:12px;color:var(--quiet)}
           (data.qualityStatus??"")!==playback.qualityStatus)) showQuality(data);
       ++s.edits;
       for(const key of s.keys) prefs[key]=data[key] ?? value[key];
+      if(data.appearance) prefs.appearance=data.appearance;
+      if(action==="appearance" || action==="opacity") prefs.overlayHidden=data.overlayHidden;
+      if(action==="appearance") prefs.baseHidden=data.baseHidden===true;
       if(action==="base") {
         prefs.baseRegions=data.baseRegions===true;
         prefs.baseHidden=data.baseHidden===true;
@@ -842,7 +1024,10 @@ footer button {font-size:12px;color:var(--quiet)}
       if(!queued.has(action)) s.write(prefs);
     } catch(e) {
       if(currentLive(change)) {
-        cancelLive();restoreLive();lock(false);detail();
+        cancelLive();
+        if(action==="appearance") await recoverAppearance();
+        if(!connected || closed) return;
+        restoreLive();lock(false);detail();
         message(e.message,true);
       }
     } finally {
@@ -876,13 +1061,18 @@ footer button {font-size:12px;color:var(--quiet)}
     }
     const switched=data.pageLayer!==layered() || data.pagePending!==pagePending();
     const baseChanged=baseAccessChanged(data);
-    if(switched || baseChanged || data.active!==prefs.active || !data.enabled) cancelLive();
+    const appearanceChanged=appearanceAccessChanged(data);
+    if(switched || baseChanged || appearanceChanged || data.active!==prefs.active || !data.enabled) cancelLive();
     for(const [action,s] of Object.entries(settings)) {
       // A catalog response can predate an edit or its acknowledgement.
-      if(switched || (action==="base" && (!data.baseAllowed || baseChanged))) s.write(data);
+      if(switched || appearanceChanged || (action==="base" && (!data.baseAllowed || baseChanged))) s.write(data);
       else if(snapshot && data.active===prefs.active && snapshot[action]!==s.edits) {
         for(const key of s.keys) data[key]=prefs[key];
         if(action==="base") data.baseHidden=prefs.baseHidden;
+        if(action==="appearance") {
+          data.baseHidden=prefs.baseHidden;
+          data.overlayHidden=prefs.overlayHidden;
+        }
       } else if(reset) s.write(data);
     }
     prefs={...prefs,...data};
@@ -909,7 +1099,125 @@ footer button {font-size:12px;color:var(--quiet)}
     $("apply").disabled=blocked||!chosen||(!chosen.canPlay&&!chosen.png);
     $("apply").textContent=state?"正在处理…":prefs.paused||pagePending()?"保存选择":"应用到 "+(target==="terminal"?"终端":label);
     for(const key of ["cards","filters","surface-controls","base-settings","base-controls","opacity-controls","lighting-controls",
-      "fits","pager","focus","still","search","refresh","hide"]) $(key).inert=blocked;
+      "appearance","fits","pager","focus","still","search","refresh","hide"]) $(key).inert=blocked;
+  }
+  function zoneControl(field,caption,min,max) {
+    const line=document.createElement("div"), label=document.createElement("label");
+    const input=document.createElement("input"), output=document.createElement("output");
+    line.className="zone-line";
+    input.type="range";
+    input.min=min; input.max=max; input.step=1;
+    input.id=label.htmlFor="zone-"+field;
+    output.setAttribute("for",input.id);
+    label.textContent=caption;
+    line.append(label,input,output);
+    $(field in boundaries?"zone-sizes":"zone-fields").append(line);
+    input.oninput=()=>editAppearance(field,Number(input.value),false);
+    input.onchange=()=>editAppearance(field,Number(input.value),true);
+    return {field,line,label,input,output};
+  }
+  const zoneControls=[
+    ...Object.entries(zoneLabels).map(([k,v])=>zoneControl(k,v,0,100)),
+    ...Object.entries(boundaries).map(([k,v])=>zoneControl(k,...v))
+  ];
+  $("zones").onchange=()=>editAppearance("zones",$("zones").checked,true);
+  function colorError(invalid) {
+    $("text-error").hidden=!invalid;
+    $("text-hex").setAttribute("aria-invalid",String(invalid));
+  }
+  function applyColor(color) {
+    if(!activeAppearance() || busy || afterEdits) return;
+    if(color!=="" && !colorPattern.test(color)) {colorError(true);return;}
+    colorDraft=null;
+    colorError(false);
+    editAppearance("textColor",color,true);
+  }
+  for(const [name,color] of [["白色","#FFFFFF"],["墨黑","#17202E"],["雾蓝","#B9D6FF"],
+      ["薄荷","#92EBC6"],["暖黄","#FFE2A5"]]) {
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.key=color;
+    button.title=name+" "+color;
+    button.setAttribute("aria-label",button.title);
+    button.style.backgroundColor=color;
+    button.onclick=()=>applyColor(color);
+    $("text-presets").append(button);
+  }
+  // Choosing or typing a color only updates the local swatch. An explicit
+  // Apply/Enter commits the HEX value, even if the native dialog fired input
+  // many times. The dedicated reset button is the only way to send "".
+  $("text-picker").oninput=()=>{
+    if(!activeAppearance() || busy || afterEdits) return;
+    colorDraft=$("text-hex").value=$("text-picker").value.toUpperCase();
+    colorError(false);
+  };
+  $("text-hex").oninput=()=>{
+    if(!activeAppearance() || busy || afterEdits) return;
+    colorDraft=$("text-hex").value;
+    colorError(false);
+    if(colorPattern.test(colorDraft)) $("text-picker").value=colorDraft;
+  };
+  $("text-save").onclick=()=>{
+    const value=$("text-hex").value.trim();
+    if(!value) {colorError(true);return;}
+    applyColor(value);
+  };
+  $("text-hex").onkeydown=e=>{
+    if(e.key==="Enter" && !e.isComposing) {e.preventDefault();$("text-save").click();}
+    if(e.key==="Escape") {colorDraft=null;detail();}
+  };
+  $("text-reset").onclick=()=>applyColor("");
+
+  function zoneValues(a) {
+    const values=[a.main];
+    if(a.zones) for(const key of Object.keys(zoneLabels)) if(a[key+"Percent"]>0) values.push(a[key]);
+    return values;
+  }
+  function showAppearance(a,legacy,frame,hidden) {
+    $("appearance").hidden=!a && !legacy;
+    $("text-controls").hidden=!a;
+    $("zones-toggle").hidden=!a || a.mode==="surface";
+    $("zone-fields").hidden=!a || (a.mode!=="surface" && !a.zones);
+    $("zone-boundaries").hidden=!a?.zones;
+    $("appearance-status").hidden=!a || !hasAppearanceEdits();
+    frame.classList.toggle("zoned",!!a?.zones && !!frame.querySelector("img"));
+    frame.style.color=a && a.mode!=="overlay" && !hidden?a.textColor:"";
+    frame.style.setProperty("--footer",String(a?.mode==="surface"?a.footer/100:0));
+    if(!a) {
+      $("zone-boundaries").open=$("text-controls").open=false;
+      return;
+    }
+    const base=a.mode==="base", overlay=a.mode==="overlay";
+    $("zones").checked=!!a.zones;
+    $("zone-fields").setAttribute("aria-label",overlay?"分区壁纸不透明度":"分区底色不透明度");
+    for(const {field,line,label,input,output} of zoneControls) {
+      line.hidden=!canSetField(a,field);
+      if(line.hidden) continue;
+      if(field==="footer") label.textContent=a.mode==="surface"?"底栏底色":"底栏";
+      if(field in zoneLabels) input.max=overlay?85:100;
+      if(field==="toolsPercent") input.max=Math.min(45,90-a.sidePercent);
+      if(input.value!==String(a[field])) input.value=a[field];
+      output.textContent=a[field]+"%";
+      input.setAttribute("aria-valuetext",output.textContent);
+    }
+    if(a.zones) {
+      const map=$("zone-map").style;
+      const span=(100-a.sidePercent-a.toolsPercent)*a.inputWidth/100;
+      for(const [name,value] of Object.entries({left:a.sidePercent,right:a.toolsPercent,span,
+        top:a.topPercent,input:a.inputPercent,foot:a.footerPercent})) map.setProperty("--"+name,value+"%");
+      for(const key of ["main",...Object.keys(zoneLabels)])
+        map.setProperty("--"+key+"-fill","rgb(var(--glass) / "+(base?a[key]:100-a[key])+"%)");
+    }
+    if(colorDraft===null) {
+      $("text-hex").value=a.textColor;
+      $("text-picker").value=a.textColor || (frame.classList.contains("dark")?"#FFFFFF":"#17202E");
+      colorError(false);
+    }
+    press("text-presets",a.textColor);
+    $("text-summary").textContent=a.textColor || "跟随客户端";
+    $("text-hint").textContent=overlay?"仅预选颜色。分层启动或授权并启用壁纸打底后生效。":
+      base && hidden?"所有分区底色都不透明，文字颜色暂不生效。":
+      base?"打底仅调整接近黑白的文字，部分同色图标也会变化。":"只调整 "+label+" 的客户端文字颜色。";
   }
   function detail(){
     const level=Number($("level").value);
@@ -921,9 +1229,15 @@ footer button {font-size:12px;color:var(--quiet)}
     const overlay=!surface && !waiting && !base;
     const regions=base && prefs.baseRegions===true;
     const editable=base && canAdjustRegions();
+    const appearance=appearanceValues();
+    const filled=appearance && !surface?zoneValues(appearance):null;
+    const useConfirmed=filled && !hasAppearanceEdits() && !syncing("opacity") && typeof prefs.overlayHidden==="boolean";
+    const hiddenOverlay=overlay && (useConfirmed?prefs.overlayHidden:filled?filled.every(v=>v===0):level===0);
     const panel=Number($("panelOpacity").value);
     $("surface-controls").hidden=!surface;
-    $("surface-tip").hidden=surface || waiting || regions || target!==host;
+    $("surface-tip").hidden=surface || waiting || regions || target!==host || !!appearance;
+    if(!$("surface-tip").hidden) $("surface-tip").textContent=prefs.appearance?
+      "应用壁纸后，可为当前客户端调节分区和文字颜色。":"如需分别调节会话区和侧栏，请在桌面版 "+label+" 页选择「分层启动」。";
     $("base-settings").hidden=surface || waiting || target!==host;
     $("base-access").hidden=canBase();
     $("baseMode").disabled=!canBase();
@@ -931,17 +1245,22 @@ footer button {font-size:12px;color:var(--quiet)}
     const baseLabel=regions?"主区底色":"界面底色";
     $("panel-label").textContent=baseLabel+"不透明度";
     $("panel-presets").setAttribute("aria-label","快速调整"+baseLabel+"不透明度");
-    $("base-regions").hidden=!regions;
-    $("base-regions").textContent=editable?"预览为分区示意，分区边界请在桌面版调整。":"分区边界和其他区域的底色请在桌面版调整。";
+    $("base-regions").hidden=!regions && !appearance?.zones;
+    $("base-regions").textContent=appearance?.zones?(overlay?"各区壁纸不透明度最高 85%。":"底色越淡，壁纸越清晰。")+
+      (appearance.toolsPercent===0?"右栏宽度为 0，可在分区边界开启。":""):
+      prefs.appearance?"应用壁纸后，可在这里调整分区边界和其他区域的底色。":
+      editable?"预览为分区示意，分区边界请在桌面版调整。":"分区边界和其他区域的底色请在桌面版调整。";
     $("region-sliders").hidden=!editable;
     $("panelOpacity").setAttribute("aria-describedby",regions?"base-regions base-range base-state":"base-range base-state");
     $("opacity-controls").hidden=!overlay;
+    $("level-label").textContent=overlay && appearance?.zones?"主区壁纸不透明度":"壁纸不透明度";
     $("lighting-controls").hidden=!overlay;
     $("panel-value").textContent=panel+"%";
     $("panelOpacity").setAttribute("aria-valuetext",panel+"%");
     press("panel-presets",String(panel));
     const allOpaque=editable && regionSliders.every(key=>Number($(key).value)===100);
-    const hiddenBase=base && panel===100 && (!regions || allOpaque || (isActive() && !syncing("base") && prefs.baseHidden));
+    const hiddenBase=base && (filled?filled.every(v=>v===100):
+      panel===100 && (!regions || allOpaque || (isActive() && !syncing("base") && prefs.baseHidden)));
     const syncLabel=editable?"分区底色":baseLabel;
     $("base-state").textContent=!isActive()?(hiddenBase?"当前设置会隐藏壁纸，应用后生效。":"仅预览，应用后生效。"):
       syncing("base")?"正在同步"+syncLabel+"…":
@@ -967,17 +1286,19 @@ footer button {font-size:12px;color:var(--quiet)}
         syncing("surface")?"正在同步分层设置…":prefs.paused?"已保存分层设置，保持暂停。":"实时调整已从桌面版启动的 "+label+"。";
     }
     if(preview) {
-      preview.style.opacity=surface || waiting || editable?"1":String((base?100-panel:level)/100);
+      preview.style.opacity=surface || waiting || editable || appearance?.zones?"1":String((base?100-panel:level)/100);
       preview.style.objectFit=fit==="stretch"?"fill":fit;
     }
     const theme=document.documentElement.dataset.theme;
     frame.classList.toggle("surface",surface && !!preview);
     frame.classList.toggle("base",base && !!preview);
     frame.classList.toggle("regions",editable && !!preview);
-    frame.classList.toggle("dark",surface?(theme?theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches):
+    frame.classList.toggle("dark",surface || overlay && appearance?.zones && !$("lightBoost").checked?
+      (theme?theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches):
       base && $("darkBase").checked);
-    frame.classList.toggle("zero",overlay && level===0);
+    frame.classList.toggle("zero",hiddenOverlay);
     frame.classList.toggle("boost",overlay && !!preview && $("lightBoost").checked);
+    showAppearance(appearance,regions,frame,hiddenBase || (surface && Number($("shade").value)===100));
     $("lighting-state").hidden=!syncing("lighting");
     $("lighting-state").textContent=syncing("lighting")?"正在同步浅色增强…":"";
     $("opacity-state").textContent=!isActive()?"仅预览，应用后生效。":
@@ -989,9 +1310,9 @@ footer button {font-size:12px;color:var(--quiet)}
     const notes=[];
     if(!chosen.canPlay) notes.push(chosen.reason||"仅支持静态封面。");
     if(!still && chosen.web) notes.push("网页可能联网，应用后请在本机确认。");
-    if(overlay && level===0) notes.push("0% 会隐藏壁纸并让它休眠。");
-    if((surface || waiting || (base?!hiddenBase:level>0)) && !still && !prefs.engine) notes.push("请启动 Wallpaper Engine。");
-    if(overlay && level>40) notes.push("不透明度超过 40%，可能降低文字可读性。");
+    if(hiddenOverlay) notes.push("0% 会隐藏壁纸并让它休眠。");
+    if((surface || waiting || (base?!hiddenBase:!hiddenOverlay)) && !still && !prefs.engine) notes.push("请启动 Wallpaper Engine。");
+    if(overlay && (filled?Math.max(...filled):level)>40) notes.push("不透明度超过 40%，可能降低文字可读性。");
     if(target==="terminal") notes.push("终端不支持壁纸打底。首次绑定时，需在 10 秒内切到指定终端。");
     if(prefs.paused) notes.push(waiting?"分层启动后还需点「恢复全部」。":"保存后点「恢复全部」开始显示。");
     $("hint").hidden=!notes.length;
@@ -1072,7 +1393,7 @@ footer button {font-size:12px;color:var(--quiet)}
           // An edit may have started after this catalog request was sent.
           // Re-read the page after the write instead of replacing its target.
           if(data.enabled && data.active===prefs.active && layered(data)===layered() &&
-              pagePending(data)===pagePending() && !baseAccessChanged(data) &&
+              pagePending(data)===pagePending() && !baseAccessChanged(data) && !appearanceAccessChanged(data) &&
               deferForEdits(()=>load(q.number,q.reset))) continue;
           configure(data,q.reset,q.snapshot);
           page=data.page;pages=data.pages;entries=data.items;
@@ -1087,7 +1408,10 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   async function mutate(action,args={}){
     if(busy||closed||!connected) return;
-    if(action!=="clear" && action!=="apply" && deferForEdits(()=>mutate(action,args))) return;
+    if(action!=="clear" && (action!=="apply" || hasAppearanceEdits()) &&
+       deferForEdits(()=>mutate(action,args))) return;
+    if(action==="appearance" && (args.id!==chosen?.id || activeAppearance()?.mode!==args.appearanceMode ||
+       !canSetField(activeAppearance(),args.field))) return;
     cancelLive();
     invalidateCatalog();lock(true);
     try{
@@ -1105,6 +1429,8 @@ footer button {font-size:12px;color:var(--quiet)}
         await load(action==="apply" && data.active===args.id?0:page);
       else detail();
     } catch(e){
+      if(closed || !connected) return;
+      if(action==="appearance") await recoverAppearance();
       if(closed || !connected) return;
       if(action==="audio" || action==="quality") showPlayback(playback);
       else if(isActive()) restoreLive();
@@ -1128,7 +1454,11 @@ footer button {font-size:12px;color:var(--quiet)}
       if(job && currentLive(job)) {job.due=performance.now();scheduleLive();}
     };
   }
-  $("baseMode").onchange=()=>changeLive("base",true);
+  $("baseMode").onchange=()=>{
+    const enabled=$("baseMode").checked;
+    const apply=()=>{$("baseMode").checked=enabled;changeLive("base",true);};
+    if(!hasAppearanceEdits() || !deferForEdits(apply)) apply();
+  };
   for(const key of ["panelOpacity",...regionSliders]) slider(key,"base");
   $("darkBase").onchange=()=>changeLive("base",true);
   $("base-open").onclick=()=>$("open").click();

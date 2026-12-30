@@ -89,7 +89,7 @@ namespace LumaPane
 
         private FrameworkElement AppIcon(string app, double size)
         {
-            var source = AppIcons.Get(app, 64);
+            var source = isolated ? null : AppIcons.Get(app, 64);
             if (source != null)
             {
                 var image = new Image { Width = size, Height = size, Source = source, Stretch = Stretch.Uniform };
@@ -186,7 +186,7 @@ namespace LumaPane
         private void BuildWindow()
         {
             if (Window != null) return;
-            Task.Run(() => { foreach (var id in AppOrder.Take(3)) AppIcons.Get(id, 64); });
+            if (!isolated) Task.Run(() => { foreach (var id in AppOrder.Take(3)) AppIcons.Get(id, 64); });
             Window = Program.WindowFromResource();
             suppress = true;
             if (SystemParameters.WorkArea.Width > 100)
@@ -284,6 +284,7 @@ namespace LumaPane
             SetupBrowser();
             SetupLayer();
             SetupBase();
+            SetupAppearance();
             SetupSettings();
             SetupPreview();
             suppress = false;
@@ -334,6 +335,8 @@ namespace LumaPane
             if (e.Key == Key.F5) { Rescan(false); e.Handled = true; }
             if (e.Key == Key.Escape)
             {
+                var hex = Get<TextBox>("ClientHex");
+                if (ReferenceEquals(e.OriginalSource, hex) || hex.IsKeyboardFocusWithin) return;
                 if (bind.IsEnabled) { bind.Stop(); Indicate(); Notify("已取消终端绑定。"); }
                 else if (Get<Grid>("SettingsPage").Visibility == Visibility.Visible) Browser();
                 else Get<TextBox>("Search").Clear();
@@ -454,7 +457,8 @@ namespace LumaPane
             if (p.PageOnly) return "壁纸遮罩为 100%，向左调低遮罩即可显示。";
             if (p.UseBase) return p.BaseRegions ? "向左调低主区或其他已开启分区的底色不透明度即可显示。" :
                 "向左调低界面底色不透明度即可显示。";
-            return "壁纸不透明度为 0%，向右调高即可显示。";
+            return p.OverlayRegions ? "调高主区或其他已开启分区的壁纸不透明度即可显示。" :
+                "壁纸不透明度为 0%，向右调高即可显示。";
         }
 
         private void Indicate()
@@ -518,7 +522,7 @@ namespace LumaPane
             var p = settings.Profiles[target];
             if (p.LightBoost == enabled) return;
             p.LightBoost = enabled;
-            if (!isolated && p.Enabled && p.Strength > 0 && !settings.Paused) manager.Sync();
+            if (!isolated && p.Enabled && !p.Hidden && !settings.Paused) manager.Sync();
             Changed();
         }
 
@@ -534,11 +538,11 @@ namespace LumaPane
         {
             var p = settings.Profiles[target];
             if (p.Strength == value) return;
-            bool wasHidden = p.Strength == 0;
+            bool wasHidden = p.Hidden;
             p.Strength = value;
             if (p.Enabled && !isolated && !settings.Paused)
             {
-                if (wasHidden || value == 0)
+                if (wasHidden != p.Hidden)
                 {
                     manager.Reconcile();
                     poll.Interval = TimeSpan.FromMilliseconds(140);

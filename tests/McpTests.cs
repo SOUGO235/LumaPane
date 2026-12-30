@@ -69,6 +69,8 @@ namespace LumaPane.Tests
             BaseRegions("antigravity");
             Surface("codex");
             Surface("antigravity");
+            AppearanceEdits("codex");
+            AppearanceEdits("antigravity");
             foreach (string unsupported in new[] { "claude", "terminal" })
             {
                 using (var input = new MemoryStream(Utf8.GetBytes(Setup(false, true))))
@@ -198,7 +200,13 @@ namespace LumaPane.Tests
                     Check(((object[])((Map)fields["action"])["enum"]).Contains("surface") &&
                         !fields.ContainsKey("pageLayer") && !fields.ContainsKey("pagePending") &&
                         !fields.ContainsKey("baseHidden") && !Boundaries.Any(fields.ContainsKey),
-                        "read-only state and geometry never appear in the input schema");
+                        "state and geometry cannot be submitted as top-level arguments");
+                    var names = ((object[])((Map)fields["field"])["enum"]).Cast<string>();
+                    Check(playback.Contains("appearance") && !fields.ContainsKey("appearance") &&
+                        ((object[])((Map)fields["appearanceMode"])["enum"]).SequenceEqual(new[] { "overlay", "base", "surface" }) &&
+                        names.Contains("textColor") && names.Contains("inputWidth") && names.Contains("footer") &&
+                        !names.Contains("baseAllowed") && !names.Contains("pageLayer") &&
+                        ((object[])((Map)fields["value"])["anyOf"]).Length == 3, "private single-field appearance schema");
                     foreach (string key in Regions)
                     {
                         var field = (Map)fields[key];
@@ -890,6 +898,184 @@ namespace LumaPane.Tests
             }
         }
 
+        private static Map AppearanceStatus(string host, string id, string mode, bool zones)
+        {
+            // A synthetic catalog with no engine path or preview files exercises
+            // the same status shape the panel receives after each live edit.
+            var settings = new Preferences();
+            settings.Profiles[host] = new Profile { Enabled = true, Project = "sample", TextColor = "#a1B2c3",
+                Footer = 31, BaseMode = mode == "base",
+                BaseAllowed = mode == "base", BaseRegions = mode == "base" && zones,
+                OverlayRegions = mode == "overlay" && zones, PageLayer = mode == "surface" };
+            var library = new Library();
+            library.Items.Add(new Wallpaper { Project = "sample", Revision = id });
+            return PluginCatalog.Query(host, new Map { { "action", "status" }, { "target", host } }, settings, library);
+        }
+
+        private static void AppearanceEdits(string host)
+        {
+            string id = new string('a', 64), other = new string('b', 64), nonce = null;
+            var service = new List<Map>();
+            var expected = new List<Map>();
+            var calls = new List<Map>();
+            var invalid = new HashSet<int>();
+            var visible = new HashSet<int>();
+            int seq = 2, expired = 0, old = 0, failed = 0;
+            using (var output = new MemoryStream())
+            using (var input = new Script(step =>
+            {
+                if (step == 0) return Setup(host == "codex", host == "antigravity") +
+                    Request(2, "resources/read", new { uri = McpServer.Uri });
+                if (step != 1) return null;
+                var page = (Map)((object[])Result(Replies(output)[1])["contents"])[0];
+                nonce = Regex.Match((string)page["text"], @"\b[0-9a-f]{64}\b").Value;
+                var wire = new StringBuilder();
+                Action<Map, Map, bool> send = (args, reply, show) =>
+                {
+                    var arguments = new Map(args) { { "nonce", nonce } };
+                    wire.Append(Request(++seq, "tools/call", new { name = "lumapane_view", arguments }));
+                    if (reply == null) invalid.Add(seq);
+                    else { service.Add(reply); expected.Add(args); }
+                    if (show) visible.Add(seq);
+                };
+                Action<Map> reject = args => send(args, null, false);
+                Func<string, string, object, Map> edit = (mode, field, value) => new Map {
+                    { "action", "appearance" }, { "target", host }, { "id", id },
+                    { "appearanceMode", mode }, { "field", field }, { "value", value } };
+                var read = new Map { { "action", "status" }, { "target", host } };
+                var terminal = new Map { { "action", "status" }, { "target", "terminal" } };
+                var overlay = AppearanceStatus(host, id, "overlay", false);
+                var split = AppearanceStatus(host, id, "overlay", true);
+                var color = edit("overlay", "textColor", "#a1B2c3");
+                reject(color); // No project or capability observed yet.
+                send(terminal, split, false);
+                send(new Map { { "action", "status" } }, split, false);
+                reject(color);
+                send(read, new Map { { "ok", true }, { "enabled", true }, { "active", id } }, false);
+                reject(color); // Older desktop.
+                send(read, overlay, true);
+                reject(edit("overlay", "footer", 12));
+                reject(edit("overlay", "inputWidth", 50));
+                send(color, overlay, true);
+                send(edit("overlay", "main", 0), overlay, true);
+                send(edit("overlay", "zones", true), split, true);
+                send(terminal, overlay, false); // An independent view cannot revoke desktop state.
+                send(edit("overlay", "footer", 85), split, true);
+                var stale = new Map(color) { { "nonce", new string('x', 64) } };
+                wire.Append(Request(++seq, "tools/call", new { name = "lumapane_view", arguments = stale }));
+                expired = seq;
+                foreach (string key in color.Keys)
+                {
+                    var missing = new Map(color);
+                    missing.Remove(key);
+                    reject(missing);
+                }
+                foreach (var change in new Map { { "id", other }, { "target", "terminal" }, { "action", "apply" },
+                    { "appearanceMode", "base" }, { "field", "baseAllowed" } })
+                {
+                    var wrong = new Map(color);
+                    wrong[change.Key] = change.Value;
+                    reject(wrong);
+                }
+                var cross = new Map(color);
+                cross["target"] = host == "codex" ? "antigravity" : "codex";
+                reject(cross);
+                foreach (string key in new[] { "appearance", "value", "field", "appearanceMode", "footer", "textColor" })
+                    reject(new Map(read) { { key, true } });
+                foreach (string key in new[] { "baseMode", "pageLayer", "textColor", "strength", "shade" })
+                    reject(new Map(color) { { key, true } });
+                foreach (object bad in new object[] { null, true, 1, "#abc", "#fff00000", "#112233\n", "red", new Map() })
+                    reject(edit("overlay", "textColor", bad));
+                foreach (object bad in new object[] { null, false, "12", 1.5, -1, 86 }) reject(edit("overlay", "footer", bad));
+                reject(edit("overlay", "zones", 1));
+                reject(edit("overlay", "inputWidth", 19));
+                reject(edit("overlay", "styles", "body{}"));
+                send(edit("overlay", "inputWidth", 20), split, true);
+
+                var underlay = AppearanceStatus(host, id, "base", true);
+                var baseEdit = edit("base", "tools", 100);
+                send(read, underlay, true);
+                reject(color);
+                send(baseEdit, underlay, true);
+                foreach (var change in new Map { { "baseAllowed", false }, { "baseMode", false }, { "baseRegions", false },
+                    { "regionSide", 15 }, { "regionTop", null }, { "regionBottom", "54" }, { "enabled", false },
+                    { "active", "bad" }, { "ok", false }, { "target", "terminal" }, { "pageLayer", true } })
+                {
+                    var wrong = new Map(underlay);
+                    wrong[change.Key] = change.Value;
+                    send(read, wrong, false);
+                    reject(baseEdit);
+                }
+                send(read, AppearanceStatus(host, other, "base", true), true);
+                reject(baseEdit);
+                var surface = AppearanceStatus(host, id, "surface", false);
+                var footer = edit("surface", "footer", 100);
+                send(read, surface, true);
+                reject(baseEdit);
+                reject(edit("surface", "zones", true));
+                reject(edit("surface", "inputWidth", 20));
+                send(footer, surface, true);
+                send(edit("surface", "textColor", ""), surface, true);
+                send(read, new Map(surface) { { "pagePending", true } }, false);
+                reject(footer);
+                foreach (var change in new Map { { "version", 2 }, { "mode", "base" }, { "textColor", "red" },
+                    { "footer", 101 }, { "unexpected", true } })
+                {
+                    var wrong = AppearanceStatus(host, id, "surface", false);
+                    ((Map)wrong["appearance"])[change.Key] = change.Value;
+                    send(read, wrong, false);
+                    reject(footer);
+                }
+                var partial = AppearanceStatus(host, id, "surface", false);
+                ((Map)partial["appearance"]).Remove("footer");
+                send(read, partial, false);
+                reject(footer);
+                send(read, surface, true);
+                send(footer, AppearanceStatus(host, other, "surface", false), false);
+                reject(footer);
+                send(read, surface, true);
+                send(footer, new Map { { "ok", false }, { "message", "无效的插件指令。" } }, false);
+                old = seq;
+                reject(footer);
+                send(read, surface, true);
+                send(footer, new Map(), false);
+                failed = seq;
+                reject(footer);
+                return wire.ToString();
+            }))
+            {
+                McpServer.Serve(host, input, output, (client, request) =>
+                {
+                    calls.Add(request);
+                    var reply = service[calls.Count - 1];
+                    if (reply.Count == 0) throw new IOException("PRIVATE_MARKER");
+                    return new Map(reply);
+                });
+                var frames = Replies(output);
+                Check(frames.Length == seq && Json.Serialize(calls) == Json.Serialize(expected),
+                    "only exact, nonce-free appearance edits reach the observed host and project");
+                foreach (var frame in frames.Skip(2))
+                {
+                    int n = (int)frame["id"];
+                    if (invalid.Contains(n)) { Check(Error(frame) == -32602, "appearance rejected " + n); continue; }
+                    var result = Result(frame);
+                    string content = Json.Serialize(result["content"]);
+                    Check(!result.ContainsKey("structuredContent") && !Json.Serialize(result).Contains(nonce) &&
+                        !content.Contains(id) && !content.Contains("A1B2C3") && !content.Contains("更新并重启"),
+                        "appearance data confined to panel metadata " + n);
+                    if (n == expired || n == failed)
+                    {
+                        Check((bool)result["isError"] && !result.ContainsKey("_meta"), "expired or disconnected " + n);
+                        continue;
+                    }
+                    var data = (Map)((Map)result["_meta"])["lumapane"];
+                    Check(data.ContainsKey("appearance") == visible.Contains(n), "valid host snapshot only " + n);
+                    if (n == old) Check((bool)result["isError"] && ((string)data["message"]).Contains("更新并重启"),
+                        "older desktop receives one request and returns private upgrade guidance");
+                }
+            }
+        }
+
         private static void TextClient(string host, string setup = null)
         {
             string wire = (setup ?? Setup(false, false)) + Request(2, "tools/list", new { }) +
@@ -948,7 +1134,7 @@ namespace LumaPane.Tests
             var unsupported = standard("text/html;profile=other");
             unsupported[info] = bridge;
             var calls = new List<Map>();
-            string token = null;
+            string token = null, project = new string('d', 64);
             using (var output = new MemoryStream())
             using (var input = new Script(step =>
             {
@@ -976,6 +1162,8 @@ namespace LumaPane.Tests
                 Func<int, Map, string, string> query = (id, meta, nonce) => Request(id, "tools/call", new {
                     _meta = meta, name = "lumapane_view", arguments = new { nonce, action = "status", target = host }
                 });
+                var edit = new { nonce = token, action = "appearance", target = host, id = project,
+                    appearanceMode = "overlay", field = "textColor", value = "#A1B2C3" };
                 return query(6, desktop, token) +
                     query(7, desktop, new string('0', 64)) +
                     Request(8, "tools/list", new { _meta = plain }) +
@@ -995,22 +1183,29 @@ namespace LumaPane.Tests
                     Request(23, "tools/call", new { _meta = plain, name = "lumapane_view",
                         arguments = new { nonce = token, action = "quality", target = "terminal", resolution = 1280 } }) +
                     Request(24, "tools/call", new { _meta = desktop, name = "lumapane_view",
-                        arguments = new { nonce = token, action = "quality", target = "terminal", resolution = 3840 } });
+                        arguments = new { nonce = token, action = "quality", target = "terminal", resolution = 3840 } }) +
+                    Request(25, "tools/call", new { _meta = missing, name = "lumapane_view", arguments = edit }) +
+                    Request(26, "tools/call", new { _meta = desktop, name = "lumapane_view", arguments = edit });
             }))
             {
                 int exit = McpServer.Serve(host, input, output, (app, request) =>
                 {
                     calls.Add(request);
-                    return new Map { { "ok", true }, { "message", "PRIVATE_MARKER" } };
+                    var status = AppearanceStatus(host, project, "overlay", true);
+                    status["message"] = "PRIVATE_MARKER";
+                    return status;
                 });
                 var frames = Replies(output);
-                Check(exit == 0 && frames.Length == 24 && calls.Count == 4 &&
+                Check(exit == 0 && frames.Length == 26 && calls.Count == 5 &&
                     calls.Take(2).All(c => c.Count == 2 && (string)c["action"] == "status" && (string)c["target"] == host),
                     "only app calls with a current capability and token reach the resident");
                 Check(Error(frames[21]) == -32602 && Error(frames[22]) == -32602 &&
                     (string)calls[2]["action"] == "audio" && (string)calls[2]["target"] == host && !(bool)calls[2]["muted"] &&
                     (string)calls[3]["action"] == "quality" && (string)calls[3]["target"] == "terminal" &&
                     (int)calls[3]["resolution"] == 3840, "a valid nonce alone cannot authorize modern playback edits");
+                Check(Error(frames[24]) == -32602 && (string)calls[4]["action"] == "appearance" &&
+                    calls[4].Count == 6 && (string)calls[4]["id"] == project && !calls[4].ContainsKey("nonce"),
+                    "modern appearance edits require fresh UI capabilities too");
                 Check((bool)Result(frames[6])["isError"] && ((object[])Result(frames[7])["tools"]).Length == 1 &&
                     ((object[])Result(frames[8])["resources"]).Length == 0 && Error(frames[9]) == -32002 &&
                     frames.Skip(10).Take(5).All(r => Error(r) == -32602) && Error(frames[19]) == -32022,
@@ -1018,7 +1213,7 @@ namespace LumaPane.Tests
                 TextGuidance(host, Result(frames[15]));
                 PanelTools((object[])Result(frames[16])["tools"]);
                 PanelTools((object[])Result(frames[17])["tools"]);
-                foreach (int index in new[] { 5, 18, 20, 23 })
+                foreach (int index in new[] { 5, 18, 20, 23, 25 })
                 {
                     var result = Result(frames[index]);
                     Check((string)result["resultType"] == "complete" && !(bool)result["isError"] &&

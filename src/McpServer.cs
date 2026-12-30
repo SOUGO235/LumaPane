@@ -20,7 +20,7 @@ namespace LumaPane
         private const string Prefix = "io.modelcontextprotocol/";
         private const string Open = "open_lumapane", View = "lumapane_view";
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        private static readonly string[] Actions = { "library", "apply", "opacity", "lighting", "base", "surface",
+        private static readonly string[] Actions = { "library", "apply", "opacity", "lighting", "base", "surface", "appearance",
             "audio", "quality", "clear", "pause", "resume", "open", "status", "favorite" };
         private static readonly string[] Kinds = { "all", "desktop", "scene", "web", "video", "preset", "star" };
         private static readonly string[] Fits = { "cover", "contain", "stretch" };
@@ -29,6 +29,9 @@ namespace LumaPane
         private static readonly string[] SurfaceKeys = { "shade", "area", "sidebar", "bubble", "blur",
             "fps", "composer", "topbar", "toolsOpacity" };
         private static readonly int[] SurfaceDefaults = { 28, 18, 56, 54, 3, 30, 54, 38, 56 };
+        private static readonly string[] AppearanceFields = { "textColor", "zones", "main", "side", "top", "input",
+            "footer", "tools", "sidePercent", "topPercent", "inputPercent", "footerPercent", "inputWidth", "toolsPercent" };
+        private static readonly string[] SurfaceAppearanceFields = { "textColor", "footer" };
 
         internal static int Run(string host)
         {
@@ -78,6 +81,8 @@ namespace LumaPane
             private string panelHtml;
             private bool pageLayer;
             private string surfaceProject;
+            private string appearanceProject, appearanceMode;
+            private bool appearanceZones;
 
             internal Session(string app, Func<string, Map, Map> handler)
             {
@@ -273,6 +278,13 @@ namespace LumaPane
                     { "count", new { type = "integer", minimum = 1, maximum = 8 } },
                     { "kind", new { type = "string", @enum = Kinds } },
                     { "id", new { type = "string", pattern = "^[0-9A-Fa-f]{64}$" } },
+                    { "appearanceMode", new { type = "string", @enum = new[] { "overlay", "base", "surface" } } },
+                    { "field", new { type = "string", @enum = AppearanceFields } },
+                    { "value", new { description = "Appearance only. Edit one field on the active desktop project.",
+                        anyOf = new object[] {
+                            new { type = "boolean" }, new { type = "integer", minimum = 0, maximum = 100 },
+                            new { type = "string", maxLength = 7, pattern = "^(#[0-9A-Fa-f]{6})?$" }
+                        } } },
                     { "strength", new { type = "integer", minimum = 0, maximum = 85 } },
                     { "lightBoost", new { type = "boolean" } },
                     { "baseMode", new { type = "boolean" } }, { "darkBase", new { type = "boolean" } },
@@ -351,9 +363,8 @@ namespace LumaPane
                 };
             }
 
-            private static bool ProjectId(Map request)
+            private static bool ProjectId(string id)
             {
-                string id = Str(request, "id");
                 return id != null && id.Length == 64 && Array.TrueForAll(id.ToCharArray(), System.Uri.IsHexDigit);
             }
 
@@ -368,16 +379,60 @@ namespace LumaPane
                 return Percent(value) && (key != "blur" || (int)value <= 16);
             }
 
-            private void CheckBase(Map request, string action)
+            private void CheckAppearance(Map request)
             {
-                if (request.ContainsKey("baseAllowed") || request.ContainsKey("baseRegions") ||
-                    request.ContainsKey("baseHidden") || request.ContainsKey("pagePending") ||
-                    Array.Exists(RegionBounds, request.ContainsKey)) throw Invalid();
-                // Use the same all-or-nothing group validation as the native
-                // Claude panel. The resident rechecks consent before each edit.
-                if (action == "base" || request.ContainsKey("baseMode") || request.ContainsKey("panelOpacity") ||
-                    request.ContainsKey("darkBase") || Array.Exists(RegionKeys, request.ContainsKey))
-                    if (!String.IsNullOrEmpty(PluginCatalog.Validate(host, request))) throw Invalid();
+                string field = Str(request, "field");
+                if (appearanceProject == null || Str(request, "target") != host || Str(request, "id") != appearanceProject ||
+                    Str(request, "appearanceMode") != appearanceMode || (appearanceMode != "surface" && !appearanceZones &&
+                    field != "zones" && field != "main" && field != "textColor")) throw Invalid();
+            }
+
+            // Inspect the original flags before applying defaults for older panels.
+            // A partial snapshot must never advertise a capability or grant an edit.
+            private static bool ValidAppearance(Map snapshot, Map reply)
+            {
+                if (!Object.Equals(Get(snapshot, "version"), 1) ||
+                    (reply.ContainsKey("pagePending") && !Object.Equals(Get(reply, "pagePending"), false)) ||
+                    (reply.ContainsKey("pageLayer") && !(reply["pageLayer"] is bool))) return false;
+                string mode = Str(snapshot, "mode");
+                bool layered = Object.Equals(Get(reply, "pageLayer"), true);
+                if (layered)
+                {
+                    if (mode != "surface") return false;
+                }
+                else if (mode == "base")
+                {
+                    if (!Object.Equals(Get(reply, "baseMode"), true) || !Object.Equals(Get(reply, "baseAllowed"), true) ||
+                        !Object.Equals(Get(reply, "baseRegions"), Get(snapshot, "zones"))) return false;
+                    // These three sliders still use the original base action.
+                    // Do not combine a partial or stale group with new controls.
+                    if (Object.Equals(Get(snapshot, "zones"), true) &&
+                        (!Object.Equals(Get(reply, "regionSide"), Get(snapshot, "side")) ||
+                         !Object.Equals(Get(reply, "regionTop"), Get(snapshot, "top")) ||
+                         !Object.Equals(Get(reply, "regionBottom"), Get(snapshot, "input")))) return false;
+                }
+                else if (mode != "overlay" || !Object.Equals(Get(reply, "baseMode"), false)) return false;
+                var fields = layered ? SurfaceAppearanceFields : AppearanceFields;
+                return snapshot.Count == fields.Length + 2 &&
+                    Array.TrueForAll(fields, key => Appearance.Valid(mode, key, Get(snapshot, key)));
+            }
+
+            private void ObserveAppearance(Map request, Map reply, bool ok)
+            {
+                if (reply == null || !reply.ContainsKey("appearance")) return;
+                var snapshot = Get(reply, "appearance") as Map;
+                string project = Str(reply, "active"), mode = Str(snapshot, "mode");
+                if (!ok || Str(request, "target") != host || (reply.ContainsKey("target") && Str(reply, "target") != host) ||
+                    !Object.Equals(Get(reply, "enabled"), true) || !ProjectId(project) || !ValidAppearance(snapshot, reply) ||
+                    (Str(request, "action") == "appearance" &&
+                        (Str(request, "id") != project || Str(request, "appearanceMode") != mode)))
+                {
+                    reply.Remove("appearance");
+                    return;
+                }
+                appearanceProject = project;
+                appearanceMode = mode;
+                appearanceZones = Object.Equals(Get(snapshot, "zones"), true);
             }
 
             private void ObserveBase(Map request, Map reply, bool ok)
@@ -417,7 +472,7 @@ namespace LumaPane
                         action == "lighting" || action == "opacity")) throw Invalid();
                     return;
                 }
-                if (target != host || !pageLayer || !ProjectId(request) ||
+                if (target != host || !pageLayer || !ProjectId(Str(request, "id")) ||
                     (action != "surface" && action != "apply")) throw Invalid();
                 int expected = 3; // action, target and project id
                 foreach (string key in SurfaceKeys)
@@ -476,29 +531,16 @@ namespace LumaPane
                         return ToolResult(false, "面板连接已过期，请重新打开 LumaPane。", null);
                     request.Remove("nonce");
                     string target = Str(request, "target"), action = Str(request, "action");
+                    // Use the resident's exact per-action field and range checks,
+                    // including attempts to mix appearance fields with older actions.
                     if (Array.IndexOf(Actions, action) < 0 ||
-                        (request.ContainsKey("target") && target != host && target != "terminal")) throw Invalid();
-                    if ((action == "audio" || action == "quality" || request.ContainsKey("volume") ||
-                        request.ContainsKey("muted") || request.ContainsKey("resolution") ||
-                        request.ContainsKey("playbackSupported") || request.ContainsKey("audioStatus") ||
-                        request.ContainsKey("autoBalance") || request.ContainsKey("qualityStatus")) &&
                         !String.IsNullOrEmpty(PluginCatalog.Validate(host, request))) throw Invalid();
                     CheckSurface(request, action, target);
-                    CheckBase(request, action);
-                    object strength, lightBoost;
-                    if (request.TryGetValue("strength", out strength) &&
-                        (!(strength is int) || (int)strength < 0 || (int)strength > 85)) throw Invalid();
-                    if (request.TryGetValue("lightBoost", out lightBoost) &&
-                        (!(lightBoost is bool) || (action != "apply" && action != "lighting"))) throw Invalid();
-                    if (action == "opacity" || action == "lighting")
-                    {
-                        // Bind live changes to the original target and project. Each
-                        // request updates exactly one setting, even for false or zero.
-                        bool missing = action == "opacity" ? strength == null : lightBoost == null;
-                        if (request.Count != 4 || target == null || missing || !ProjectId(request))
-                            throw Invalid();
-                    }
-                    // PluginApi validates the per-action field set and all ranges again.
+                    if ((action == "opacity" || action == "lighting") && target == null) throw Invalid();
+                    if (action == "appearance") CheckAppearance(request);
+                    // Invalidate before dispatch, including on transport failure.
+                    // A terminal view may share this connection with the desktop.
+                    if (target != "terminal") appearanceProject = null;
                 }
                 else throw new Fault(-32602, "Unknown tool.");
 
@@ -510,13 +552,16 @@ namespace LumaPane
                 // retry an apply or silently drop settings to make it succeed.
                 if (!ok && Str(reply, "message") == "无效的插件指令。")
                 {
-                    if (Str(request, "action") == "audio" || Str(request, "action") == "quality")
+                    if (Str(request, "action") == "appearance")
+                        reply = PluginApi.Failure("桌面版未接受新的外观设置。请更新并重启 LumaPane，再重新打开面板。");
+                    else if (Str(request, "action") == "audio" || Str(request, "action") == "quality")
                         reply = PluginApi.Failure("桌面版未接受新的播放设置。请更新并重启 LumaPane，再重新打开面板。");
                     else if (Array.Exists(RegionKeys, request.ContainsKey))
                         reply = PluginApi.Failure("桌面版未接受新的分区设置。请更新并重启 LumaPane，再重新打开面板。");
                     else if (Array.Exists(SurfaceKeys, key => PluginCatalog.OptionalSurfaceField(key) && request.ContainsKey(key)))
                         reply = PluginApi.Failure("桌面版未接受新的分层设置。请更新并重启 LumaPane，再重新打开面板。");
                 }
+                ObserveAppearance(request, reply, ok);
                 if (ok) ObserveSurface(request, reply);
                 ObserveBase(request, reply, ok);
                 string text = ok ? "LumaPane 面板已更新。" : "无法完成操作，请在 LumaPane 中查看。";

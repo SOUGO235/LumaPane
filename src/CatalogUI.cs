@@ -123,9 +123,17 @@ namespace LumaPane
             {
                 if (e.ViewportWidthChange != 0) ArrangeCards();
             };
-            Get<Border>("DemoFrame").SizeChanged += (s, e) =>
+            var frame = Get<Border>("DemoFrame");
+            var regions = Get<Grid>("RegionDemo");
+            frame.SizeChanged += (s, e) =>
             {
-                if (e.WidthChanged) Get<Border>("DemoFrame").Height = Math.Max(120, Math.Round(e.NewSize.Width * .5625));
+                if (e.WidthChanged) frame.Height = Math.Max(120, Math.Round(e.NewSize.Width * .5625));
+                // Blur can extend beyond the artwork. Clip the entire preview
+                // after effects have been applied, using the frame's radius.
+                double radius = frame.CornerRadius.TopLeft;
+                var clip = new RectangleGeometry(new Rect(e.NewSize), radius, radius);
+                clip.Freeze();
+                frame.Child.Clip = regions.Clip = clip;
             };
         }
 
@@ -454,22 +462,23 @@ namespace LumaPane
             var art = Get<Border>("DemoArt");
             bool light = previewMode == 1;
             Get<Border>("DemoFrame").Background = Paint(light ? "#F2F3F5" : "#171A21");
-            Get<Panel>("Sample").Visibility = previewMode == 0 ? Visibility.Collapsed : Visibility.Visible;
-            Text("SampleTitle").Foreground = Paint(light ? "#1A1D29" : "#F1F3F6");
-            Text("SampleBody").Foreground = Paint(light ? "#505763" : "#C9CDD7");
             Text("SampleBody").Text = "›   " + Name;
             Text("ModeText").Text = previewMode == 0 ? "封面" : light ? "浅色预览" : "深色预览";
             Text("ModeIcon").Text = previewMode == 0 ? "\uEB9F" : light ? "\uE706" : "\uE708";
             Text("PreviewEmpty").Visibility = preview == null && previewMode == 0 ? Visibility.Visible : Visibility.Collapsed;
-            Text("HighStrength").Text = Profile.Strength == 0 ? "壁纸已隐藏，向右拖动可恢复。" : "不透明度较高，可能影响小字的可读性。";
-            Text("HighStrength").Visibility = Profile.Strength > 40 || Profile.Strength == 0 ? Visibility.Visible : Visibility.Collapsed;
-            bool baseMode = Profile.UseBase && previewMode != 0;
-            bool pageMode = Profile.PageOnly && previewMode != 0;
-            LayerPreview(pageMode,baseMode,light);
+            string mode = PluginApi.Host(AppId) ? Appearance.Mode(Profile) : "overlay";
+            bool zones = mode == "overlay" && AppId != "terminal" && Profile.OverlayRegions;
+            int strongest = zones ? PreviewStrength(Profile) : Profile.Strength;
+            Text("HighStrength").Text = strongest == 0 ? "壁纸已隐藏，向右拖动可恢复。" : "不透明度较高，可能影响小字的可读性。";
+            Text("HighStrength").Visibility = strongest > 40 || strongest == 0 ? Visibility.Visible : Visibility.Collapsed;
+            bool baseMode = mode == "base" && previewMode != 0;
+            bool pageMode = mode == "surface" && previewMode != 0;
+            bool split = (baseMode && Profile.BaseRegions) || (zones && previewMode != 0);
+            LayerPreview(pageMode, baseMode, split, light);
             bool boost = Profile.LightBoost && !baseMode && !pageMode && previewMode != 0;
             if (boost && lightPreview == null && preview != null) lightPreview = LightTone.Preview(preview);
             var artwork = boost ? lightPreview : preview;
-            art.Opacity = previewMode == 0 || (baseMode && Profile.BaseRegions) ? 1 : (pageMode ? 100 - Profile.Shade : baseMode ? 100 - Profile.PanelOpacity :
+            art.Opacity = previewMode == 0 || split ? 1 : (pageMode ? 100 - Profile.Shade : baseMode ? 100 - Profile.PanelOpacity :
                 boost ? LightTone.Weight(Profile.Strength) : Profile.Strength) / 100.0;
             var brush = art.Background as ImageBrush;
             var stretch = Profile.Fit == "stretch" ? Stretch.Fill : Profile.Fit == "contain" ? Stretch.Uniform : Stretch.UniformToFill;

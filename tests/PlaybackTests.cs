@@ -447,7 +447,7 @@ namespace LumaPane.Tests
                     Require(layer.Ready && layer.Frames > 1, "no animated wallpaper texture");
                     SharedFrames(live);
                     var mode = new Profile { BaseAllowed = true, BaseMode = true };
-                    using (var output = new Overlay(fixture.Handle, live.Handle, true))
+                    using (var output = new Overlay(fixture.Handle, live.Handle))
                     {
                         output.UseBase(new BaseView(output.Handle, fixture, mode, layer));
                         // Exercise animation separately. Advance copies each new wallpaper
@@ -467,7 +467,7 @@ namespace LumaPane.Tests
                         SetChart(fixture, output, mode, false);
                         var original = Sample(fixture);
                         layer.Enhance();
-                        using (var transformed = new Overlay(fixture.Handle, layer.Handle, true))
+                        using (var transformed = new Overlay(fixture.Handle, layer.Handle))
                         {
                             foreach (int strength in new[] { 18, 36, 52 })
                             {

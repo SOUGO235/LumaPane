@@ -13,27 +13,39 @@ namespace LumaPane
     internal struct BaseRegionLayout
     {
         internal readonly Rectangle Client;
-        internal readonly int Panel, Side, Top, Bottom, SidePercent, TopPercent, BottomPercent;
+        internal readonly int Panel, Side, Top, Bottom, Footer, Tools, TextArgb;
+        internal readonly int SidePercent, TopPercent, BottomPercent, FooterPercent, InputWidth, ToolsPercent;
         internal bool Enabled { get { return Client.Width > 0 && Client.Height > 0; } }
 
         internal BaseRegionLayout(Rectangle client, int panel, int side, int top, int bottom,
-                                  int sidePercent, int topPercent, int bottomPercent)
+                                  int sidePercent, int topPercent, int bottomPercent,
+                                  int footer = 100, int tools = 100, int footerPercent = 0,
+                                  int inputWidth = 100, int toolsPercent = 0, int textArgb = 0)
         {
             Client = client;
             Panel = Math.Max(0, Math.Min(100, panel));
             Side = Math.Max(0, Math.Min(100, side));
             Top = Math.Max(0, Math.Min(100, top));
             Bottom = Math.Max(0, Math.Min(100, bottom));
+            Footer = Math.Max(0, Math.Min(100, footer));
+            Tools = Math.Max(0, Math.Min(100, tools));
             SidePercent = Math.Max(0, Math.Min(70, sidePercent));
             TopPercent = Math.Max(0, Math.Min(25, topPercent));
             BottomPercent = Math.Max(0, Math.Min(45, bottomPercent));
+            FooterPercent = Math.Max(0, Math.Min(15, footerPercent));
+            InputWidth = Math.Max(20, Math.Min(100, inputWidth));
+            ToolsPercent = Math.Max(0, Math.Min(Math.Min(45, 90 - SidePercent), toolsPercent));
+            // Zero disables tint. Opaque black is a distinct, valid choice.
+            TextArgb = (textArgb >> 24) == -1 ? textArgb : 0;
         }
 
         internal bool Matches(BaseRegionLayout other)
         {
             return Client == other.Client && Panel == other.Panel && Side == other.Side &&
-                Top == other.Top && Bottom == other.Bottom && SidePercent == other.SidePercent &&
-                TopPercent == other.TopPercent && BottomPercent == other.BottomPercent;
+                Top == other.Top && Bottom == other.Bottom && Footer == other.Footer && Tools == other.Tools &&
+                SidePercent == other.SidePercent && TopPercent == other.TopPercent &&
+                BottomPercent == other.BottomPercent && FooterPercent == other.FooterPercent &&
+                InputWidth == other.InputWidth && ToolsPercent == other.ToolsPercent && TextArgb == other.TextArgb;
         }
     }
 
@@ -76,8 +88,10 @@ cbuffer Config : register(b0) {
     float4 tuning; // intensity, half a wallpaper texel on each axis, dark UI flag
     float4 bounds; // client crop origin and size, normalized
     float4 delta;  // half a client texel, then blur offset in wallpaper UV
-    float4 edges;  // side end, top end and bottom start in output pixels
-    float4 mixByArea; // wallpaper strength for main, side, top and bottom
+    float4 edges;  // side end, top end, input start, tools start in output pixels
+    float4 mixByArea; // wallpaper strength for main, side, top and input
+    float4 strips; // input left and right, footer start, footer strength
+    float4 ink;    // requested RGB (negative red disables), tools strength
 };
 struct Interpolated { float4 position : SV_Position; float2 uv : TEXCOORD0; };
 Interpolated Vertex(uint id : SV_VertexID) {
@@ -106,9 +120,19 @@ float3 wallpaperAt(float2 uv) {
     return frame.SampleLevel(linearClamp, uv, 0).rgb;
 }
 
-float4 composeBase(Interpolated input, float amount) {
-    // Read the client once. No neighbouring glyph, selection or button can
-    // change the opacity of this pixel. Preserve coloured UI and solid ink.
+// Opposite neutral samples distinguish narrow strokes from the edges of
+// filled panels. Clamp within the displayed portion of the client texture.
+float paperAt(float2 uv) {
+    uv = clamp(uv, bounds.xy + delta.xy, bounds.xy + bounds.zw - delta.xy);
+    float3 rgb = client.SampleLevel(linearClamp, uv, 0).rgb;
+    float lo = min(rgb.r, min(rgb.g, rgb.b));
+    float hi = max(rgb.r, max(rgb.g, rgb.b));
+    return lerp(lo, 1.0 - hi, tuning.w) * (1.0 - smoothstep(0.05, 0.12, hi - lo));
+}
+
+float4 composeBase(Interpolated input, float amount, bool tint) {
+    // The default shader samples the client only once. Extra coverage
+    // tests apply solely to potential neutral glyphs when tint is enabled.
     float2 uv = clamp(bounds.xy + input.uv * bounds.zw,
                       bounds.xy + delta.xy, bounds.xy + bounds.zw - delta.xy);
     float3 ui = client.SampleLevel(linearClamp, uv, 0).rgb;
@@ -117,6 +141,32 @@ float4 composeBase(Interpolated input, float amount) {
     float b = saturate((v - 0.16) / 0.84);
     float chroma = max(ui.r, max(ui.g, ui.b)) - min(ui.r, min(ui.g, ui.b));
     float h = amount * (1.0 - smoothstep(0.068, 0.13, chroma)) * b / max(v, 0.0001);
+    float weight = 0.0;
+    [branch] if (tint && chroma < 0.07 && v < 0.80) {
+        float2 dx = float2(delta.x * 6.0, 0.0);
+        float2 dy = float2(0.0, delta.y * 6.0);
+        float4 sides = float4(paperAt(uv - dx), paperAt(uv + dx),
+                              paperAt(uv - dy), paperAt(uv + dy));
+        float paper = max(min(sides.x, sides.y), min(sides.z, sides.w));
+        [branch] if (paper < 0.80) {
+            // A crossing can block all four cardinal samples. Check for
+            // nearby paper in every quadrant so filled corners stay intact.
+            float2 d = 4.0 * delta.xy;
+            float2 e = float2(d.x, -d.y);
+            float4 corners = float4(paperAt(uv - d), paperAt(uv + e),
+                                    paperAt(uv - e), paperAt(uv + d));
+            float4 q = max(corners, max(sides.xyxy, sides.zzww));
+            paper = min(min(q.x, q.y), min(q.z, q.w));
+        }
+        weight = (1.0 - smoothstep(0.04, 0.07, chroma)) *
+                 smoothstep(0.62, 0.80, paper) * smoothstep(0.20, 0.36, paper - v);
+        // Solid ink needs no wallpaper reads or softening.
+        if (b <= 0.0) return weight * float4(ink.rgb, 1.0);
+    }
+    // A solid regional panel still accepts the global text colour as long
+    // as another region is visible. A fully hidden view never starts WGC.
+    if (amount <= 0.0)
+        return weight * float4(lerp(ink.rgb, 1.0 - tuning.w, b), 1.0);
     [branch] if (h <= 0.0) return 0.0;
 
     float2 src = crop.xy + input.uv * crop.zw;
@@ -137,22 +187,29 @@ float4 composeBase(Interpolated input, float amount) {
     float hi = max(wall.r, max(wall.g, wall.b));
     float4 light = float4(c * (wall - lo), 1.0 - lo);
     float4 dark = float4(wall + c * (hi - wall), hi);
-    return h * lerp(light, dark, tuning.w);
+    float4 base = h * lerp(light, dark, tuning.w);
+    if (!tint) return base;
+    // Replace the ink component of antialiased strokes. Reconstruct their
+    // paper from the same wallpaper opacity and theme as the adjacent fill.
+    float3 paper = lerp(1.0 - tuning.w, wall, amount);
+    return lerp(base, float4(lerp(ink.rgb, paper, b), 1.0), weight);
 }
 
 float4 BasePixel(Interpolated input) : SV_Target {
-    return composeBase(input, tuning.x);
+    return composeBase(input, tuning.x, false);
 }
 
 float4 RegionPixel(Interpolated input) : SV_Target {
-    // Two physical pixels of transition. Apply the sidebar last so it owns
-    // both left corners, including the top and bottom strips.
-    float3 blend = smoothstep(edges.xyz - 1.0, edges.xyz + 1.0, input.position.xyy);
-    float body = lerp(mixByArea.x, mixByArea.w, blend.z);
+    // Two output pixels of transition. Side columns own all four corners.
+    float4 blend = smoothstep(edges - 1.0, edges + 1.0, input.position.xyyx);
+    float3 band = smoothstep(strips.xyz - 1.0, strips.xyz + 1.0, input.position.xxy);
+    float body = lerp(mixByArea.x, mixByArea.w, blend.z * band.x * (1.0 - band.y));
+    body = lerp(body, strips.w, band.z);
     body = lerp(mixByArea.z, body, blend.y);
-    float amount = tuning.x * lerp(mixByArea.y, body, blend.x);
-    [branch] if (amount <= 0.0) return 0.0;
-    return composeBase(input, amount);
+    body = lerp(mixByArea.y, body, blend.x);
+    float amount = lerp(body, ink.w, blend.w);
+    [branch] if (tuning.x <= 0.0 || (amount <= 0.0 && ink.r < 0.0)) return 0.0;
+    return tuning.x * composeBase(input, amount, ink.r >= 0.0);
 }";
 
         internal LightPainter(IntPtr d3d11Device, IntPtr immediateContext)
@@ -381,18 +438,31 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             // draw. A contain crop changes the origin, never the percentages.
             Rectangle area = regions.Client;
             float sx = (float)output.Width / visible.Width, sy = (float)output.Height / visible.Height;
+            float origin = area.Left - visible.Left;
+            float left = area.Width * regions.SidePercent / 100f;
+            float right = area.Width * (100 - regions.ToolsPercent) / 100f;
+            float inset = (right - left) * (100 - regions.InputWidth) / 200f;
             // Move disabled edges outside the filter radius, including when a
             // one-pixel viewport starts at the very first row or column.
-            data.SideEnd = regions.SidePercent == 0 ? -2f :
-                (area.Left - visible.Left + area.Width * regions.SidePercent / 100f) * sx;
+            data.SideEnd = regions.SidePercent == 0 ? -2f : (origin + left) * sx;
+            data.ToolsStart = regions.ToolsPercent == 0 ? output.Width + 2f : (origin + right) * sx;
             data.TopEnd = regions.TopPercent == 0 ? -2f :
                 (area.Top - visible.Top + area.Height * regions.TopPercent / 100f) * sy;
+            data.InputLeft = regions.InputWidth == 100 ? -2f : (origin + left + inset) * sx;
+            data.InputRight = regions.InputWidth == 100 ? output.Width + 2f : (origin + right - inset) * sx;
+            data.FooterStart = regions.FooterPercent == 0 ? output.Height + 2f :
+                (area.Bottom - visible.Top - area.Height * regions.FooterPercent / 100f) * sy;
             data.BottomStart = regions.BottomPercent == 0 ? output.Height + 2f :
-                (area.Bottom - visible.Top - area.Height * regions.BottomPercent / 100f) * sy;
+                (area.Bottom - visible.Top - area.Height * (regions.BottomPercent + regions.FooterPercent) / 100f) * sy;
             data.MainAmount = (100 - regions.Panel) / 100f;
             data.SideAmount = (100 - regions.Side) / 100f;
             data.TopAmount = (100 - regions.Top) / 100f;
             data.BottomAmount = (100 - regions.Bottom) / 100f;
+            data.FooterAmount = (100 - regions.Footer) / 100f;
+            data.ToolsAmount = (100 - regions.Tools) / 100f;
+            data.InkR = regions.TextArgb == 0 ? -1f : ((regions.TextArgb >> 16) & 255) / 255f;
+            data.InkG = ((regions.TextArgb >> 8) & 255) / 255f;
+            data.InkB = (regions.TextArgb & 255) / 255f;
         }
 
         private void EnsureScratch(uint width, uint height)
@@ -539,8 +609,10 @@ float4 RegionPixel(Interpolated input) : SV_Target {
         {
             internal float Left, Top, Width, Height, Strength, HalfU, HalfV, Dark;
             internal float ClientX, ClientY, ClientW, ClientH, ClientHalfU, ClientHalfV, StepU, StepV;
-            internal float SideEnd, TopEnd, BottomStart, Reserved;
+            internal float SideEnd, TopEnd, BottomStart, ToolsStart;
             internal float MainAmount, SideAmount, TopAmount, BottomAmount;
+            internal float InputLeft, InputRight, FooterStart, FooterAmount;
+            internal float InkR, InkG, InkB, ToolsAmount;
         }
         [StructLayout(LayoutKind.Sequential)] private struct Viewport
         {

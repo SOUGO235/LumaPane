@@ -115,19 +115,13 @@ namespace LumaPane
                                 { "action", "status" }, { "target", target } }, true);
                             if (live == null || !live.ContainsKey("ok") || !Object.Equals(live["ok"], true))
                                 return Failure("本机渲染服务正忙，请刷新面板重试。");
-                            if (target == host && (host == "codex" || host == "antigravity") &&
-                                live != null && live.ContainsKey("pageLayer") && Object.Equals(live["pageLayer"], true))
-                            {
-                                var p=settings.Profiles[host];
-                                p.PageLayer=true;
-                                SetLook(p,live);
-                            }
                         }
                         catch (Exception) { return Failure("本机渲染服务正忙，请刷新面板重试。"); }
                     }
                     var result = PluginCatalog.Query(host, request, settings, library);
                     if (action != "palette" && Object.Equals(result["ok"], true))
                     {
+                        if (running && target == host) MergeLiveStatus(result, live);
                         if (!running)
                         {
                             // A read must never start the resident or write to the mixer.
@@ -150,6 +144,29 @@ namespace LumaPane
                 return Forward(host, request);
             }
             catch (Exception) { return Failure("无法连接本机渲染服务。请从 LumaPane 中检查插件状态。"); }
+        }
+
+        // The resident can have unsaved slider edits, revoked permission, or
+        // a different wallpaper. Use one coherent snapshot for those fields.
+        // Keep local pagination, thumbnails and search results untouched.
+        internal static void MergeLiveStatus(Dictionary<string, object> result, Dictionary<string, object> live)
+        {
+            result.Remove("appearance");
+            result.Remove("overlayHidden");
+            if (live == null || !live.ContainsKey("active") || !live.ContainsKey("enabled")) return;
+            bool same = Object.Equals(result["active"], live["active"]) && Object.Equals(result["enabled"], live["enabled"]);
+            foreach (string key in new[] {
+                "active", "enabled", "paused", "strength", "fit", "still", "focusOnly", "lightBoost",
+                "baseMode", "panelOpacity", "baseRegions", "baseHidden", "darkBase", "baseAllowed",
+                "regionSide", "regionTop", "regionBottom", "pageLayer", "pagePending", "shade", "area",
+                "sidebar", "bubble", "composer", "topbar", "toolsOpacity", "blur", "fps", "overlayHidden"
+            })
+            {
+                object value;
+                if (live.TryGetValue(key, out value)) result[key] = value;
+                else result.Remove(key);
+            }
+            if (same && live.ContainsKey("appearance")) result["appearance"] = live["appearance"];
         }
 
         private static int OptionalOpacity(Dictionary<string, object> req, string name, int fallback)
@@ -187,6 +204,16 @@ namespace LumaPane
         // the user accepts a web wallpaper. A page session can end meanwhile.
         internal static string AppearanceError(Profile profile, bool connected, Dictionary<string, object> request)
         {
+            object action;
+            if (request.TryGetValue("action", out action) && Object.Equals(action, "appearance"))
+            {
+                string mode = (string)request["appearanceMode"];
+                if (connected != (mode == "surface") || (profile.PageOnly && !profile.PageLayer) ||
+                    (mode == "surface" && !profile.PageLayer) ||
+                    !Appearance.Editable(profile, mode, (string)request["field"], request["value"]))
+                    return "当前授权、显示模式或分区已变化，请刷新后再调节。";
+                return "";
+            }
             if (request.ContainsKey("shade") && !connected)
                 return "分层会话已结束，请刷新或在桌面版重新分层启动。";
             if (request.ContainsKey("baseMode") || request.ContainsKey("strength") || request.ContainsKey("lightBoost"))
@@ -195,7 +222,7 @@ namespace LumaPane
                 if (profile.PageOnly) return "正在等待页面分层。请先刷新面板，或在桌面版选择「改用兼容模式」。";
             }
             if (request.ContainsKey("regionSide") && (!profile.BaseAllowed || !profile.BaseRegions))
-                return "分区设置已变化，请在桌面版确认壁纸打底授权并开启「分区调节」，再刷新面板。";
+                return "请确认已授权壁纸打底并开启「分区调节」，再刷新面板。";
             return "";
         }
 
@@ -211,7 +238,7 @@ namespace LumaPane
                 !request.ContainsKey("panelOpacity"))
                 throw new ArgumentException("请完整提交分区底色。");
             if (regions && (!on || !p.BaseRegions))
-                throw new InvalidOperationException("请先在桌面版开启「分区调节」。");
+                throw new InvalidOperationException("请先开启「分区调节」。");
             int main = OptionalOpacity(request, "panelOpacity", p.PanelOpacity);
             int side = OptionalOpacity(request, "regionSide", p.RegionSide);
             int top = OptionalOpacity(request, "regionTop", p.RegionTop);
@@ -230,8 +257,29 @@ namespace LumaPane
             if (!profile.UseBase) return "已关闭壁纸打底。";
             if (profile.Hidden) return "已显示原界面。";
             if (profile.BaseRegions) return "主区底色不透明度 " + profile.PanelOpacity + "%，侧栏 " +
-                profile.RegionSide + "%，顶部栏 " + profile.RegionTop + "%，输入区 " + profile.RegionBottom + "%。";
+                profile.RegionSide + "%，顶部栏 " + profile.RegionTop + "%，输入区 " + profile.RegionBottom +
+                "%，底栏 " + profile.RegionFooter + "%" + (profile.ToolsPercent > 0 ? "，右栏 " + profile.RegionTools + "%" : "") + "。";
             return "界面底色不透明度 " + profile.PanelOpacity + "%。";
+        }
+
+        internal static string ColorMessage(Profile p, string target)
+        {
+            if (String.IsNullOrEmpty(p.TextColor)) return "已恢复客户端默认文字颜色。";
+            if (Appearance.Mode(p) == "overlay")
+                return target == "claude" ? "已保存文字颜色，授权并开启壁纸打底后生效。" :
+                    "已保存文字颜色，开启页面分层或授权壁纸打底后生效。";
+            if (p.Hidden) return "已保存文字颜色，显示壁纸后生效。";
+            return "已保存客户端文字颜色 " + p.TextColor + "。";
+        }
+
+        internal static bool CurrentSelection(Profile p, Wallpaper item, Wallpaper selected, string id)
+        {
+            return p.Enabled && item != null && selected != null && !String.IsNullOrEmpty(id) &&
+                !String.IsNullOrEmpty(p.Project) &&
+                String.Equals(p.Project, item.Project, StringComparison.OrdinalIgnoreCase) &&
+                String.Equals(p.Project, selected.Project, StringComparison.OrdinalIgnoreCase) &&
+                String.Equals(item.Revision, id, StringComparison.OrdinalIgnoreCase) &&
+                String.Equals(selected.Revision, id, StringComparison.OrdinalIgnoreCase);
         }
 
         private static Dictionary<string, object> Forward(string host, Dictionary<string, object> request, bool existingOnly=false)
@@ -392,9 +440,18 @@ namespace LumaPane
             try
             {
                 string message;
+                if (target == host && settings.Profiles[target].BaseAllowed &&
+                    (action == "status" || action == "appearance" || req.ContainsKey("baseMode")) &&
+                    !manager.CheckPermission(target) && action != "status")
+                    return PluginApi.Failure("壁纸打底授权已撤销，请刷新面板。");
                 if (action == "status")
                 {
-                    if (target == host && manager.PageActive(target)) return PluginCatalog.Query(host,req,settings,library);
+                    if (target == host)
+                    {
+                        if (settings.Profiles[target].PageLayer && !manager.PageActive(target))
+                            return PluginApi.Failure("分层会话已结束，请刷新面板。");
+                        return PluginCatalog.Query(host, req, settings, library);
+                    }
                     return new Dictionary<string, object> { { "ok", true } };
                 }
                 string appearanceError = PluginApi.AppearanceError(settings.Profiles[target], manager.PageActive(target), req);
@@ -446,17 +503,18 @@ namespace LumaPane
                         Changed();
                         message = "收藏已更新。";
                     }
-                    else if (action == "opacity" || action == "lighting" || action == "base" || action == "surface")
+                    else if (action == "opacity" || action == "lighting" || action == "base" ||
+                        action == "surface" || action == "appearance")
                     {
                         // A delayed slider event must never apply an old project,
                         // re-enable a cleared target, or resume a paused session.
                         Profile profile = settings.Profiles[target];
                         var selected = manager.Selected(target);
-                        if (!profile.Enabled || selected == null ||
-                            !String.Equals(profile.Project, item.Project, StringComparison.OrdinalIgnoreCase) ||
-                            !String.Equals(selected.Revision, id, StringComparison.OrdinalIgnoreCase))
+                        if (!PluginApi.CurrentSelection(profile, item, selected, id))
                             return PluginApi.Failure("当前壁纸已变化，请刷新后再调节。");
-                        if (action == "surface")
+                        if (action == "appearance")
+                            SetAppearance(target, (string)req["appearanceMode"], (string)req["field"], req["value"]);
+                        else if (action == "surface")
                         {
                             bool hidden=profile.Hidden;
                             PluginApi.SetLook(profile,req);
@@ -472,7 +530,7 @@ namespace LumaPane
                         }
                         else if (action == "lighting") SetLightBoost(target, (bool)req["lightBoost"]);
                         else SetOpacity(target, (int)req["strength"]);
-                        if (Window != null && AppId == target)
+                        if (action != "appearance" && Window != null && AppId == target)
                         {
                             suppress = true;
                             try
@@ -486,11 +544,15 @@ namespace LumaPane
                             DrawPreview();
                             Indicate();
                         }
-                        message = settings.Paused ? "已保存显示设置，恢复播放后生效。" :
+                        message = action == "appearance" && (string)req["field"] == "textColor" ?
+                            PluginApi.ColorMessage(profile, target) :
+                            settings.Paused ? "已保存显示设置，恢复播放后生效。" :
+                            action == "appearance" ? "已保存分区设置。" :
                             action == "surface" ? "已调整页面分层。" :
                             action == "base" ? PluginApi.BaseMessage(profile) :
                             action == "lighting" ? (profile.LightBoost ? "已选择浅色增强，不支持时使用普通模式。" : "已恢复普通模式。") :
-                            profile.Strength == 0 ? "已隐藏壁纸，向右调节可恢复。" :
+                            profile.OverlayHidden ? "已隐藏壁纸，向右调节可恢复。" :
+                            profile.OverlayRegions ? "主区壁纸不透明度已调到 " + profile.Strength + "%。" :
                             "壁纸不透明度已调到 " + profile.Strength + "%。";
                     }
                     else if (action == "apply")

@@ -29,7 +29,15 @@ namespace LumaPane
         public bool BaseRegions;
         public bool FastBase;
         public int RegionSide = 56, RegionTop = 38, RegionBottom = 54;
+        public int RegionFooter = 54, RegionTools = 56;
+        public bool OverlayRegions, OverlayConfigured;
+        public int OverlaySide = 18, OverlayTop = 18, OverlayBottom = 18, OverlayFooter = 18, OverlayTools = 18;
         public int SidePercent = 24, TopPercent = 8, BottomPercent = 18;
+        private int? footerPercent;
+        public int FooterPercent { get { return footerPercent ?? 4; } set { footerPercent = value; } }
+        public int InputWidth = 100, ToolsPercent;
+        public int Footer;
+        public string TextColor = "";
         public int Softness = 3;
         public int Shade = 28, Area = 18, Sidebar = 56, Bubble = 54, Blur = 3;
         private int? composer;
@@ -46,17 +54,29 @@ namespace LumaPane
         {
             get
             {
-                if (!BaseRegions) return 100 - PanelOpacity;
-                bool visible = PanelOpacity < 100 || (SidePercent > 0 && RegionSide < 100) ||
-                    (TopPercent > 0 && RegionTop < 100) || (BottomPercent > 0 && RegionBottom < 100);
-                return visible ? 100 : 0;
+                if (!BaseRegions)
+                    return PanelOpacity < 100 && !String.IsNullOrEmpty(TextColor) ? 100 : 100 - PanelOpacity;
+                return Appearance.AnyVisible(this, true) ? 100 : 0;
             }
         }
-        internal bool Hidden { get { return PageLayer || PageOnly ? Shade >= 100 : UseBase ? BaseStrength == 0 : Strength == 0; } }
+        internal bool OverlayHidden { get { return OverlayRegions ? !Appearance.AnyVisible(this, false) : Strength == 0; } }
+        internal bool Hidden { get { return PageLayer || PageOnly ? Shade >= 100 : UseBase ? BaseStrength == 0 : OverlayHidden; } }
         public bool Still;
 
-        // Older files used Bubble for both surfaces. Copy only once, after reading all JSON fields.
-        internal void MigrateComposer() { if (!composer.HasValue) composer = Bubble; }
+        // Fill missing fields once, after reading all JSON properties.
+        internal void MigrateLayout()
+        {
+            if (!composer.HasValue) composer = Bubble;
+            if (!footerPercent.HasValue && BaseRegions)
+            {
+                // The old bottom strip included the footer. Preserve its outer
+                // edge and original tint, then allow the two to diverge.
+                int height = Math.Max(0, Math.Min(45, BottomPercent));
+                FooterPercent = Math.Min(4, height);
+                BottomPercent = height - FooterPercent;
+                RegionFooter = RegionBottom;
+            }
+        }
 
         internal static bool ValidFps(int fps)
         {
@@ -74,9 +94,22 @@ namespace LumaPane
             RegionSide = Math.Min(100, Math.Max(0, RegionSide));
             RegionTop = Math.Min(100, Math.Max(0, RegionTop));
             RegionBottom = Math.Min(100, Math.Max(0, RegionBottom));
+            RegionFooter = Math.Min(100, Math.Max(0, RegionFooter));
+            RegionTools = Math.Min(100, Math.Max(0, RegionTools));
+            OverlaySide = Math.Min(85, Math.Max(0, OverlaySide));
+            OverlayTop = Math.Min(85, Math.Max(0, OverlayTop));
+            OverlayBottom = Math.Min(85, Math.Max(0, OverlayBottom));
+            OverlayFooter = Math.Min(85, Math.Max(0, OverlayFooter));
+            OverlayTools = Math.Min(85, Math.Max(0, OverlayTools));
+            if (OverlayRegions) OverlayConfigured = true;
             SidePercent = Math.Min(70, Math.Max(0, SidePercent));
             TopPercent = Math.Min(25, Math.Max(0, TopPercent));
             BottomPercent = Math.Min(45, Math.Max(0, BottomPercent));
+            FooterPercent = Math.Min(15, Math.Max(0, FooterPercent));
+            InputWidth = Math.Min(100, Math.Max(20, InputWidth));
+            ToolsPercent = Math.Min(Math.Min(45, 90 - SidePercent), Math.Max(0, ToolsPercent));
+            Footer = Math.Min(100, Math.Max(0, Footer));
+            TextColor = Appearance.Color(TextColor);
             Softness = Math.Min(12, Math.Max(0, Softness));
             Shade = Math.Min(100, Math.Max(0, Shade));
             Area = Math.Min(100, Math.Max(0, Area));
@@ -151,7 +184,12 @@ namespace LumaPane
                 if (!Profiles.ContainsKey(id) || Profiles[id] == null) Profiles[id] = DefaultProfile(id);
                 Profiles[id].SetDefaultStrength(DefaultStrength(id));
                 Profiles[id].SetDefaultDockOffset(DefaultDockOffset(id));
-                if (id == "terminal") Profiles[id].BaseAllowed = Profiles[id].BaseMode = Profiles[id].FastBase = false;
+                if (id == "terminal")
+                {
+                    var p = Profiles[id];
+                    p.BaseAllowed = p.BaseMode = p.FastBase = p.OverlayRegions = false;
+                    p.TextColor = "";
+                }
                 if (id != "antigravity" && id != "codex") Profiles[id].PageOnly = Profiles[id].PageLayer = false;
                 Profiles[id].Normalize();
             }
@@ -196,7 +234,7 @@ namespace LumaPane
                 if (data == null) throw new InvalidDataException();
                 if (data.Profiles != null)
                     foreach (var profile in data.Profiles.Values)
-                        if (profile != null) profile.MigrateComposer();
+                        if (profile != null) profile.MigrateLayout();
                 data.Normalize();
                 return data;
             }

@@ -15,6 +15,7 @@
     --lp-main-fill: color-mix(in srgb, var(--lp-paper) clamp(0%, var(--lp-main, 64%), 100%), transparent);
     --lp-side-fill: color-mix(in srgb, var(--lp-side-paper) clamp(0%, var(--lp-panel, 76%), 100%), transparent);
     --lp-header-fill: color-mix(in srgb, var(--lp-paper) clamp(0%, var(--lp-topbar, 38%), 100%), transparent);
+    --lp-footer-fill: color-mix(in srgb, var(--lp-paper) clamp(0%, var(--lp-footer, 0%), 100%), transparent);
     --lp-editor-fill: color-mix(in srgb, var(--lp-editor-paper) clamp(0%, var(--lp-composer, var(--lp-bubble, 54%)), 100%), transparent);
     isolation: isolate !important;
     background-color: var(--lp-paper) !important;
@@ -183,4 +184,61 @@
 
 :root[data-lumapane] [data-app-shell-main-pane] [data-thread-composer-backdrop] {
     --composer-surface-overlay-background: transparent !important;
+}
+
+/* A thread footer can wrap the whole editor. Only tint a separate footer
+   or status strip. A wrapper with the editor inside must stay transparent. */
+@scope (:root[data-lumapane] body:has(> canvas#lumapane-wall[data-lp-footer])) to (
+    dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"],
+    [role="menu"], [role="listbox"], [data-composer-request-card], [data-auto-review-denied],
+    [data-app-shell-main-surface="browser"], [data-composer-surface-variant], [data-user-message-bubble]
+) {
+    #root [data-app-shell-frame] :is(
+        [data-app-shell-footer], [data-app-shell-statusbar], [data-thread-scroll-footer],
+        [data-thread-scroll-footer] > :is(footer, [role="contentinfo"]),
+        [data-app-shell-main-pane] > :is(footer, [role="contentinfo"])
+    ):not(:has([data-composer-surface-variant], [contenteditable], textarea)):not(
+        [data-app-shell-footer] *, [data-app-shell-statusbar] *,
+        [data-thread-scroll-footer]:not(:has([data-composer-surface-variant], [contenteditable], textarea)) *
+    ) {
+        background-color: var(--lp-footer-fill) !important;
+        background-image: none !important;
+    }
+
+    /* Some layouts provide only an editor wrapper. Paint the last 4% of
+       the outer conversation background, capped at 32px, behind all UI. */
+    #root [data-app-shell-frame]:not(:has(> [data-app-shell-footer], > [data-app-shell-statusbar]))
+    :is([data-app-shell-main-surface], [data-app-shell-main-pane]):not(
+        [data-app-shell-main-surface] *, [data-app-shell-main-pane] *,
+        :has(:is(footer, [role="contentinfo"], [data-app-shell-footer], [data-app-shell-statusbar]):not(
+            :is(dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [popover]) *))
+    ):is(:not(:has([data-thread-scroll-footer])), :has([data-thread-scroll-footer] [data-composer-surface-variant])) {
+        background-image: linear-gradient(var(--lp-footer-fill), var(--lp-footer-fill)) !important;
+        background-size: 100% min(4%, 32px) !important;
+        background-position: center bottom !important;
+        background-repeat: no-repeat !important;
+    }
+}
+
+/* Limit explicit foreground changes to text leaves. Coloring an entire pane
+   would leak into currentColor icons, unstyled links and inline code. */
+@scope (:root[data-lumapane] body:has(> canvas#lumapane-wall[data-lp-ink])) to (
+    dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"],
+    [role="menu"], [role="menuitem"], [role="listbox"], [role="tooltip"], [role="status"],
+    [data-composer-request-card], [data-auto-review-denied], [data-app-shell-main-surface="browser"],
+    [aria-invalid="true"], [aria-disabled="true"], :disabled, .warning, .error, .text-warning, .text-destructive,
+    a, [role="link"], button, [role="button"], [role="img"], svg, picture, img, video, canvas,
+    pre, code, kbd, samp, mark, .token, .hljs, .shiki, .monaco-editor, .cm-editor, .CodeMirror, .katex
+) {
+    #root [data-app-shell-frame] :is(
+        [data-app-shell-main-pane], [data-app-shell-main-surface], [data-app-shell-leading-sidebar],
+        .app-shell-left-panel, [data-sidebar-navigation-root], [data-app-shell-page-header],
+        [data-app-shell-titlebar], [data-app-shell-focus-area="right-panel"], [data-composer-surface-variant]
+    ) :where(
+        p, div, span, li, dt, dd, th, td, blockquote, h1, h2, h3, h4, h5, h6, em, strong, b, i, small, label,
+        [contenteditable="true"], [contenteditable="plaintext-only"], textarea,
+        input:not([type]), input[type="text"], input[type="search"]
+    ):not(:has(> :not(br))) {
+        color: var(--lp-ink) !important;
+    }
 }

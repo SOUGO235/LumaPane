@@ -27,6 +27,7 @@
     --lp-ag-card: #f1f2f5;
     --lp-chat-fill: color-mix(in srgb, var(--lp-ag-paper) clamp(0%, var(--lp-main, 64%), 100%), transparent);
     --lp-header-fill: color-mix(in srgb, var(--lp-ag-paper) clamp(0%, var(--lp-topbar, 38%), 100%), transparent);
+    --lp-footer-fill: color-mix(in srgb, var(--lp-ag-paper) clamp(0%, var(--lp-footer, 0%), 100%), transparent);
     --lp-sidebar-fill: color-mix(in srgb, var(--lp-ag-pane) clamp(0%, var(--lp-panel, 76%), 100%), transparent);
     --lp-message-fill: color-mix(in srgb, var(--lp-ag-card) clamp(0%, var(--lp-composer, var(--lp-bubble, 54%)), 100%), transparent);
     isolation: isolate !important;
@@ -95,4 +96,55 @@
     :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]) *
 ) {
     background-color: var(--lp-message-fill) !important;
+}
+
+/* Give the bottom strip its own fill and leave the input card independent. */
+@scope (:root[data-lumapane]:not(:has(.onboarding-shell)) body:has(> canvas#lumapane-wall[data-lp-footer])) to (
+    dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"],
+    [role="menu"], [role="listbox"], .surface-composer, .surface-composer-card
+) {
+    #root .agy-shell :is(
+        [data-main-content-footer], .agy-inset-shell > :is(footer, [role="contentinfo"]),
+        [data-main-content-body] > :is(footer, [role="contentinfo"]),
+        .surface-composer + :is(footer, [role="contentinfo"])
+    ):not(:has(.surface-composer, [contenteditable], textarea)):not([data-main-content-footer] *) {
+        background-color: var(--lp-footer-fill) !important;
+        background-image: none !important;
+    }
+
+    /* Without a separate bar, tint only the bottom of the workspace paper.
+       This adds no overlay and never changes the input or its hit region. */
+    #root .agy-shell:not(:has(.agy-inset-shell > :is(footer, [role="contentinfo"], [data-main-content-footer])))
+    [data-main-content-body]:not(
+        [data-main-content-body] *,
+        :has(:is(footer, [role="contentinfo"], [data-main-content-footer]):not(
+            :is(dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [popover]) *))
+    ) {
+        background-image: linear-gradient(var(--lp-footer-fill), var(--lp-footer-fill)) !important;
+        background-size: 100% min(4%, 32px) !important;
+        background-position: center bottom !important;
+        background-repeat: no-repeat !important;
+    }
+}
+
+/* Text-only leaves prevent inherited foreground colors from reaching
+   currentColor icons, code highlighting and nested controls. */
+@scope (:root[data-lumapane]:not(:has(.onboarding-shell)) body:has(> canvas#lumapane-wall[data-lp-ink])) to (
+    dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"],
+    [role="menu"], [role="menuitem"], [role="listbox"], [role="tooltip"], [role="status"],
+    [data-composer-request-card], [data-auto-review-denied],
+    [aria-invalid="true"], [aria-disabled="true"], :disabled, .warning, .error, .text-warning, .text-destructive,
+    a, [role="link"], button, [role="button"], [role="img"], svg, picture, img, video, canvas,
+    pre, code, kbd, samp, mark, .token, .hljs, .shiki, .monaco-editor, .cm-editor, .CodeMirror, .katex
+) {
+    #root .agy-shell :is(
+        [data-main-content-body], [data-main-content-header], [data-main-content-footer],
+        .bg-sidebar[role="navigation"], .surface-composer-card
+    ) :where(
+        p, div, span, li, dt, dd, th, td, blockquote, h1, h2, h3, h4, h5, h6, em, strong, b, i, small, label,
+        [contenteditable="true"], [contenteditable="plaintext-only"], textarea,
+        input:not([type]), input[type="text"], input[type="search"]
+    ):not(:has(> :not(br))) {
+        color: var(--lp-ink) !important;
+    }
 }

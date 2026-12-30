@@ -1,5 +1,5 @@
 // Runs in one private Javascript world. Only the returned function is kept by
-// the wallpaper host. It accepts numeric appearance options and JPEG bytes.
+// the wallpaper host. It accepts bounded appearance options and JPEG bytes.
 // It never looks at a conversation, account, input, history or app state.
 (() => {
     "use strict";
@@ -82,15 +82,22 @@
         return read === value.length ? compressed.subarray(0, written) : null;
     }
     function tune(p) {
-        const [shade,main,panel,bubble,blur,fit,composer=bubble,topbar=38,tools=56] = p;
-        if (![shade,main,panel,bubble,composer,topbar,tools].every(v => Number.isInteger(v) && v >= 0 && v <= 100)
+        if (!Array.isArray(p) || p.length < 6 || p.length > 11) return 0;
+        const [shade,main,panel,bubble,blur,fit,composer=bubble,topbar=38,tools=56,footer=0,ink=""] = p;
+        if (![shade,main,panel,bubble,composer,topbar,tools,footer].every(v => Number.isInteger(v) && v >= 0 && v <= 100)
             || !Number.isInteger(blur) || blur < 0 || blur > 16 ||
+            typeof ink !== "string" || (ink !== "" && (ink.length !== 7 || !/^#[0-9a-f]{6}$/i.test(ink))) ||
             !["cover","contain","fill"].includes(fit)) return 0;
+        // Gate both optional rules on our own node. With no color or footer
+        // selected the application keeps its original cascade and inheritance.
+        canvas.toggleAttribute("data-lp-ink", ink !== "");
+        canvas.toggleAttribute("data-lp-footer", footer > 0);
         style.textContent = css + "\n:root[data-lumapane]{" +
             "--lp-dim:" + shade + "%;--lp-main:" + main + "%;--lp-panel:" + panel +
             "%;--lp-bubble:" + bubble + "%;--lp-composer:" + composer + "%;--lp-topbar:" + topbar +
-            "%;--lp-tools:" + tools + "%;--lp-blur:" + blur + "px;--lp-bleed:" + (fit==="cover" ? 2*blur : 0) +
-            "px;--lp-fit:" + fit + "}";
+            "%;--lp-tools:" + tools + "%;--lp-footer:" + footer + "%;--lp-blur:" + blur +
+            "px;--lp-bleed:" + (fit==="cover" ? 2*blur : 0) + "px;--lp-fit:" + fit +
+            (ink ? ";--lp-ink:" + ink : "") + "}";
         return 1;
     }
     return async function render(kind, value) {

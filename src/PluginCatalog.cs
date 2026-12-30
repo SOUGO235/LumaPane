@@ -18,7 +18,7 @@ namespace LumaPane
         private const int ImageBudget = 700 * 1024; // leaves room for JSON, titles and escaping
         private static readonly PreviewCache Previews = new PreviewCache();
         private static readonly string[] Actions = { "library", "status", "apply", "opacity", "lighting", "base",
-            "surface", "palette", "audio", "quality", "clear", "pause", "resume", "open", "favorite" };
+            "surface", "appearance", "palette", "audio", "quality", "clear", "pause", "resume", "open", "favorite" };
         private static readonly string[] SurfaceFields = { "shade", "area", "sidebar", "bubble", "blur",
             "fps", "composer", "topbar", "toolsOpacity" };
         private static readonly string[] RegionFields = { "regionSide", "regionTop", "regionBottom" };
@@ -75,6 +75,15 @@ namespace LumaPane
             if (!Actions.Contains(action)) return "操作无效。";
             string target = Text(request, "target", host);
             if (target != host && target != "terminal") return "只能控制当前客户端或手动绑定的终端。";
+            if (action == "appearance")
+            {
+                object value;
+                string mode = Text(request, "appearanceMode", null);
+                return target == host && request.Count == 6 && request.ContainsKey("target") &&
+                    Revision(Text(request, "id", null)) && (mode != "surface" || SurfaceTarget(host, target)) &&
+                    request.TryGetValue("value", out value) && Appearance.Valid(mode, Text(request, "field", null), value)
+                    ? "" : "请指定当前客户端和壁纸，每次只调一项有效的分区或文字颜色设置。";
+            }
             if (action == "audio" || action == "quality")
             {
                 // Playback settings are independent of the selected wallpaper and appearance mode.
@@ -249,8 +258,15 @@ namespace LumaPane
                 { "darkBase", profile.DarkBase }, { "baseAllowed", target != "terminal" && profile.BaseAllowed },
                 { "page", 0 }, { "pages", 1 }, { "total", available.Count }
             };
-            // Only full, authorized desktop profiles advertise this optional
-            // group. Desktop consent, the mode switch and geometry stay local.
+            // Appearance is scoped to this host. A pending page is not a
+            // connection and no appearance control can confer permission.
+            if (target == host && current != null && (!(profile.PageOnly || profile.PageLayer) ||
+                (profile.PageLayer && SurfaceTarget(host, target))))
+            {
+                result["appearance"] = Appearance.Snapshot(profile, Appearance.Mode(profile));
+                result["overlayHidden"] = profile.OverlayHidden;
+            }
+            // Keep the original three values for older underlay panels.
             if (target == host && profile.BaseAllowed && profile.BaseRegions && !profile.PageOnly && !profile.PageLayer)
             {
                 result["regionSide"] = Math.Max(0, Math.Min(100, profile.RegionSide));

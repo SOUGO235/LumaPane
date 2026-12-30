@@ -22,11 +22,20 @@ CLI 和 IDE 提供文字提示。缺少内嵌界面支持时，`open_lumapane` �
 
 **全局画质上限** 可选 720p、1080p（新配置默认）、1440p 或 4K。自动平衡默认开启，三端共用所选上限。持续高负载时可临时降档，有足够余量后逐档恢复。切档会重新加载动态壁纸。在桌面伴侣的 **客户端插件 → 播放与窗口** 关闭自动平衡后，可用 **全局渲染精度** 固定档位。 动态页面分层仅在实际渲染为 4K 时传送 3840 × 2160 帧，其他档位传送 1280 × 720 帧。
 
-### 显示方式与限制
+### 分区和客户端文字颜色
 
-- **兼容模式**支持常规启动。普通和浅色增强无需捕获客户端画面。GPU **壁纸打底**会处理整个客户端窗口，终端不可用。
-  - **分区打底**需先在桌面伴侣中为 Antigravity 授权 **壁纸打底** 并勾选 **分区调节**。刷新 MCP 面板，选择壁纸，用四个滑块分别调节主区、侧栏、顶部栏和输入区的底色不透明度（0%–100%）。正在播放的壁纸即时更新，其他壁纸可先预调再应用。只有桌面伴侣能管理授权、开关分区或流畅打底、修改区域边界。若分区后仍只能调主区，请一并更新桌面伴侣和插件。
-- **页面分层**需先保存工作并从托盘完全退出 Antigravity，再在 LumaPane 中点 **分层启动**。进入主工作区后刷新面板，分别调整遮罩、会话区、侧栏、顶部栏、输入框和壁纸柔化。引导页不接收壁纸。当前没有独立的消息气泡控件。帧率上限可选 15、24、30、45 或 60 fps，默认 30，实际帧率受壁纸源和设备性能限制。
+点 **浏览本机壁纸**，选中 Antigravity 当前已应用的壁纸。新控件只编辑本客户端，终端目标不可用。若控件缺失，请同步更新桌面伴侣和插件，再刷新面板。
+
+- **普通 / 浅色增强** 无需捕获客户端画面。打开 **分区调节** 后，各区独立调节壁纸不透明度（0%–85%），数值越高壁纸越明显。
+- **壁纸打底** 需先在桌面伴侣为 Antigravity 单独授权并启用。此模式在本机 GPU 处理整个客户端窗口，不保存或上传捕获画面。打开 **分区调节** 后，各区调整底色不透明度（0%–100%），数值越低壁纸越明显。处理敏感内容前请关闭打底。
+
+两种方式都可分别调节主区、侧栏、顶部栏、输入框、底栏和右栏。在 **分区边界** 按窗口比例对齐。左右栏占满全高，右栏默认宽 0%，调宽后才可见。输入框居中，宽度和高度可调，两侧归主区。
+
+在 **客户端文字颜色** 里点预设色，或用拾色器选色、输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。普通和浅色增强只保存选择。已授权的打底可给近中性文字着色，颜色相近的图标也可能变化。打底全部区域设为 100% 时不显示自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。
+
+### 页面分层（实验）
+
+保存工作并从托盘彻底退出 Antigravity。在桌面伴侣点 **分层启动** 并确认，进入主工作区后刷新面板。可分别调整遮罩、会话区、侧栏、顶部栏、输入框、**底栏底色** 和壁纸柔化。引导页不接收壁纸。Antigravity 分层没有独立的消息气泡和右栏控件。帧率上限可选 15、24、30、45 或 60 fps，默认 30，实际帧率取决于壁纸源和设备。
 
 分层通过匿名调试管道向页面添加临时样式并传送壁纸图像。调试接口有能力访问会话，插件无法自行连接。LumaPane 核对主程序签名和本机页面端口归属。若同一安装目录的 `language_server.exe` 无法验证 Google 签名且你不确定原因，请保留默认的 **否**。选择 **改用兼容模式** 可恢复窗口合成。详见[安全与隐私](../../SECURITY.md#zh-cn)。
 
@@ -56,11 +65,20 @@ Expand **Wallpaper Engine 播放** (Playback). **音量** (Volume, 0–100%) and
 
 **全局画质上限** (Quality limit) offers 720p, 1080p (default for new configurations), 1440p and 4K. Automatic balancing is on by default. All clients share the selected limit. Sustained GPU load can temporarily reduce quality. Resolution returns in steps once capacity is available. Tier changes reload live wallpapers. Turn off balancing under **客户端插件 → 播放与窗口** in the companion to lock the resolution with **全局渲染精度**. Live page layers send 3840 × 2160 frames only when rendering at 4K and 1280 × 720 at other resolutions.
 
-### Display options and limits
+### Regions and client text color
 
-- **Compatibility mode** works after a normal launch. Standard mode and light theme enhancement require no client capture. GPU **underlay** processes the entire client window and is unavailable for terminals.
-  - **Underlay regions** require granting Antigravity access for **壁纸打底** and enabling **分区调节** in the companion. Refresh the MCP panel and choose a wallpaper. Use the four sliders to adjust the main area, sidebar, top bar and input area independently from 0% to 100%. Adjust the playing wallpaper live or set values for a different wallpaper before applying it. Only the companion can manage access, toggle region controls or smooth underlay, and change region boundaries. If you still see only the main area after enabling regions, update both the companion and the plugin.
-- **Page layers** require saving your work, quitting Antigravity completely from the tray and selecting **分层启动** (Launch with page layers) in LumaPane. Enter the main workspace and refresh the panel to adjust the shade, conversation background, sidebar, top bar, composer and wallpaper blur separately. Onboarding pages receive no wallpaper. There is no separate message bubble control. Choose a cap of 15, 24, 30, 45 or 60 fps. The default is 30. The source and device limit the actual frame rate.
+Select **浏览本机壁纸** (Browse local wallpapers) and choose the wallpaper currently applied to Antigravity. The new controls edit this client directly and are unavailable for terminal targets. If missing, update the companion and plugin, then refresh the panel.
+
+- **Standard mode and light enhancement** require no client capture. Enable **分区调节** (Regions) to adjust wallpaper opacity independently from 0% to 85%. Higher values show more wallpaper.
+- **Underlay** requires separate approval for Antigravity in the companion. Enable **壁纸打底** (Underlay) there. The local GPU processes the entire client window without saving or uploading captured frames. Enable **分区调节** to adjust each region’s background opacity from 0% to 100%. Lower values show more wallpaper. Disable underlay before handling sensitive content.
+
+Both modes support the main area, sidebar, top bar, composer, bottom bar and right panel. Under **分区边界** (Region boundaries), align them by window proportions. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. The centered composer has adjustable width and height. Its margins belong to the main area.
+
+For **客户端文字颜色** (Client text color), select a preset. To use a custom color, choose one with the picker or enter a `#RRGGBB` value such as `#E6EDF3`, then click **应用** (Apply). Select **恢复默认** (Restore default) to clear the color. Standard mode and light enhancement only save the choice. An authorized underlay tints near-neutral text and may affect similar icons. Setting all background opacities to 100% also hides the tint. Page layers style body text in supported areas and skip code, links and buttons.
+
+### Experimental page layers
+
+Save your work and quit Antigravity completely from the tray. In the companion, select **分层启动** (Launch with page layers) and confirm. Enter the main workspace and refresh the panel. Adjust the shade, conversation area, sidebar, top bar, composer, **底栏底色** (Bottom bar background) and wallpaper blur independently. Onboarding pages receive no wallpaper. Antigravity page layers have no separate bubble or right panel controls. Choose a cap of 15, 24, 30, 45 or 60 fps. The default is 30. The source and device limit the actual frame rate.
 
 Page layers use an anonymous debugging pipe to add temporary styles and send wallpaper images to the page. The debugging interface can access session content. The plugin cannot initiate this connection. LumaPane checks the main executable's signature and ownership of the local page port. If the Google signature on the same installation's `language_server.exe` cannot be verified and you are unsure why, keep the default **No**. Select **改用兼容模式** (Switch to compatibility mode) to restore window compositing. See [Security and privacy](../../SECURITY.md#en).
 

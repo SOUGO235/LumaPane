@@ -10,6 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, "../src/CodexLayer.js"), "ut
 
 async function exercise(ag) {
     const attributes = new Map();
+    const nodes = {};
     let workspace = true, decoded = 0, drawn = 0, closed = 0, finish = null;
     const document = {
         hidden: false, visibilityState: "visible",
@@ -30,9 +31,17 @@ async function exercise(ag) {
             assert.equal(selector, ag ? "#root .agy-shell .agy-inset-shell" : "#root [data-app-shell-frame]");
             return ag || workspace ? {} : null;
         },
-        createElement: tag => ({
+        createElement: tag => nodes[tag] = ({
             style: {}, sheet: tag === "style" ? {} : null,
             setAttribute() {}, remove() { this.isConnected = false; },
+            toggleAttribute(key, value) {
+                assert.equal(tag, "canvas");
+                if (key === "data-lp-ink") this.customColor = value;
+                else {
+                    assert.equal(key, "data-lp-footer");
+                    this.customFooter = value;
+                }
+            },
             getContext: () => ({ drawImage() { drawn++; } })
         })
     };
@@ -59,7 +68,34 @@ async function exercise(ag) {
     });
     const packet = "/9j/"; // Only a marker. The mock never parses a real image.
     assert.equal(await render(1, "fixture"), 1);
-    assert.equal(await render(2, [28, 18, 56, 54, 3, "cover"]), 1);
+    const legacy = [28, 18, 56, 54, 3, "cover"];
+    const zones = [...legacy, 27, 45, 73];
+    assert.equal(await render(2, legacy), 1);
+    assert.match(nodes.style.textContent, /--lp-composer:54%;.*--lp-footer:0%;/);
+    assert.equal(nodes.canvas.customColor, false);
+    assert.equal(nodes.canvas.customFooter, false);
+    assert.equal(await render(2, [...zones, 81, "#a0B2ff"]), 1);
+    const themed = nodes.style.textContent;
+    assert.match(themed, /--lp-composer:27%;.*--lp-footer:81%;.*--lp-ink:#a0B2ff}/);
+    assert.equal(nodes.canvas.customColor, true);
+    for (const color of ["red", "#fff", "#ff00ff00", " #112233", "#112233\n", "#00XX00",
+        "#123456}*{display:none", "var(--accent)", null, false, 123456, ["#abcdef"]]) {
+        assert.equal(await render(2, [...zones, 30, color]), 0);
+    }
+    for (const footer of [-1, 101, 13.5, "8", null, NaN])
+        assert.equal(await render(2, [...zones, footer, ""]), 0);
+    assert.equal(await render(2, [...zones, 8, "", "extra"]), 0);
+    assert.equal(await render(2, null), 0);
+    assert.equal(nodes.style.textContent, themed, "invalid options changed the stylesheet");
+    assert.equal(nodes.canvas.customColor, true);
+    assert.equal(nodes.canvas.customFooter, true);
+    assert.equal(await render(2, [...zones, 100, ""]), 1);
+    assert.equal(nodes.canvas.customColor, false);
+    assert.doesNotMatch(nodes.style.textContent, /--lp-ink:/);
+    assert.match(nodes.style.textContent, /--lp-footer:100%;/);
+    assert.equal(await render(2, zones), 1);
+    assert.match(nodes.style.textContent, /--lp-footer:0%;/);
+    assert.equal(nodes.canvas.customFooter, false);
     assert.equal(await render(6), 2);
     document.hidden = true;
     assert.equal(await render(6), 3);
@@ -96,7 +132,7 @@ async function exercise(ag) {
         assert.equal(await render(6), 2);
     }
     assert.deepEqual([decoded, drawn, closed], [3, 2, 3]);
-    console.log("PASS", ag ? "Antigravity" : "Codex", "hidden, decode race, restore and cleanup");
+    console.log("PASS", ag ? "Antigravity" : "Codex", "appearance, hidden, decode race, restore and cleanup");
 }
 
 exercise(false).then(() => exercise(true)).catch(error => {

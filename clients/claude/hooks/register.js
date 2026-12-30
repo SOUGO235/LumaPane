@@ -9,6 +9,18 @@ const GLASS = { 0: '0%', 20: '20%', 42: '42%', 70: '70%', 100: '100%' }
 const glowValues = area => area === 'glass' ? GLASS : BUBBLES
 const BASE_AREAS = { panelOpacity: '主区', regionSide: '侧栏', regionTop: '顶部栏', regionBottom: '输入区' }
 const REGION_KEYS = ['regionSide', 'regionTop', 'regionBottom']
+const OVERLAY_AREAS = { side: '侧栏', top: '顶部栏', input: '输入框' }
+const EXTRA_AREAS = { footer: '底栏', tools: '右栏' }
+const BOUNDS = {
+  sidePercent: ['侧栏宽度', 0, 70], topPercent: ['顶部栏高度', 0, 25],
+  inputPercent: ['输入框高度', 0, 45], footerPercent: ['底栏高度', 0, 15],
+  inputWidth: ['输入框宽度', 20, 100], toolsPercent: ['右栏宽度', 0, 45]
+}
+const TEXT_COLORS = {
+  '#202124': '墨黑', '#FFFFFF': '纯白', '#FFEBC2': '暖杏', '#A5D8FF': '浅蓝',
+  '#98E6C3': '薄荷', '#8B2948': '莓红', '#2354A4': '深蓝'
+}
+const validColor = text => typeof text === 'string' && /^#[0-9a-fA-F]{6}$/.test(text)
 const TARGETS = { claude: 'Claude 桌面', terminal: '终端窗口' }
 const KINDS = { all: '全部', desktop: '桌面在用', star: '我的收藏', scene: '场景', video: '视频', web: '网页', preset: '预设' }
 const FITS = { cover: '填满', contain: '完整', stretch: '拉伸' }
@@ -20,7 +32,8 @@ const defaultOpacity = target => target === 'claude' ? 36 : 18
 const validOpacity = text => /^[0-9]{1,2}$/.test(text) && Number(text) <= 85
 const validPanel = text => /^(?:[0-9]{1,2}|100)$/.test(text)
 const playbackAction = action => action === 'audio' || action === 'quality'
-const adjusting = action => playbackAction(action) || action === 'opacity' || action === 'lighting' || action === 'base'
+const adjusting = action => playbackAction(action) || action === 'opacity' || action === 'lighting' ||
+  action === 'base' || action === 'appearance'
 const completeRegions = value => REGION_KEYS.every(key => Number.isInteger(value[key]) && validPanel(value[key]))
 const regionalValues = value => ({
   regionSide: value.regionSide, regionTop: value.regionTop, regionBottom: value.regionBottom
@@ -31,8 +44,8 @@ const baseSettings = value => ({
   darkBase: value.darkBase === true,
   ...(value.baseAllowed === true && value.baseRegions === true && completeRegions(value) ? regionalValues(value) : {})
 })
-// Region geometry and grants belong to the desktop companion. Only send the
-// three extra opacities as a complete group on an enabled, supported underlay.
+// The legacy base command still requires all three original regions as a group.
+// Never attach geometry, text color or permissions to a base or apply request.
 function baseRequest(state, base) {
   if (state.target !== 'claude' || !state.baseAllowed) return {}
   return {
@@ -54,12 +67,30 @@ const safeText = (text, fallback) => {
 }
 const options = map => Object.keys(map).map(value => ({ value, label: map[value] }))
 
+// Only a complete snapshot for this active Claude window enables live edits.
+// A page-layer response or an unconfirmed base grant is never a capability.
+function appearanceFor(target, result) {
+  const a = result.appearance
+  if (target !== 'claude' || result.enabled !== true || !validId(result.active) ||
+      !a || a.version !== 1 || typeof a.zones !== 'boolean' ||
+      (a.textColor !== '' && !validColor(a.textColor))) return null
+  if (a.mode === 'base') {
+    if (result.baseAllowed !== true || result.baseMode !== true || result.baseRegions !== a.zones ||
+        (a.zones && !completeRegions(result))) return null
+  } else if (a.mode !== 'overlay' || result.baseMode === true) return null
+  const valid = a.mode === 'overlay' ? validOpacity : validPanel
+  if (!['main', 'side', 'top', 'input', 'footer', 'tools'].every(key => Number.isInteger(a[key]) && valid(a[key]))) return null
+  if (!Object.keys(BOUNDS).every(key => Number.isInteger(a[key]) && a[key] >= BOUNDS[key][1] &&
+      a[key] <= BOUNDS[key][2])) return null
+  return a
+}
+
 function initial(target) {
   return {
     target, query: '', kind: 'all', page: 0, pages: 1, total: 0,
     selected: '', items: [], active: '', enabled: false, paused: false, icon: '', preview: null,
     engine: false, ready: false, busy: false, notice: '', error: false,
-    playback: null, volumeDraft: null,
+    playback: null, volumeDraft: null, appearance: null, appearanceField: '', overlayHidden: false,
     strength: defaultOpacity(target), savedOpacity: defaultOpacity(target), draft: null,
     lightBoost: false, savedBoost: false, queuedBoost: null,
     baseAllowed: false, baseRegions: false, baseHidden: false,
@@ -127,6 +158,12 @@ function update(state, result, action, loadSettings) {
   state.enabled = result.enabled === true
   state.paused = result.paused === true
   state.still = result.still === true
+  const appearance = appearanceFor(state.target, result)
+  if (!appearance?.zones || appearance.mode !== state.appearance?.mode || result.active !== state.active) {
+    state.appearanceField = ''
+  }
+  state.appearance = appearance
+  state.overlayHidden = result.overlayHidden === true
   state.active = validId(result.active) ? result.active : ''
   // Consent belongs to the host. Absence or revocation removes all live base controls.
   const wasAllowed = state.baseAllowed, wasRegional = state.baseRegions
@@ -326,11 +363,24 @@ async function run($, surface, request, loadSettings = false) {
     const result = await send($, request)
     if (!result.ok) {
       if (playback && result.playbackSupported === false) readPlayback(state, result, true)
+      if (request.action === 'appearance') state.appearance = null
       state.notice = safeText(result.message, '操作未完成，请重试。')
       state.error = true
       return
     }
     if (playback) {
+      // A mixer confirmation can arrive after a grant, mode or project changed.
+      // Preserve the existing drafts only while the editor still belongs here.
+      if (state.appearance) {
+        const next = appearanceFor(state.target, result)
+        if (!next || result.active !== state.active || next.mode !== state.appearance.mode ||
+            next.zones !== state.appearance.zones) {
+          state.appearance = null
+          if (typeof result.enabled === 'boolean' && typeof result.baseAllowed === 'boolean') {
+            update(state, result, request.action, false)
+          }
+        } else state.appearance = next
+      }
       readPlayback(state, result, request.action === 'audio')
       if (!state.playback) {
         state.notice = '未收到有效的播放设置，请刷新面板。'
@@ -338,6 +388,12 @@ async function run($, surface, request, loadSettings = false) {
         return
       }
     } else update(state, result, request.action, loadSettings)
+    if (request.action === 'appearance' && (state.active !== request.id ||
+        state.appearance?.mode !== request.appearanceMode)) {
+      state.notice = '壁纸或显示模式已变化，请刷新面板。'
+      state.error = true
+      return
+    }
     state.notice = request.action === 'resume' && !state.paused
       ? '已解除全部暂停。' : safeText(result.message, '')
     // A click during an opacity request waits for the authoritative active ID.
@@ -361,6 +417,7 @@ async function run($, surface, request, loadSettings = false) {
       update(state, page, 'library', false)
     }
   } catch {
+    if (request.action === 'appearance') state.appearance = null
     state.error = true
     state.notice = saved ? '收藏已更改，请刷新壁纸库。' : '无法连接 LumaPane，请刷新或重新安装插件。'
   } finally {
@@ -482,7 +539,8 @@ export function register(on) {
       key: 'close', label: '关闭', role: 'dismiss', plain: true, dimColor: true,
       onPress: () => $.ui.close({ id: PANE })
     })
-    const hidden = state.savedBase.baseMode ? state.baseHidden : state.savedOpacity === 0
+    const hidden = state.savedBase.baseMode ? state.baseHidden :
+      state.appearance?.zones ? state.overlayHidden : state.savedOpacity === 0
     const selection = !state.enabled ? '未选择' : hidden ? '已隐藏' : state.still ? '已选静态封面' : '已选择'
     const name = state.paused ? '全部已暂停' : selection
     if (e.props.placement === 'widget') return row([accent('LumaPane'), muted(TARGETS[state.target] + ' · ' + name)])
@@ -604,6 +662,7 @@ export function register(on) {
           if (state.selected !== item.id || current) state.base = state.savedBase
           if (!state.base.baseMode || !completeRegions(state.base)) state.baseArea = 'panelOpacity'
           state.selected = item.id
+          state.appearanceField = ''
           state.preview = null
           state.draft = null
           state.panelDraft = null
@@ -689,6 +748,8 @@ export function register(on) {
       content.push(row([title(shorten(selected.title, 32)), button('favorite', selected.favorite ? '取消收藏' : '收藏',
         () => run($, surface, { action: 'favorite', target: state.target, id: selected.id }), { plain: true })]))
       const active = state.enabled && selected.id === state.active
+      const appearance = active && desktopClient ? state.appearance : null
+      const overlayZones = appearance?.mode === 'overlay' && appearance.zones
       const adjustable = selected.canPlay || active
       const change = patch => { Object.assign(state, patch); report($, '') }
       const invalidOpacity = () => report($, '壁纸不透明度需为 0 至 85 的整数。', true)
@@ -757,7 +818,7 @@ export function register(on) {
             option(45, '45%'), option(100, state.baseRegions ? '100% ' + BASE_AREAS[area] + '原色' : '100% 原界面')]
           baseControls.push(panel, width < 48
             ? column([row(choices.slice(0, 2)), row(choices.slice(2))]) : row(choices))
-          if (state.baseRegions) {
+          if (state.baseRegions && !appearance) {
             baseControls.push(row([
               muted(regions ? '区域边界请在桌面版调整。' : '其他区域请在 LumaPane 桌面版调节。'),
               button('open-regions', '打开桌面版', () => run($, surface, { action: 'open', target: 'claude' }))
@@ -788,7 +849,8 @@ export function register(on) {
           return commit(Math.min(85, Math.max(0, value + amount)))
         }
         const strength = Input({
-          key: 'strength', label: '壁纸不透明度 (%)', value: state.draft ?? String(state.strength),
+          key: 'strength', label: overlayZones ? '主区壁纸不透明度 (%)' : '壁纸不透明度 (%)',
+          value: state.draft ?? String(state.strength),
           submitLabel: active ? '更新' : '预调',
           onInput: text => { if (!state.busy) state.draft = text.slice(0, 3) },
           onSubmit: commit
@@ -800,7 +862,9 @@ export function register(on) {
           row([strength, button('less', '− 2', () => adjust(-2)), button('more', '+ 2', () => adjust(2))]),
           width < 48 ? column([row(presets.slice(0, 2)), row(presets.slice(2))]) : row(presets)
         ]))
-        if (state.strength === 0) content.push(muted(active ? '壁纸已隐藏，渲染资源已释放。' : '设为 0% 后将隐藏壁纸并释放渲染资源。'))
+        if (state.strength === 0 && (!active || !state.appearance?.zones || state.overlayHidden)) {
+          content.push(muted(active ? '壁纸已隐藏，渲染资源已释放。' : '设为 0% 后将隐藏壁纸并释放渲染资源。'))
+        }
         if (state.strength > 40) content.push(muted('不透明度超过 40%，窗口中的小字可能变淡。'))
         const toggleLighting = () => {
           if (state.selected !== selected.id) return
@@ -819,6 +883,78 @@ export function register(on) {
           row([Button({ key: 'lighting', label: '浅色增强 · ' + lighting, onPress: toggleLighting })]),
           muted('适合白色界面，帮助保持深色文字清晰。可能增加 GPU 占用，不支持时回到普通叠加。')
         ]))
+      }
+      if (appearance) {
+        const { mode, zones } = appearance
+        const current = () => !state.busy && state.appearance === appearance && state.target === 'claude' &&
+          state.enabled && state.selected === selected.id && state.active === selected.id &&
+          (mode !== 'base' || (state.baseAllowed && state.savedBase.baseMode))
+        const edit = (field, value) => {
+          if (!current() || appearance[field] === value) return
+          return run($, surface, {
+            action: 'appearance', target: 'claude', id: selected.id, appearanceMode: mode, field, value
+          })
+        }
+        const section = [
+          row([button('zones', '分区调节 · ' + (zones ? '开' : '关'), () => edit('zones', !zones)),
+            muted(mode === 'base' ? '界面底色不透明度' : '壁纸不透明度 · 无需捕获')])
+        ]
+        if (zones) {
+          // The original base picker already handles the sidebar, header and input.
+          const areas = overlayZones ? { ...OVERLAY_AREAS, ...EXTRA_AREAS } : EXTRA_AREAS
+          const fields = {}
+          for (const key of Object.keys(areas)) fields[key] = areas[key] + '不透明度'
+          for (const key of Object.keys(BOUNDS)) fields[key] = BOUNDS[key][0]
+          const cursor = state.appearanceField
+          const field = has(fields, cursor) ? cursor : Object.keys(areas)[0]
+          const [, min, max] = BOUNDS[field] || ['', 0, overlayZones ? 85 : 100]
+          const picker = Select({
+            key: 'appearanceField', label: '分区参数', options: options(fields), value: field,
+            onSelect: value => {
+              if (current() && has(fields, value) && value !== field) change({ appearanceField: value })
+            }
+          })
+          const amount = Input({
+            key: 'appearance-' + field, label: min + '–' + max + '%',
+            value: String(appearance[field]), submitLabel: '更新',
+            onSubmit: text => {
+              if (!current() || state.appearanceField !== cursor) return
+              if (!validPanel(text) || Number(text) < min || Number(text) > max) {
+                return report($, fields[field] + '需为 ' + min + ' 至 ' + max + ' 的整数。', true)
+              }
+              return edit(field, Number(text))
+            }
+          })
+          section.push(row(Object.keys(areas).map(key => (key === field ? accent : muted)(
+            areas[key] + ' ' + appearance[key] + '%'))))
+          section.push(width < 54 ? column([picker, amount]) : row([picker, amount]))
+          if (field === 'inputWidth') section.push(muted('输入框在两栏之间居中，两侧沿用主区。'))
+          else if (field === 'tools' || field === 'toolsPercent' || field === 'sidePercent') {
+            section.push(muted('右栏宽度为 0 时关闭。左右两栏总宽不超过 90%。'))
+          } else section.push(muted('边界按窗口比例估算。高度或栏宽为 0 时关闭该区。'))
+        }
+        const color = appearance.textColor.toUpperCase()
+        const choices = has(TEXT_COLORS, color) ? TEXT_COLORS : {
+          current: color ? '自定义' : '默认', ...TEXT_COLORS
+        }
+        const presets = Select({
+          key: 'textPreset', label: '文字预设', options: options(choices),
+          value: has(TEXT_COLORS, color) ? color : 'current',
+          onSelect: value => { if (has(TEXT_COLORS, value)) return edit('textColor', value) }
+        })
+        const hex = Input({
+          key: 'textColor', label: '文字色 #RRGGBB', value: color, placeholder: '#202124', submitLabel: '应用',
+          onSubmit: text => {
+            if (!current()) return
+            if (!validColor(text)) return report($, '请输入 #RRGGBB 格式的颜色，例如 #2354A4。', true)
+            return edit('textColor', text.toUpperCase())
+          }
+        })
+        section.push(accent('Claude 客户端文字颜色'),
+          row([presets, button('resetTextColor', '恢复默认', () => edit('textColor', ''), { plain: true })]),
+          hex, muted(mode === 'overlay' ? '普通模式仅保存选色。Claude 需单独授权并开启壁纸打底才会着色。' :
+            state.baseHidden ? '壁纸打底已隐藏，文字暂不着色。' : '仅调整接近灰色的文字，部分同色图标也可能变色。'))
+        content.push(column(section))
       }
       if (adjustable && !active) content.push(muted('当前为预调值，确认应用后生效。'))
       if (selected.canPlay) {

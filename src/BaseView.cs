@@ -6,8 +6,8 @@ using System.Runtime.InteropServices;
 namespace LumaPane
 {
     // Only the GPU sees the selected client's surface. The output contains
-    // wallpaper colors and a coverage mask. No desktop capture, CPU staging
-    // surface, OCR, image encoding or transport is involved.
+    // wallpaper colors, optional user-selected ink and a coverage mask. No
+    // desktop capture, CPU staging, OCR, image encoding or transport is involved.
     internal sealed class BaseView : IDisposable
     {
         private readonly IntPtr destination;
@@ -23,6 +23,8 @@ namespace LumaPane
         private Size expected;
         private Rectangle lastWallpaper, lastClient;
         private BaseRegionLayout lastRegions;
+        private string parsedColor;
+        private int textArgb;
         private bool dark;
         private int lastFrame, lastSoftness;
         private long waiting;
@@ -59,7 +61,8 @@ namespace LumaPane
 
         internal BaseView(IntPtr hwnd, TargetWindow window, Profile permission, LightLayer source)
         {
-            if (hwnd == IntPtr.Zero || source == null || permission == null || !permission.UseBase ||
+            if (hwnd == IntPtr.Zero || source == null || permission == null ||
+                !permission.Enabled || !permission.UseBase || permission.Hidden ||
                 window == null || !PluginApi.Host(window.App) || !Targets.CanMask(window))
                 throw new InvalidOperationException("未授权此客户端，或窗口身份未通过验证。");
             destination = hwnd;
@@ -67,7 +70,7 @@ namespace LumaPane
             profile = permission;
             layer = source;
             mask = WallpaperFrames.ForMask(window.Handle, layer.Gpu.Device, MaskRate);
-            if (!Targets.Alive(window) || !permission.UseBase)
+            if (!Targets.Alive(window) || !permission.Enabled || !permission.UseBase || permission.Hidden)
             {
                 Dispose();
                 throw new InvalidOperationException("目标已关闭或授权已撤销。");
@@ -138,6 +141,13 @@ namespace LumaPane
             }
             if (position.Width <= 0 || position.Height <= 0 || !frame.Contains(position)) return false;
             var clientCrop = new Rectangle(position.X - frame.X, position.Y - frame.Y, position.Width, position.Height);
+            if (parsedColor != profile.TextColor)
+            {
+                string hex = Appearance.Color(profile.TextColor);
+                textArgb = String.IsNullOrEmpty(hex) ? 0 :
+                    unchecked((int)0xff000000) | Convert.ToInt32(hex.Substring(1), 16);
+                parsedColor = profile.TextColor;
+            }
             BaseRegionLayout regions = default(BaseRegionLayout);
             if (profile.BaseRegions)
             {
@@ -147,7 +157,16 @@ namespace LumaPane
                 if (!frame.Contains(client) || !client.Contains(position)) return false;
                 client.Offset(-frame.X, -frame.Y);
                 regions = new BaseRegionLayout(client, profile.PanelOpacity, profile.RegionSide,
-                    profile.RegionTop, profile.RegionBottom, profile.SidePercent, profile.TopPercent, profile.BottomPercent);
+                    profile.RegionTop, profile.RegionBottom, profile.SidePercent, profile.TopPercent, profile.BottomPercent,
+                    profile.RegionFooter, profile.RegionTools, profile.FooterPercent, profile.InputWidth,
+                    profile.ToolsPercent, textArgb);
+            }
+            else if (textArgb != 0)
+            {
+                // DWM now leaves the tint at full strength. Apply the original
+                // panel opacity only to the wallpaper, with all edges disabled.
+                regions = new BaseRegionLayout(clientCrop, profile.PanelOpacity, 100, 100, 100,
+                    0, 0, 0, textArgb: textArgb);
             }
             bool reusable = output != null && retained != IntPtr.Zero && imageSize == frame.Size &&
                 mask.FrameSize == imageSize && viewSize == position.Size && lastClient == clientCrop &&

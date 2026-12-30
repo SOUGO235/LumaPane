@@ -5,8 +5,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Effects;
 
 namespace LumaPane
 {
@@ -29,7 +27,7 @@ namespace LumaPane
                 bool hidden=Profile.Hidden;
                 Profile.Shade=28; Profile.Area=18; Profile.Sidebar=56; Profile.Topbar=38;
                 if (AppId=="codex") { Profile.ToolsOpacity=56; Profile.Bubble=54; }
-                Profile.Composer=54; Profile.Blur=3;
+                Profile.Composer=54; Profile.Footer=0; Profile.Blur=3;
                 Profile.PageFps=30;
                 DisplayBase();
                 Retune(hidden);
@@ -58,6 +56,7 @@ namespace LumaPane
             AddLayer("Bubble", "用户气泡底色", (p,n) => p.Bubble=n);
             AddLayer("Composer", "输入框底色", (p,n) => p.Composer=n);
             AddLayer("Blur", "壁纸柔化", (p,n) => p.Blur=n);
+            AddLayer("Footer", "底栏底色", null);
         }
 
         private bool SupportsLayer(string name)
@@ -67,7 +66,7 @@ namespace LumaPane
 
         private void AddLayer(string name, string caption, Action<Profile,int> update)
         {
-            var list=Get<StackPanel>("LayerLevels");
+            var list=Get<StackPanel>(name=="Footer" ? "LayerFooterOptions" : "LayerLevels");
             bool blur=name=="Blur";
             var group = new DockPanel { Name="Layer"+name+"Heading", Margin=new Thickness(0,2,0,0) };
             var value = new TextBlock { Name="Layer"+name+"Value", Foreground=Paint("#345AD9"), FontWeight=FontWeights.SemiBold };
@@ -87,6 +86,12 @@ namespace LumaPane
                 if (suppress || !Profile.PageOnly || !SupportsLayer(name)) return;
                 bool hidden=Profile.Hidden;
                 int n=(int)Math.Round(e.NewValue);
+                if (name=="Footer")
+                {
+                    if (previewMode==0) previewMode=2;
+                    SetAppearance(AppId, "surface", "footer", n);
+                    return;
+                }
                 update(Profile,n);
                 value.Text=n + (blur?" px":"%");
                 Retune(hidden);
@@ -159,6 +164,7 @@ namespace LumaPane
             ShowLayer("Topbar", Profile.Topbar);
             ShowLayer("Bubble", Profile.Bubble);
             ShowLayer("Composer", Profile.Composer);
+            ShowLayer("Footer", Profile.Footer);
             ShowLayer("Blur", Profile.Blur);
             if (previewMode==0) previewMode=2;
         }
@@ -229,71 +235,6 @@ namespace LumaPane
             Save();
             Indicate();
             Notify(normal?"已切回兼容模式。":"页面样式已移除，已保留壁纸和分层设置。");
-        }
-
-        private void PreviewFill(string name, string color, int opacity)
-        {
-            var fill=Get<Border>(name);
-            fill.Background=Paint(color);
-            fill.Opacity=opacity/100.0;
-        }
-
-        private void PreviewRegions(Grid demo, bool light)
-        {
-            // The left column owns the full height. The other three zones
-            // share the remainder, with the two outer rows measured in %.
-            var p=Profile;
-            demo.ColumnDefinitions[0].Width=new GridLength(p.SidePercent,GridUnitType.Star);
-            demo.ColumnDefinitions[1].Width=new GridLength(100-p.SidePercent,GridUnitType.Star);
-            demo.RowDefinitions[0].Height=new GridLength(p.TopPercent,GridUnitType.Star);
-            demo.RowDefinitions[1].Height=new GridLength(100-p.TopPercent-p.BottomPercent,GridUnitType.Star);
-            demo.RowDefinitions[2].Height=new GridLength(p.BottomPercent,GridUnitType.Star);
-            string color=light?"#F2F3F5":"#171A21";
-            PreviewFill("RegionSideFill", color, p.RegionSide);
-            PreviewFill("RegionTopFill", color, p.RegionTop);
-            PreviewFill("RegionCenterFill", color, p.PanelOpacity);
-            PreviewFill("RegionBottomFill", color, p.RegionBottom);
-        }
-
-        private void LayerPreview(bool page, bool useBase, bool light)
-        {
-            var a=Get<Border>("DemoArt");
-            var demo=Get<Grid>("LayerDemo");
-            var sample=Get<Panel>("Sample");
-            demo.Visibility=page?Visibility.Visible:Visibility.Collapsed;
-            var regions=Get<Grid>("RegionDemo");
-            bool split=useBase && Profile.BaseRegions;
-            regions.Visibility=split?Visibility.Visible:Visibility.Collapsed;
-            if (split)
-            {
-                sample.Visibility=Visibility.Collapsed;
-                PreviewRegions(regions,light);
-            }
-            Panel.SetZIndex(sample,page||useBase?2:0);
-            bool tools=page && SupportsLayer("Tools");
-            sample.Margin=page?new Thickness(62,10,tools?57:13,8):new Thickness(18,20,16,14);
-            Text("SampleTitle").Margin=new Thickness(0,page?14:19,0,0);
-            Text("SampleBody").Margin=new Thickness(0,page?3:7,0,0);
-            int blur=page?Profile.Blur:useBase?Profile.Softness:0;
-            var effect=a.Effect as BlurEffect;
-            if (blur==0) a.Effect=null;
-            else if (effect==null || effect.Radius!=blur)
-                a.Effect=new BlurEffect { Radius=blur, RenderingBias=RenderingBias.Performance };
-            if (!page) return;
-            string fill=light?"#FFFFFF":"#131519";
-            PreviewFill("LayerSide", fill, Profile.Sidebar);
-            PreviewFill("LayerCenter", fill, Profile.Area);
-            Get<Grid>("LayerTools").Visibility=tools?Visibility.Visible:Visibility.Collapsed;
-            Get<Border>("LayerCenter").CornerRadius=new CornerRadius(0,0,tools?0:12,0);
-            if (tools) PreviewFill("LayerToolsFill", fill, Profile.ToolsOpacity);
-            PreviewFill("LayerTopbar", fill, Profile.Topbar);
-            string panel=light?"F4F6F8":"1A1B21";
-            var bubble=Get<Border>("LayerBubble");
-            bubble.Visibility=AppId=="codex"?Visibility.Visible:Visibility.Collapsed;
-            bubble.Background=Paint(String.Format("#{0:X2}", (Profile.Bubble*255+50)/100) + panel);
-            Get<Border>("LayerInput").Background=Paint(String.Format("#{0:X2}", (Profile.Composer*255+50)/100) + panel);
-            Get<Border>("LayerLine").Background=Paint(light?"#77373C4B":"#95EDEDF2");
-            Text("LayerIcon").Foreground=Text("LayerPlus").Foreground=Paint(light?"#343946":"#DCE1E8");
         }
     }
 }

@@ -286,7 +286,8 @@ namespace LumaPane
             Values = new object[] { Limit(p.Shade,100), Limit(p.Area,100), Limit(p.Sidebar,100),
                 Limit(p.Bubble,100), Limit(p.Blur,16),
                 p.Fit=="stretch" ? "fill" : p.Fit=="contain" ? "contain" : "cover",
-                Limit(p.Composer, 100), Limit(p.Topbar, 100), Limit(p.ToolsOpacity, 100) };
+                Limit(p.Composer, 100), Limit(p.Topbar, 100), Limit(p.ToolsOpacity, 100),
+                Limit(p.Footer, 100), Appearance.Color(p.TextColor) };
             Key = String.Join("|", Values);
         }
         private static int Limit(int v,int max) { return Math.Min(max, Math.Max(0,v)); }

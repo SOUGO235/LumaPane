@@ -33,6 +33,7 @@ namespace LumaPane.Tests
                 PageSettings(Path.Combine(root, "layers.json"));
                 PageFrameRates(Path.Combine(root, "fps.json"));
                 RegionSettings(Path.Combine(root, "regions.json"));
+                AppearanceTests.RoundTrip(Path.Combine(root, "appearance.json"));
                 RegionVisibility();
                 RevocationProtection(Path.Combine(root, "revocation.json"));
                 RepeatedDenials(Path.Combine(root, "repeated.json"));
@@ -390,20 +391,34 @@ namespace LumaPane.Tests
             }
             p.BaseRegions = true;
             // Each bit is an area. The main panel is always present, even with all edge regions enabled.
-            for (int edges = 0; edges < 8; edges++)
-            for (int translucent = 0; translucent < 16; translucent++)
+            for (int edges = 0; edges < 32; edges++)
+            for (int translucent = 0; translucent < 64; translucent++)
             {
                 p.SidePercent = (edges & 1) == 0 ? 0 : 70;
                 p.TopPercent = (edges & 2) == 0 ? 0 : 25;
                 p.BottomPercent = (edges & 4) == 0 ? 0 : 45;
+                p.FooterPercent = (edges & 8) == 0 ? 0 : 15;
+                p.ToolsPercent = (edges & 16) == 0 ? 0 : 20;
                 p.RegionSide = (translucent & 1) == 0 ? 100 : 99;
                 p.RegionTop = (translucent & 2) == 0 ? 100 : 0;
                 p.RegionBottom = (translucent & 4) == 0 ? 100 : 54;
-                p.PanelOpacity = (translucent & 8) == 0 ? 100 : 99;
-                bool visible = ((edges | 8) & translucent) != 0;
+                p.RegionFooter = (translucent & 8) == 0 ? 100 : 33;
+                p.RegionTools = (translucent & 16) == 0 ? 100 : 1;
+                p.PanelOpacity = (translucent & 32) == 0 ? 100 : 99;
+                bool visible = ((edges | 32) & translucent) != 0;
                 Require(p.BaseStrength == (visible ? 100 : 0) && p.Hidden == !visible,
                     "region visibility for " + edges + "/" + translucent);
+                p.OverlaySide = 100 - p.RegionSide;
+                p.OverlayTop = Math.Min(85, 100 - p.RegionTop);
+                p.OverlayBottom = 100 - p.RegionBottom;
+                p.OverlayFooter = 100 - p.RegionFooter;
+                p.OverlayTools = Math.Min(85, 100 - p.RegionTools);
+                p.Strength = 100 - p.PanelOpacity;
+                p.OverlayRegions = true;
+                Require(p.OverlayHidden == !visible, "overlay visibility for " + edges + "/" + translucent);
             }
+            p.Strength = 0;
+            p.OverlayRegions = false;
             p.BaseMode = false;
             Require(p.Hidden, "regions overrode zero overlay strength");
             p.BaseMode = p.PageOnly = true;

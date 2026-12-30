@@ -1,6 +1,5 @@
 using System;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 
 namespace LumaPane
@@ -111,100 +110,6 @@ namespace LumaPane
                 if (!isolated && Profile.Enabled && !settings.Paused) manager.Reconcile();
                 Changed();
             };
-            Box("BaseRegions").Click += (s, e) =>
-            {
-                if (suppress || !PluginApi.Host(AppId) || !Profile.UseBase) return;
-                bool hidden = Profile.Hidden;
-                Profile.BaseRegions = Box("BaseRegions").IsChecked == true;
-                DisplayBase();
-                RetuneRegions(hidden);
-            };
-            AddRegion("RegionSide", "侧栏底色", 100, (p, n) => p.RegionSide = n);
-            AddRegion("RegionTop", "顶部栏底色", 100, (p, n) => p.RegionTop = n);
-            AddRegion("RegionBottom", "输入区底色", 100, (p, n) => p.RegionBottom = n);
-            AddRegion("SidePercent", "侧栏宽度", 70, (p, n) => p.SidePercent = n);
-            AddRegion("TopPercent", "顶部栏高度", 25, (p, n) => p.TopPercent = n);
-            AddRegion("BottomPercent", "输入区高度", 45, (p, n) => p.BottomPercent = n);
-            var demo = Get<Grid>("RegionDemo");
-            demo.SizeChanged += (s, e) =>
-                demo.Clip = new System.Windows.Media.RectangleGeometry(new Rect(e.NewSize), 12, 12);
-            foreach (string region in new[] { "RegionSide", "RegionTop", "RegionBottom" })
-            {
-                var label = Get<Viewbox>(region + "Label");
-                Get<Border>(region + "Fill").SizeChanged += (s, e) =>
-                    label.Visibility = e.NewSize.Width >= 20 && e.NewSize.Height >= 11 ? Visibility.Visible : Visibility.Collapsed;
-            }
-            Btn("RegionReset").Click += (s, e) =>
-            {
-                if (suppress || !Profile.UseBase || !Profile.BaseRegions) return;
-                bool hidden = Profile.Hidden;
-                Profile.PanelOpacity = 20;
-                Profile.RegionSide = 56; Profile.RegionTop = 38; Profile.RegionBottom = 54;
-                Profile.SidePercent = 24; Profile.TopPercent = 8; Profile.BottomPercent = 18;
-                DisplayBase();
-                RetuneRegions(hidden);
-            };
-        }
-
-        private void AddRegion(string name, string caption, int max, Action<Profile, int> update)
-        {
-            var row = new DockPanel { Margin = new Thickness(0, 1, 0, 3) };
-            var value = new TextBlock { Name = name + "Level", Foreground = Paint("#345AD9"),
-                FontWeight = FontWeights.SemiBold, Width = 44, TextAlignment = TextAlignment.Right };
-            var slider = new Slider { Name = name, Maximum = max, Minimum = 0, SmallChange = 1,
-                LargeChange = 5, IsSnapToTickEnabled = true };
-            AutomationProperties.SetName(slider, caption);
-            Window.RegisterName(value.Name, value);
-            Window.RegisterName(slider.Name, slider);
-            DockPanel.SetDock(value, Dock.Right);
-            row.Children.Add(value);
-            row.Children.Add(new TextBlock { Text = caption, Width = 76, FontSize = 12.5 });
-            row.Children.Add(slider);
-            Get<Panel>(max == 100 ? "RegionLevels" : "RegionSizes").Children.Add(row);
-            slider.ValueChanged += (s, e) =>
-            {
-                if (suppress || !Profile.UseBase || !Profile.BaseRegions) return;
-                bool hidden = Profile.Hidden;
-                int n = (int)Math.Round(e.NewValue);
-                update(Profile, n);
-                value.Text = n + "%";
-                RetuneRegions(hidden);
-            };
-        }
-
-        private void RetuneRegions(bool wasHidden)
-        {
-            previewMode = Profile.DarkBase ? 2 : 1;
-            RefreshBase(Profile, wasHidden != Profile.Hidden);
-            DrawPreview();
-            Indicate();
-        }
-
-        private void ShowRegion(string name, int value)
-        {
-            Get<Slider>(name).Value = value;
-            Text(name + "Level").Text = value + "%";
-        }
-
-        private void DisplayRegions(bool on)
-        {
-            bool split = on && Profile.BaseRegions;
-            Box("BaseRegions").IsChecked = Profile.BaseRegions;
-            Get<Panel>("RegionOptions").Visibility = split ? Visibility.Visible : Visibility.Collapsed;
-            var bounds = Get<Expander>("RegionBounds");
-            if (!split || !Equals(bounds.Tag, AppId)) bounds.IsExpanded = false;
-            bounds.Tag = AppId;
-            string caption = split ? "主区底色不透明度" : "界面底色不透明度";
-            Text("PanelCaption").Text = caption;
-            AutomationProperties.SetName(Get<Slider>("PanelOpacity"), caption);
-            Btn("Solid").ToolTip = split ? "完全保留主区底色，其他区域不变" : "完全保留原界面，释放壁纸资源";
-            Btn("Bare").ToolTip = split ? "主区空白处显示完整壁纸" : "空白区域显示完整壁纸";
-            ShowRegion("RegionSide", Profile.RegionSide);
-            ShowRegion("RegionTop", Profile.RegionTop);
-            ShowRegion("RegionBottom", Profile.RegionBottom);
-            ShowRegion("SidePercent", Profile.SidePercent);
-            ShowRegion("TopPercent", Profile.TopPercent);
-            ShowRegion("BottomPercent", Profile.BottomPercent);
         }
 
         private void SetPanelPreset(int value)
@@ -257,12 +162,12 @@ namespace LumaPane
                 Box("FastBase").IsChecked = Profile.FastBase;
                 Get<Slider>("PanelOpacity").Value = Profile.PanelOpacity;
                 Get<Slider>("Softness").Value = Profile.Softness;
-                DisplayRegions(on);
                 Get<StackPanel>("BaseOptions").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
                 Get<StackPanel>("OverlayOptions").Visibility = on ? Visibility.Collapsed : Visibility.Visible;
                 Get<DockPanel>("LightRow").Visibility = on ? Visibility.Collapsed : Visibility.Visible;
                 if (on) previewMode = Profile.DarkBase ? 2 : 1;
                 DisplayLayer();
+                RefreshAppearance();
             }
             finally { suppress = prior; }
         }

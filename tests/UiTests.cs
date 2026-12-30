@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
@@ -208,15 +209,51 @@ namespace LumaPane.Tests
             CheckBlur(w, profile.Softness);
         }
 
-        private static readonly string[] RegionNames =
-            { "RegionSide", "RegionTop", "RegionBottom", "SidePercent", "TopPercent", "BottomPercent" };
+        // The first five opacity fields pair with the next five dimensions.
+        private static readonly string[] RegionNames = {
+            "RegionSide", "RegionTop", "RegionBottom", "RegionFooter", "RegionTools",
+            "SidePercent", "TopPercent", "BottomPercent", "FooterPercent", "ToolsPercent", "InputWidth" };
+        private static readonly string[] OverlayNames = RegionNames.Select(n => "Overlay" + n.Replace("Region", "")).ToArray();
+        private const int ZoneCount = 5;
+
+        private static void CheckRegionDemo(Window w, Profile p, int main, int[] values, bool overlay)
+        {
+            var demo = (Grid)w.FindName("RegionDemo");
+            Require(demo.IsVisible && !((Grid)w.FindName("LayerDemo")).IsVisible &&
+                ((Border)w.FindName("DemoArt")).Opacity == 1 && demo.ColumnDefinitions.Count == 5 &&
+                demo.RowDefinitions.Count == 4, "region preview structure");
+            double right = Math.Min(90 - p.SidePercent, p.ToolsPercent);
+            double middle = 100 - p.SidePercent - right;
+            double input = middle * p.InputWidth / 100.0, pad = (middle - input) / 2;
+            double[] widths = { p.SidePercent, pad, input, pad, right };
+            int[] heights = { p.TopPercent, 100 - p.TopPercent - p.BottomPercent - p.FooterPercent,
+                p.BottomPercent, p.FooterPercent };
+            for (int i = 0; i < widths.Length; i++)
+                Require(Math.Abs(demo.ColumnDefinitions[i].Width.Value - widths[i]) < 1e-6, "region preview column " + i);
+            for (int i = 0; i < heights.Length; i++)
+                Require(demo.RowDefinitions[i].Height.Value == heights[i], "region preview row " + i);
+            var fills = RegionNames.Take(ZoneCount).Concat(new[] { "RegionCenter", "RegionInputLeft", "RegionInputRight" });
+            int index = 0;
+            foreach (string key in fills)
+            {
+                var fill = (Border)w.FindName(key + "Fill");
+                int opacity = index < ZoneCount ? values[index] : main;
+                if (overlay && p.LightBoost) opacity = LightTone.Weight(opacity);
+                Require(Math.Abs(fill.Opacity - (overlay ? 100 - opacity : opacity) / 100.0) < 1e-8,
+                    "independent preview fill " + key);
+                if (key == "RegionSide" || key == "RegionTools")
+                    Require(Grid.GetRowSpan(fill) == 4, key + " must span the footer too");
+                index++;
+            }
+        }
 
         private static void CheckRegions(Window w, Profile p, int main, int[] values)
         {
-            bool hidden = main == 100 && Enumerable.Range(0, 3).All(i => values[i] == 100 || values[i + 3] == 0);
+            bool hidden = main == 100 && Enumerable.Range(0, ZoneCount).All(i => values[i] == 100 || values[i + ZoneCount] == 0);
             Require(p.UseBase && p.BaseRegions && p.PanelOpacity == main && p.Hidden == hidden &&
-                new[] { p.RegionSide, p.RegionTop, p.RegionBottom, p.SidePercent, p.TopPercent, p.BottomPercent }
-                    .SequenceEqual(values), "independent base regions");
+                new[] { p.RegionSide, p.RegionTop, p.RegionBottom, p.RegionFooter, p.RegionTools, p.SidePercent,
+                    p.TopPercent, p.BottomPercent, p.FooterPercent, p.ToolsPercent, p.InputWidth }.SequenceEqual(values),
+                "independent base regions");
             Require(((CheckBox)w.FindName("BaseRegions")).IsChecked == true &&
                 ((Panel)w.FindName("RegionOptions")).IsVisible && ((TextBlock)w.FindName("PanelCaption")).Text == "主区底色不透明度" &&
                 AutomationProperties.GetName((Slider)w.FindName("PanelOpacity")) == "主区底色不透明度" &&
@@ -227,16 +264,7 @@ namespace LumaPane.Tests
             for (int i = 0; i < values.Length; i++)
                 Require(((Slider)w.FindName(RegionNames[i])).Value == values[i] &&
                     ((TextBlock)w.FindName(RegionNames[i] + "Level")).Text == values[i] + "%", "region slider " + i);
-            var demo = (Grid)w.FindName("RegionDemo");
-            Require(demo.IsVisible && !((Grid)w.FindName("LayerDemo")).IsVisible &&
-                ((Border)w.FindName("DemoArt")).Opacity == 1 && demo.ColumnDefinitions[0].Width.Value == values[3] &&
-                demo.RowDefinitions[0].Height.Value == values[4] && demo.RowDefinitions[2].Height.Value == values[5] &&
-                demo.RowDefinitions[1].Height.Value == 100 - values[4] - values[5] &&
-                Grid.GetRowSpan((Border)w.FindName("RegionSideFill")) == 3, "region preview geometry");
-            var fills = new[] { "RegionSideFill", "RegionTopFill", "RegionBottomFill", "RegionCenterFill" };
-            for (int i = 0; i < fills.Length; i++)
-                Require(Math.Abs(((Border)w.FindName(fills[i])).Opacity - (i == 3 ? main : values[i]) / 100.0) < 1e-8,
-                    "region preview fill " + i);
+            CheckRegionDemo(w, p, main, values, false);
             CheckBlur(w, p.Softness);
         }
 
@@ -248,7 +276,8 @@ namespace LumaPane.Tests
             var split = (CheckBox)w.FindName("BaseRegions");
             var bounds = (Expander)w.FindName("RegionBounds");
             var sliders = RegionNames.Select(name => (Slider)w.FindName(name)).ToArray();
-            int[] defaults = { 56, 38, 54, 24, 8, 18 }, limits = { 100, 100, 100, 70, 25, 45 };
+            int[] defaults = { 56, 38, 54, 54, 56, 24, 8, 18, 4, 0, 100 };
+            int[] limits = { 100, 100, 100, 100, 100, 70, 25, 45, 15, 45, 100 };
             var current = (int[])defaults.Clone();
             Require(!p.BaseRegions && split.IsChecked == false && !bounds.IsVisible &&
                 !((Grid)w.FindName("RegionDemo")).IsVisible, "regions should start off");
@@ -258,27 +287,28 @@ namespace LumaPane.Tests
             bounds.IsExpanded = true;
             for (int i = 0; i < sliders.Length; i++)
             {
-                Require(sliders[i].Minimum == 0 && sliders[i].Maximum == limits[i] && sliders[i].IsSnapToTickEnabled &&
+                int min = RegionNames[i] == "InputWidth" ? 20 : 0;
+                Require(sliders[i].Minimum == min && sliders[i].Maximum == limits[i] && sliders[i].IsSnapToTickEnabled &&
                     sliders[i].TickFrequency == 1 && !String.IsNullOrWhiteSpace(AutomationProperties.GetName(sliders[i])),
                     "region range " + i);
                 foreach (int value in new[] { -1, limits[i] + 1, limits[i] / 2 })
                 {
                     sliders[i].Value = value;
-                    current[i] = Math.Max(0, Math.Min(limits[i], value));
+                    current[i] = Math.Max(min, Math.Min(limits[i], value));
                     CheckRegions(w, p, 45, current);
                 }
             }
             Click((Button)w.FindName("Solid"));
             CheckRegions(w, p, 100, current);
-            for (int i = 0; i < 3; i++) sliders[i].Value = current[i] = 100;
+            for (int i = 0; i < ZoneCount; i++) sliders[i].Value = current[i] = 100;
             CheckRegions(w, p, 100, current);
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < ZoneCount; i++)
             {
                 sliders[i].Value = current[i] = 0;
                 CheckRegions(w, p, 100, current);
-                sliders[i + 3].Value = current[i + 3] = 0;
+                sliders[i + ZoneCount].Value = current[i + ZoneCount] = 0;
                 CheckRegions(w, p, 100, current);
-                sliders[i + 3].Value = current[i + 3] = 1;
+                sliders[i + ZoneCount].Value = current[i + ZoneCount] = 1;
                 CheckRegions(w, p, 100, current);
                 sliders[i].Value = current[i] = 100;
             }
@@ -318,6 +348,234 @@ namespace LumaPane.Tests
             SetCheck(split, false);
             Click((Button)w.FindName("SoftGlass"));
             CheckPanel(w, p, 45, true);
+        }
+
+        private static void CheckReachable(ScrollViewer scroll, FrameworkElement control, double minWidth)
+        {
+            scroll.UpdateLayout();
+            control.BringIntoView();
+            scroll.UpdateLayout();
+            var origin = control.TranslatePoint(new Point(), scroll);
+            Require(control.IsVisible && control.ActualWidth >= minWidth && control.ActualHeight > 0 &&
+                origin.X >= -1 && origin.Y >= -1 && origin.X + control.ActualWidth <= scroll.ViewportWidth + 1 &&
+                origin.Y + control.ActualHeight <= scroll.ViewportHeight + 1, "compact control unreachable " + control.Name);
+        }
+
+        private static void OverlayRegions(Window w, Profile p)
+        {
+            var scroll = (ScrollViewer)w.FindName("InspectorScroll");
+            var main = (Slider)w.FindName("OpacityControl");
+            var zones = (CheckBox)w.FindName("OverlayRegions");
+            var options = (Panel)w.FindName("OverlayRegionOptions");
+            var bounds = (Expander)w.FindName("OverlayRegionBounds");
+            var sliders = OverlayNames.Select(n => (Slider)w.FindName(n)).ToArray();
+            Require(!p.OverlayRegions && !p.BaseAllowed && !p.PageOnly && zones.IsVisible &&
+                !options.IsVisible && !bounds.IsVisible, "ordinary regions must be opt-in");
+            main.Value = 27;
+            SetCheck(zones, true);
+            Require(p.OverlayRegions && options.IsVisible && !bounds.IsExpanded &&
+                sliders.Take(ZoneCount).All(s => s.Value == 27), "first split did not inherit the current opacity");
+            bounds.IsExpanded = true;
+            int[] values = { 11, 22, 33, 44, 55, 24, 8, 18, 12, 25, 65 };
+            int[] limits = { 85, 85, 85, 85, 85, 70, 25, 45, 15, 45, 100 };
+            for (int i = 0; i < sliders.Length; i++)
+            {
+                var s = sliders[i];
+                CheckReachable(scroll, s, 60);
+                Require(s.Minimum == (s.Name == "OverlayInputWidth" ? 20 : 0) && s.Maximum == limits[i] &&
+                    s.IsSnapToTickEnabled && s.TickFrequency == 1 && !String.IsNullOrWhiteSpace(AutomationProperties.GetName(s)),
+                    "ordinary zone bounds " + s.Name);
+                s.Value = values[i];
+                Require(((TextBlock)w.FindName(s.Name + "Level")).Text == values[i] + "%", "ordinary readout " + s.Name);
+            }
+            Require(p.Strength == 27 && new[] { p.OverlaySide, p.OverlayTop, p.OverlayBottom, p.OverlayFooter,
+                p.OverlayTools, p.SidePercent, p.TopPercent, p.BottomPercent, p.FooterPercent, p.ToolsPercent,
+                p.InputWidth }.SequenceEqual(values), "ordinary region controls wrote the wrong fields");
+            CheckRegionDemo(w, p, 27, values, true);
+            sliders[5].Value = 70;
+            Require(p.ToolsPercent == 20 && sliders[9].Value == 20, "side and tool panels consumed the center");
+            sliders[5].Value = values[5];
+            sliders[9].Value = values[9];
+            var boost = (CheckBox)w.FindName("LightBoost");
+            SetCheck(boost, true);
+            CheckRegionDemo(w, p, 27, values, true);
+            SetCheck(boost, false);
+            main.Value = 0;
+            var hint = (TextBlock)w.FindName("HighStrength");
+            Require(!p.Hidden && hint.IsVisible && hint.Text.Contains("可读性"),
+                "zero main opacity hid other ordinary regions or suppressed their contrast warning");
+            foreach (var s in sliders.Take(ZoneCount)) s.Value = 0;
+            Require(p.Hidden && hint.IsVisible && hint.Text.Contains("隐藏"),
+                "fully transparent ordinary regions kept the wallpaper alive");
+            for (int i = 0; i < ZoneCount; i++)
+            {
+                sliders[i].Value = 86;
+                Require(sliders[i].Value == 85 && !p.Hidden, "ordinary opacity ceiling or visibility " + i);
+                sliders[i + ZoneCount].Value = 0;
+                Require(p.Hidden && hint.Text.Contains("隐藏"), "zero-size ordinary region kept the wallpaper alive " + i);
+                sliders[i + ZoneCount].Value = values[i + ZoneCount];
+                sliders[i].Value = 0;
+            }
+            sliders[3].Value = 44;
+            SetCheck(zones, false);
+            Require(p.Hidden && !bounds.IsExpanded && !options.IsVisible, "disabled regions kept overriding main opacity");
+            sliders[3].Value = 77;
+            SetCheck(zones, true);
+            Require(!p.Hidden && p.OverlayFooter == 44 && sliders[3].Value == 44, "hidden edit changed the saved footer");
+            Click((Button)w.FindName("OverlayRegionReset"));
+            Require(p.Strength == 18 && sliders.Select(s => (int)s.Value).SequenceEqual(
+                new[] { 18, 18, 18, 18, 18, 24, 8, 18, 4, 0, 100 }), "ordinary zone reset");
+            sliders[2].Value = 31;
+            sliders[3].Value = 46;
+            ((Expander)w.FindName("OverlayRegionBounds")).IsExpanded = true;
+            sliders[10].Value = 68;
+            Require(!p.BaseAllowed && !p.PageLayer && !p.PageOnly && !p.Enabled, "ordinary tuning granted access");
+        }
+
+        private static Color SampleColor(Window w, string name)
+        {
+            return ((SolidColorBrush)((TextBlock)w.FindName(name)).Foreground).Color;
+        }
+
+        private static void ColorKey(TextBox editor, Key key)
+        {
+            // Route a local WPF event without activating the window or injecting OS input.
+            var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(editor), 0, key)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            editor.RaiseEvent(e);
+            Require(e.Handled, "unhandled client color key " + key);
+        }
+
+        private static void ClientAppearance(Window w, Preferences config)
+        {
+            var apps = ((Panel)w.FindName("NavApps")).Children;
+            var p = config.Profiles["codex"];
+            OverlayRegions(w, p);
+            var colors = (Panel)w.FindName("ClientColors");
+            var hex = (TextBox)w.FindName("ClientHex");
+            var apply = (Button)w.FindName("ClientColorApply");
+            var reset = (Button)w.FindName("ClientColorReset");
+            var error = (TextBlock)w.FindName("ClientColorError");
+            var hint = (TextBlock)w.FindName("ClientColorHint");
+            var presets = ((Panel)w.FindName("ClientColorPresets")).Children.OfType<Button>().ToArray();
+            var scroll = (ScrollViewer)w.FindName("InspectorScroll");
+            var editorBrush = hex.Foreground;
+            Require(colors.IsVisible && p.TextColor == "" && hex.Text == "" && presets.Length > 0 && hint.IsVisible &&
+                hint.Text.Contains("授权") && hint.Text.Contains("打底") && hint.Text.Contains("分层"), "ordinary color disclosure");
+            CheckReachable(scroll, hex, 52);
+            // Only inspect the native picker button. Opening a modal OS dialog would break isolation.
+            foreach (var button in new[] { apply, reset, (Button)w.FindName("ClientColorPick") }.Concat(presets))
+                CheckReachable(scroll, button, 14);
+            Click(presets[0]);
+            Require(p.TextColor.Length == 7 && hex.Text == p.TextColor, "preset did not select a client color");
+            string preset = p.TextColor;
+            foreach (string invalid in new[] { "#BAD", "#12QQFF", "ABCDEF" })
+            {
+                hex.Text = invalid;
+                Click(apply);
+                Require(error.IsVisible && p.TextColor == preset, "invalid color changed the saved client color");
+            }
+            hex.Text = "#ab10c3";
+            Require(p.TextColor == preset, "typing without applying saved a color");
+            ColorKey(hex, Key.Escape);
+            Require(p.TextColor == preset && hex.Text == preset && !error.IsVisible, "Escape did not discard the color draft");
+            hex.Text = "#ab10c3";
+            ColorKey(hex, Key.Enter);
+            var custom = Color.FromRgb(0xAB, 0x10, 0xC3);
+            Require(!error.IsVisible && p.TextColor == "#AB10C3" && hex.Text == p.TextColor && hex.Foreground == editorBrush &&
+                !p.BaseAllowed && !p.UseBase && !p.PageOnly && !p.PageLayer && SampleColor(w, "RegionSampleText") != custom,
+                "ordinary color must be normalized, saved and inactive without permission");
+            SetCheck((CheckBox)w.FindName("BaseMode"), true);
+            Require(!p.UseBase && !p.BaseAllowed && p.TextColor == "#AB10C3", "a saved color bypassed base consent");
+            hex.Text = "#112233";
+            ((Slider)w.FindName("OverlaySide")).Value = 37;
+            Require(hex.Text == "#112233" && p.TextColor == "#AB10C3", "region change committed or lost an unfinished draft");
+            Click((Button)apps[0]);
+            Require(hex.Text == "" && config.Profiles["claude"].TextColor == "" && !hint.Text.Contains("分层") &&
+                ((CheckBox)w.FindName("OverlayRegions")).IsChecked == false, "draft or split followed a client switch");
+            var claude = config.Profiles["claude"];
+            SetCheck((CheckBox)w.FindName("OverlayRegions"), true);
+            Require(claude.OverlayFooter == claude.Strength && claude.OverlayBottom == claude.Strength,
+                "Claude split ignored this client's existing opacity");
+            Click((Button)w.FindName("OverlayRegionReset"));
+            Require(claude.Strength == 18 && claude.OverlayFooter == 18 && claude.InputWidth == 100 &&
+                p.InputWidth == 68 && p.OverlayFooter == 46, "resetting Claude overwrote Codex appearance");
+            hex.Text = preset.ToLowerInvariant();
+            Click(apply);
+            Require(config.Profiles["claude"].TextColor == preset, "applying a typed color failed on Claude");
+            Click((Button)apps[1]);
+            Require(hex.Text == "" && config.Profiles["antigravity"].TextColor == "", "Claude color leaked to Antigravity");
+            Click((Button)((Panel)w.FindName("NavTerminal")).Children[0]);
+            var split = (CheckBox)w.FindName("OverlayRegions");
+            Require(!colors.IsVisible && !split.IsVisible && !((Slider)w.FindName("LayerFooterControl")).IsVisible,
+                "terminal exposed client-only tuning");
+            hex.Text = "#FF3344";
+            apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            split.IsChecked = true;
+            split.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            ((Slider)w.FindName("OverlayFooter")).Value = 71;
+            Require(config.Profiles["terminal"].TextColor == "" && !config.Profiles["terminal"].OverlayRegions &&
+                !config.Profiles["terminal"].BaseAllowed, "hidden client events edited terminal settings");
+
+            // In-memory grants only. Switching modes must preserve this client's color and separate opacities.
+            p.BaseAllowed = true;
+            Click((Button)apps[2]);
+            Require(hex.Text == "#AB10C3" && split.IsChecked == true && p.OverlayFooter == 46,
+                "Codex did not restore saved color and regions");
+            SetCheck((CheckBox)w.FindName("BaseMode"), true);
+            if (!p.BaseRegions) SetCheck((CheckBox)w.FindName("BaseRegions"), true);
+            Require(!split.IsVisible && ((Slider)w.FindName("InputWidth")).Value == 68 &&
+                SampleColor(w, "RegionSampleText") == custom, "base preview missed shared color or input bounds");
+            ((Slider)w.FindName("RegionBottom")).Value = 74;
+            ((Slider)w.FindName("RegionFooter")).Value = 91;
+            ((Slider)w.FindName("OverlayFooter")).Value = 8;
+            Require(p.RegionBottom == 74 && p.RegionFooter == 91 && p.OverlayBottom == 31 && p.OverlayFooter == 46,
+                "base and ordinary input or footer values were linked");
+            SetCheck((CheckBox)w.FindName("BaseRegions"), false);
+            Click((Button)w.FindName("Solid"));
+            Require(p.Hidden && p.TextColor == "#AB10C3" && SampleColor(w, "SampleTitle") != custom,
+                "fully opaque base kept painting text");
+            Click((Button)w.FindName("ClearGlass"));
+            Require(!p.Hidden && SampleColor(w, "SampleTitle") == custom, "base color did not return with the wallpaper");
+            SetCheck((CheckBox)w.FindName("BaseRegions"), true);
+            Click((Button)w.FindName("RevokeBase"));
+            Require(!p.BaseAllowed && !p.UseBase && SampleColor(w, "RegionSampleText") != custom &&
+                hex.Text == "#AB10C3", "revoking base did not suspend the tint and keep the saved color");
+
+            p.PageOnly = true;
+            Click((Button)apps[2]);
+            var footer = (Slider)w.FindName("LayerFooterControl");
+            CheckReachable(scroll, footer, 120);
+            Require(!p.PageLayer && !split.IsVisible && footer.Minimum == 0 && footer.Maximum == 100 &&
+                footer.Value == 0 && SampleColor(w, "SampleTitle") == custom && SampleColor(w, "SampleBody") == custom,
+                "disconnected page preview lost client color or inherited another mode's footer");
+            var composer = (Slider)w.FindName("LayerComposerControl");
+            composer.Value = 27;
+            footer.Value = 83;
+            Require(p.Footer == 83 && p.Composer == 27 && !p.PageLayer && p.OverlayFooter == 46 && p.RegionFooter == 91 &&
+                ((TextBlock)w.FindName("LayerFooterValue")).Text == "83%" && ((Border)w.FindName("LayerFooter")).IsVisible &&
+                Math.Abs(((Border)w.FindName("LayerFooter")).Opacity - .83) < 1e-8,
+                "page footer edit changed another area or connected the page");
+            w.UpdateLayout();
+            var input = (Border)w.FindName("LayerInput");
+            var strip = (Border)w.FindName("LayerFooter");
+            Require(strip.ActualHeight > 0 && input.TranslatePoint(new Point(), strip).Y + input.ActualHeight <= 1,
+                "compact input and footer overlap");
+            var shade = (Slider)w.FindName("LayerShadeControl");
+            shade.Value = 100;
+            Require(p.Hidden && SampleColor(w, "SampleBody") != custom && p.TextColor == "#AB10C3",
+                "hidden page retained a tint or forgot the selected color");
+            shade.Value = 28;
+            Require(!p.Hidden && SampleColor(w, "SampleBody") == custom && !p.PageLayer,
+                "restoring page opacity failed to restore the preview or opened a connection");
+            Click(reset);
+            Require(hex.Text == "" && p.TextColor == "" && SampleColor(w, "SampleTitle") != custom &&
+                p.Footer == 83 && p.Composer == 27 && !p.PageLayer, "resetting the color changed page tuning");
+            Click((Button)w.FindName("LayerStop"));
+            Require(p.OverlayRegions && p.OverlayFooter == 46 && p.Footer == 83 && p.RegionFooter == 91 &&
+                config.Profiles["claude"].TextColor == preset &&
+                config.Profiles.Values.All(q => !q.Enabled && !q.PageLayer && !q.PageOnly && !q.BaseAllowed),
+                "appearance editing switched wallpaper, granted access or leaked across clients");
         }
 
         private static void BaseControls(Window w, Preferences config)
@@ -600,6 +858,12 @@ namespace LumaPane.Tests
             agDefaults[3] = ag.ToolsOpacity = 17;
             agDefaults[5] = ag.Bubble = 71;
             Click((Button)apps[1]);
+            var footer = (Slider)w.FindName("LayerFooterControl");
+            Require(footer.IsVisible && footer.Value == 0 && !((Border)w.FindName("LayerFooter")).IsVisible,
+                "Antigravity page footer defaults");
+            footer.Value = 67;
+            Require(ag.Footer == 67 && ag.Composer == 54 && codex.Footer == 0 && ((Border)w.FindName("LayerFooter")).IsVisible,
+                "Antigravity footer leaked to Codex or the input");
             Require(AutomationProperties.GetName(sliders[6]) == "输入框底色" && sliders[6].IsVisible &&
                 sliders[5].Visibility == Visibility.Collapsed && levels[10].Visibility == Visibility.Collapsed &&
                 sliders[3].Visibility == Visibility.Collapsed && levels[6].Visibility == Visibility.Collapsed &&
@@ -610,6 +874,8 @@ namespace LumaPane.Tests
             Require(ag.Bubble == 71 && ag.ToolsOpacity == 17, "hidden Antigravity layers changed");
             Click((Button)w.FindName("LayerClassic"));
             CheckLayers(w, ag, agDefaults, true);
+            Require(ag.Footer == 0 && footer.Value == 0 && !((Border)w.FindName("LayerFooter")).IsVisible,
+                "classic preset left an old footer");
             CheckLayerRate(w, ag, 30);
             Click(rates[3]);
             CheckLayerRate(w, ag, 45);
@@ -862,29 +1128,152 @@ namespace LumaPane.Tests
                 var tinyLabels = new[] { "RegionSideLabel", "RegionTopLabel", "RegionBottomLabel" }
                     .Select(name => (Viewbox)w.FindName(name)).ToArray();
                 Require(tinyLabels.All(label => label.IsVisible), "region captions missing");
-                foreach (string name in RegionNames.Skip(3)) ((Slider)w.FindName(name)).Value = 1;
+                foreach (string name in RegionNames.Skip(ZoneCount).Take(ZoneCount)) ((Slider)w.FindName(name)).Value = 1;
                 w.UpdateLayout();
                 Require(tinyLabels.All(label => !label.IsVisible) && regions.Clip is RectangleGeometry,
                     "tiny sections distorted labels or preview corners");
                 Click((Button)w.FindName("RegionReset"));
                 w.UpdateLayout();
                 Require(tinyLabels.All(label => label.IsVisible), "region captions failed to return");
-                foreach (string name in RegionNames)
-                {
-                    var slider = (Slider)w.FindName(name);
-                    slider.BringIntoView();
-                    w.UpdateLayout();
-                    origin = slider.TranslatePoint(new Point(), inspector);
-                    Require(slider.IsVisible && slider.ActualWidth >= 60 && origin.X >= -1 && origin.Y >= -1 &&
-                        origin.Y + slider.ActualHeight <= inspector.ActualHeight + 1 &&
-                        origin.X + slider.ActualWidth <= inspector.ActualWidth + 1, "compact region unreachable " + name);
-                }
+                foreach (string name in RegionNames) CheckReachable(inspector, (Slider)w.FindName(name), 60);
                 Click((Button)w.FindName("RevokeBase"));
+                ClientAppearance(w, config);
                 shell.SetCatalog(new Library());
                 Require(!((Button)w.FindName("Apply")).IsEnabled, "empty state");
                 w.Close();
             }
+            using (var shell = new Shell(new Preferences(), true, true))
+            using (var drawer = new DockDrawer(shell))
+                drawer.CheckAppearanceForTest(Require, Click, SetCheck);
             app.Shutdown();
+        }
+    }
+}
+
+namespace LumaPane
+{
+    // Compiled into the test runner only. Use the detached content tree, never
+    // Open, a target handle, the system theme, or the native picker dialog.
+    internal sealed partial class DockDrawer
+    {
+        private void MeasureForTest(Size size, Action<bool, string> require, params FrameworkElement[] controls)
+        {
+            var root = (FrameworkElement)window.Content;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                root.Measure(size);
+                root.Arrange(new Rect(size));
+                root.UpdateLayout();
+            }
+            require(!IsOpen && CurrentTarget == null && settingsScroll.ViewportHeight > 0 &&
+                (size.Height > 360 || settingsScroll.ScrollableHeight > 0) && applyBtn.ActualHeight > 0 &&
+                applyBtn.TranslatePoint(new Point(), root).Y + applyBtn.ActualHeight <= size.Height + 1,
+                "drawer settings pushed the action row outside the window");
+            foreach (var control in controls)
+            {
+                var left = control.TranslatePoint(new Point(), settingsScroll).X;
+                require(control.Visibility == Visibility.Visible && control.ActualWidth >= 16 &&
+                    control.ActualHeight > 0 && left >= -1 && left + control.ActualWidth <= settingsScroll.ViewportWidth + 1,
+                    "drawer control clipped " + AutomationProperties.GetName(control));
+            }
+        }
+
+        internal void CheckAppearanceForTest(Action<bool, string> require, Action<Button> click, Action<CheckBox, bool> check)
+        {
+            choice = new Wallpaper { Title = "Fixture", Project = @"C:\Fixtures\drawer\project.json", CanPlay = true };
+            var p = shell.Settings.Profiles["codex"];
+            p.Project = choice.Project;
+            p.Enabled = true;
+            app = "codex";
+            ApplyPalette(false);
+            UpdateModeControls();
+            var lightInk = ((SolidColorBrush)clientColorBox.Foreground).Color;
+            require(!p.OverlayRegions && !p.BaseAllowed && p.TextColor == "" && zonesBox.IsChecked == false,
+                "drawer initialization changed appearance");
+            check(zonesBox, true);
+            click(regionButtons["input"]);
+            opacitySlider.Value = 30;
+            click(regionButtons["footer"]);
+            opacitySlider.Value = 46;
+            require(p.OverlayRegions && p.OverlayBottom == 30 && p.OverlayFooter == 46 && p.Strength == 18 &&
+                p.RegionFooter == 54 && p.Footer == 0, "drawer ordinary region writes crossed modes");
+            clientColorBox.Text = "#4fa9c3";
+            RefreshAppearance();
+            require(clientColorBox.Text == "#4fa9c3" && p.TextColor == "", "refresh lost or applied the unfinished drawer color");
+            click(applyColorBtn);
+            require(p.TextColor == "#4FA9C3" && !p.BaseAllowed && !p.PageOnly && !p.PageLayer &&
+                ((SolidColorBrush)clientColorBox.Foreground).Color == lightInk,
+                "drawer color editing changed grants or mode");
+            clientColorBox.Text = "#12GG56";
+            click(applyColorBtn);
+            require(p.TextColor == "#4FA9C3", "drawer accepted an invalid color");
+            click(regionButtons["tools"]);
+            require(zoneHint.Visibility == Visibility.Visible && zoneHint.Text.Contains("0"),
+                "drawer failed to explain the zero-width tool panel");
+            MeasureForTest(new Size(300, 360), require, regionButtons["footer"], regionButtons["tools"],
+                clientColorBox, chooseColorBtn, applyColorBtn, resetColorBtn);
+            var active = choice;
+            choice = new Wallpaper { Title = "Other", Project = @"C:\Fixtures\other\project.json", CanPlay = true };
+            UpdateModeControls();
+            require(colorPanel.Visibility == Visibility.Collapsed && zonePanel.Visibility == Visibility.Collapsed,
+                "drawer exposed active-only appearance for an unapplied wallpaper");
+            clientColorBox.Text = "#ABCDEF";
+            applyColorBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            require(p.TextColor == "#4FA9C3", "a stale drawer event edited the active wallpaper");
+            app = "claude";
+            choice = active;
+            shell.Settings.Profiles[app].Project = choice.Project;
+            shell.Settings.Profiles[app].Enabled = true;
+            UpdateModeControls();
+            require(colorPanel.Visibility == Visibility.Visible && clientColorBox.Text == "" && !colorHint.Text.Contains("分层") &&
+                !shell.Settings.Profiles["claude"].OverlayRegions,
+                "drawer changed clients with an old draft or split");
+            app = "codex";
+            p.BaseAllowed = p.BaseMode = true;
+            ApplyPalette(true);
+            UpdateModeControls();
+            require(((SolidColorBrush)clientColorBox.Foreground).Color != lightInk && clientColorBox.Text == "#4FA9C3",
+                "drawer theme changed the client color or retained the old text brush");
+            check(zonesBox, true);
+            click(regionButtons["footer"]);
+            baseSlider.Value = 79;
+            click(regionButtons["tools"]);
+            baseSlider.Value = 32;
+            require(p.BaseRegions && p.RegionTools == 32 && p.RegionFooter == 79 && p.RegionBottom == 54 &&
+                p.OverlayFooter == 46 && p.PanelOpacity == 20, "drawer base footer and tools were not independent");
+            MeasureForTest(new Size(392, 720), require, baseSlider, regionButtons["input"], clientColorBox);
+            p.BaseAllowed = p.BaseMode = false;
+            p.PageOnly = true;
+            UpdateModeControls();
+            click(moreLayersBtn);
+            layerSliders["footer"].Value = 64;
+            require(!p.PageLayer && p.Footer == 64 && p.Composer == 54 && p.RegionFooter == 79 &&
+                p.OverlayFooter == 46 && p.TextColor == "#4FA9C3", "drawer disconnected page linked modes or granted access");
+            MeasureForTest(new Size(300, 360), require, layerSliders["footer"], clientColorBox, resetColorBtn);
+            click(resetColorBtn);
+            require(p.TextColor == "" && p.Footer == 64 && p.PageOnly && !p.PageLayer && !p.BaseAllowed &&
+                !shell.Settings.Muted && shell.Settings.Volume == -1, "drawer reset affected unrelated settings");
+            app = "antigravity";
+            var ag = shell.Settings.Profiles[app];
+            ag.Project = choice.Project;
+            ag.Enabled = ag.PageOnly = true;
+            UpdateModeControls();
+            require(layerSliders["footer"].Visibility == Visibility.Visible &&
+                layerSliders["tools"].Visibility == Visibility.Collapsed && layerSliders["footer"].Value == 0,
+                "Antigravity drawer inherited Codex-only layers or footer");
+            layerSliders["footer"].Value = 72;
+            require(ag.Footer == 72 && !ag.PageLayer && p.Footer == 64, "Antigravity drawer changed a different page");
+            app = "terminal";
+            var terminal = shell.Settings.Profiles[app];
+            terminal.Enabled = true;
+            terminal.Project = choice.Project;
+            UpdateModeControls();
+            clientColorBox.Text = "#987654";
+            applyColorBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            layerSliders["footer"].Value = 51;
+            require(colorPanel.Visibility == Visibility.Collapsed && zonePanel.Visibility == Visibility.Collapsed &&
+                !terminal.OverlayRegions && terminal.TextColor == "" && terminal.Footer == 0 && p.Footer == 64,
+                "hidden drawer controls edited the terminal or a previous client");
         }
     }
 }

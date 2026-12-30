@@ -11,7 +11,7 @@
 | 模式 | 支持范围 | 可调内容 |
 | --- | --- | --- |
 | 动态壁纸 | 本机 Claude 桌面或手动绑定的终端 | 壁纸不透明度、浅色增强、布局、聚焦显示 |
-| 壁纸打底 | 仅 Claude 桌面，需在 LumaPane 中授权 | 全窗口底色，或分别调节主区、侧栏、顶部栏、输入区 |
+| 壁纸打底 | 仅 Claude 桌面，需在 LumaPane 中授权 | 全窗口或分区底色、客户端文字颜色 |
 | 原生柔光 · 封面配色 | 仅本机 Code 桌面会话 | 用户消息、Claude 回复、玻璃底色的不透明度 |
 
 ### 全局播放设置 · 0.2.4
@@ -31,19 +31,20 @@
 5. 网页壁纸可能运行脚本并访问网络。请核对项目后决定是否允许。首次绑定终端时按提示在 10 秒内手动切到目标窗口，已绑定时沿用原窗口。完成后点“刷新”。
 6. “暂停全部”和“恢复全部”影响所有 LumaPane 目标。暂停期间点“保存选择”不会恢复播放，需手动点“恢复全部”。“清除当前窗口背景”仅清除所选目标的背景。按 Esc 或点“关闭”收起面板。
 
-### 壁纸打底与分区
+### 分区和客户端文字颜色
 
-在桌面端 Code 标签页选“Claude 桌面”。首次使用时点“打开桌面版”，在 LumaPane 中允许壁纸打底，再回到面板点“刷新”。该模式默认关闭。开启后，界面底色控件会替代普通壁纸不透明度和浅色增强。Claude 使用深色主题时打开“深色客户端”。
+在 Claude 桌面版的本地 **Code** 标签页打开 `/lumapane`，选择 **Claude 桌面** 和当前已应用的壁纸。新控件直接修改该客户端，终端里不显示。若缺少控件，请先更新桌面伴侣和插件，再点 **刷新**。
 
-未启用分区时，“界面底色不透明度”控制全窗口，默认保留 20% 底色。输入 0 至 100 的整数并回车，或点 0%、20%、45%、100% 快捷档。0% 让底色区域透出壁纸，100% 保留原界面。
+1. 点 **分区调节 · 关** 开启分区。普通和浅色增强模式无需捕获客户端画面。**主区壁纸不透明度** 和 **分区参数** 里的其他区域可设 0%–85%，越高壁纸越明显。
+2. 想透出壁纸并保留文字，点 **打开桌面版**，在完整窗口单独授权并启用 **壁纸打底**。回到面板点 **刷新**。深色主题可开 **深色客户端**。打底调的是底色不透明度（0%–100%），越低壁纸越明显。用 **调节区域** 选主区、侧栏、顶部栏或输入区，用 **分区参数** 选底栏和右栏。填百分比后点 **更新**。
+3. 在 **分区参数** 对齐边界。左右栏占满全高，右栏默认宽 0%，调宽后才可见。输入框居中，宽度和高度可调，两侧归主区，底栏独立。分区按窗口比例估算，布局变化后可手动调整。
+4. 用 **文字预设** 选色，或在 **文字色 #RRGGBB** 输入如 `#E6EDF3` 并点 **应用**。点 **恢复默认** 清除自选色。普通和浅色增强仅保存选择。Claude 不支持页面分层，只有已授权且可见的打底能给客户端近中性色文字着色，相似颜色的图标也可能变化。若所有区域底色都为 100%，字色也不显示。
 
-要单独调节各区，在桌面伴侣勾选 **分区调节**，回到桌面版 `/lumapane` 点 **刷新**，选中壁纸并确认打底已开启。用 **调节区域** 选择主区、侧栏、顶部栏或输入区，再输入 0 至 100 的整数或点快捷档。四项默认分别为 20%、56%、38%、54%。正在播放的壁纸点 **更新** 即生效，其他壁纸可先 **预调** 再应用。只有桌面伴侣能管理授权、开关分区或流畅打底、调整区域边界。如果分区后只显示主区，请一并更新桌面伴侣和插件。
-
-终端窗口不支持打底。在终端运行 Claude Code 时，可以为已开启打底的 Claude 桌面选择壁纸。切换打底和调整底色请在桌面端操作。
+打底默认关闭。启用后，本机 GPU 处理整个 Claude 窗口，LumaPane 不保存或上传捕获画面。Windows 可能显示捕获边框。处理敏感内容前请关闭打底。
 
 在桌面伴侣的 **壁纸打底** 下勾选 **流畅打底 · 60 帧**，可将动态壁纸的取帧目标从默认约 30 帧/秒提高到 60 帧/秒。共用同一张动态壁纸的打底窗口按较高档位取帧，可能增加 GPU 占用和耗电。实际帧率取决于壁纸和设备。静态封面不会触发高速刷新。
 
-打底由本机 LumaPane 宿主使用显卡处理目标窗口画面中的底色。它不保存或上传画面，Windows 可能显示捕获边框。关闭打底后可继续使用普通叠加控件。
+关闭分区后，**界面底色不透明度** 统一调整全窗口，默认 20%。可点 0%、20%、45%、100% 快捷档。关闭打底后可继续使用普通叠加。
 
 ### 原生柔光与分区不透明度
 
@@ -69,7 +70,7 @@ On Windows, open the extracted `LumaPane.exe` and choose **客户端插件 → C
 | Mode | Where it works | Controls |
 | --- | --- | --- |
 | Live wallpaper | Claude Desktop or a manually bound terminal | Wallpaper opacity, light boost, fit and focus |
-| Wallpaper underlay | Claude Desktop with explicit permission in LumaPane | Whole-window background opacity or separate values for the main area, sidebar, top bar and input area |
+| Wallpaper underlay | Claude Desktop with explicit permission in LumaPane | Whole-window or per-region background opacity and client text color |
 | Native glow | A local desktop Code session | Separate opacity for user messages, Claude replies and panel glass |
 
 ### Global playback · 0.2.4
@@ -89,19 +90,20 @@ Enter a whole number from 0 to 100 under **音量 (%)** (Volume) and submit, or 
 5. Web wallpapers can run scripts and access the network. Review the project before confirming. For the first terminal binding, switch to the intended window within ten seconds of the prompt. Subsequent changes reuse the bound terminal. Refresh the panel after confirmation.
 6. Pause and resume affect all LumaPane targets. Saving a choice while paused leaves playback paused until you resume. Clearing a background affects only the selected target. Close the panel with Esc or the close button.
 
-### GPU underlay and regions
+### Regions and client text color
 
-In the local Code tab, choose Claude Desktop. Select **打开桌面版**, grant permission for **壁纸打底** in LumaPane and refresh the panel. Underlay is off by default. Turning it on replaces wallpaper opacity and light boost with interface opacity. Enable **深色客户端** when Claude uses a dark theme.
+Open `/lumapane` in a local Claude Desktop **Code** tab. Select **Claude 桌面** (Claude Desktop) and the currently applied wallpaper. The new controls edit that client directly and are hidden in terminals. If missing, update the companion and plugin, then select **刷新** (Refresh).
 
-With regions off, **界面底色不透明度** controls the entire window and retains 20% of its background by default. Enter a whole number from 0 to 100 and press Enter, or use the 0%, 20%, 45% and 100% presets. Zero exposes the wallpaper in the affected area. At 100% the original background is visible.
+1. Select **分区调节 · 关** (Regions off) to enable regions. Standard mode and light enhancement require no client capture. Adjust **主区壁纸不透明度** (Main wallpaper opacity) and the other regions under **分区参数** (Region settings) from 0% to 85%. Higher values show more wallpaper.
+2. For underlay, select **打开桌面版** (Open companion), grant Claude access and enable **壁纸打底** (Underlay). Refresh the panel. Enable **深色客户端** for a dark theme. Underlay adjusts background opacity from 0% to 100%. Lower values show more wallpaper. Select the main area, sidebar, top bar or input area under **调节区域** (Choose region). Use **分区参数** for the bottom bar and right panel. Enter a percentage and select **更新** (Update).
+3. Align boundaries under **分区参数**. The side panels run full height. Increase the right panel’s width from its 0% default to show it. The centered input area has adjustable width and height. Its margins belong to the main area. The bottom bar is separate. Adjust these proportions manually after layout changes.
+4. Pick a **文字预设** (Text preset) or enter a color such as `#E6EDF3` under **文字色 #RRGGBB**, then select **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Standard mode and light enhancement only save the choice. Claude lacks page layers, so only an authorized, visible underlay can tint near-neutral client text. Similar icons may also change. Setting every background to 100% hides the tint as well.
 
-For individual regions, check **分区调节** in the companion. Return to `/lumapane` in Claude Desktop, select **刷新** (Refresh), choose a wallpaper and make sure underlay is on. Under **调节区域** (Choose region), select the main area, sidebar, top bar or input area, then enter an integer from 0 to 100 or pick a preset. The four defaults are 20%, 56%, 38% and 54% respectively. Use **更新** (Update) to adjust the playing wallpaper immediately or **预调** (Set in advance) before applying another wallpaper. Only the companion can manage access, toggle region controls or smooth underlay, and change boundaries. If you still see only the main area after enabling regions, update both the companion and the plugin.
-
-Terminal windows cannot use underlay. From Claude Code in a terminal, you can still select a wallpaper for Claude Desktop while its underlay is active. Use the desktop interface to toggle underlay or adjust its background opacity.
+Underlay starts off. Once enabled, it processes the entire Claude window on the local GPU. LumaPane does not save or upload captured frames. Windows may show a capture border. Disable underlay before handling sensitive content.
 
 In the companion, enable **流畅打底 · 60 帧** (Smooth underlay) under **壁纸打底** to raise the live wallpaper target from about 30 fps to 60 fps. Underlay windows sharing the same live wallpaper use the higher rate, which can increase GPU use and power consumption. Actual playback depends on the source and hardware. Static covers do not trigger high-rate refresh.
 
-The local companion uses the GPU to process the target window’s background. It does not save or upload captured frames. Windows may display a capture border. Disable underlay to return to ordinary compositing.
+With regions off, **界面底色不透明度** (Interface background opacity) covers the whole window and defaults to 20%. Presets are 0%, 20%, 45% and 100%. Turn off underlay to return to ordinary compositing.
 
 ### Native glow and opacity controls
 

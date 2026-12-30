@@ -2,7 +2,7 @@
 
 [中文指南](使用指南.md) · [English README](../README.en.md) · [中文主页](../README.md) · [Security and privacy](../SECURITY.md)
 
-> **[Download LumaPane 0.2.4](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4)**　Automatic GPU balancing keeps your 4K limit. Fully covered windows can now sleep.
+> **[Download LumaPane 0.2.4](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4)**　Automatic GPU balancing keeps your 4K limit. Fully covered windows can now sleep. You can also adjust [client regions and text color](#client-regions-and-text-color).
 
 ## Install, switch versions or update
 
@@ -99,11 +99,61 @@ Click **LumaPane 壁纸** above the prompt or enter `/lumapane`. Depending on st
 ### Install or update embedded panels
 
 1. In the running companion, select **客户端插件 → 一键接入三端** (Client plugins → Connect all three) or **安装** (Install) or **更新** (Update) on the corresponding row. Check the status for each client. Codex installation requires the CLI bundled with its desktop app.
-2. For compatibility modes, restart the client normally. For page layers, follow the launch steps in the next section. Open the panel as shown above. In Codex or Antigravity, click **浏览本机壁纸** (Browse local wallpapers), choose a downloaded scene and apply it. In Claude Code, check **窗口** (Window), then select **应用动态壁纸** (Apply live wallpaper).
+2. For compatibility modes, restart the client normally. For page layers, follow the [launch steps in the companion](#approve-each-launch-in-the-companion). Open the panel as shown above. In Codex or Antigravity, click **浏览本机壁纸** (Browse local wallpapers), choose a downloaded scene and apply it. In Claude Code, check **窗口** (Window), then select **应用动态壁纸** (Apply live wallpaper).
 
 Panel availability depends on the client version and permissions. Codex and Antigravity return text when a panel is unavailable. No separate picker opens automatically. The host can see search terms, wallpaper titles and thumbnails in the plugin. Keep this in mind when sharing your screen.
 
 After applying your first wallpaper, move the window and check that the background follows it. Try selecting text and scrolling. Minimize the client and check that the background disappears from other apps.
+
+## Client regions and text color
+
+[中文说明](使用指南.md#客户端分区与文字颜色)
+
+For a stronger wallpaper on a white background in **Claude Desktop**, approve and enable **壁纸打底** (Wallpaper underlay) in the companion. Turn on **分区调节** (Adjust by region). Try 20% background opacity in the main area and 54% in the composer to keep typed text easy to read. The **bottom bar** is the strip below the composer inside the client. These controls affect the selected app and leave the Windows taskbar unchanged.
+
+| Mode | To reveal more wallpaper | When your text color appears |
+| --- | --- | --- |
+| Normal or light theme enhancement | **Raise** wallpaper opacity within 0%–85%. At 0%, the region shows no wallpaper. | These modes save your color for later. They do not capture the client window. |
+| Wallpaper underlay | **Lower** interface background opacity within 0%–100%. At 0%, detected background areas show the wallpaper in full. | [Approve and enable underlay](#approve-the-wallpaper-underlay) for this client in the companion. The local GPU tries to tint near-neutral text, including black, white and gray. Similar icons may also change color. |
+| Page layers | **Lower** the region's background opacity or the overall wallpaper mask within 0%–100%. | Codex and Antigravity only. [Approve each launch](#approve-each-launch-in-the-companion) and enter a workspace. Temporary page styles adjust supported text. |
+
+### Find the controls
+
+Apply a wallpaper to the target client. In the drawer or an embedded panel, select **the wallpaper currently enabled for that client**. If you select another card, apply it first to access the new region and text color controls. LumaPane saves changes automatically. Changes made while paused appear when you resume playback.
+
+- **Companion**　Select a client and enable **分区调节** (Adjust by region) on the right. Use the main slider and the other regions' sliders for opacity. Expand **区域边界** (Region boundaries) to change dimensions. Page layers use the [page controls](#tune-individual-areas) instead of manually sized regions.
+- **Top-right drawer**　Enable **分区调节** and select a region to use its slider or presets. For page layers, select **展开更多分层调节** (Show more layer controls). Adjust boundaries in the companion or the embedded panel.
+- **Codex and Antigravity panels**　Select **浏览本机壁纸** (Browse local wallpapers) and the active project. In normal, enhanced or underlay mode, enable **分区调节** and expand **分区边界** (Region boundaries).
+- **Claude Desktop**　In the **Code** tab, enter `/lumapane`, select **Claude 桌面** and click **刷新** (Refresh). Select **分区调节 · 关** to turn regions on. Under **分区参数** (Region settings), choose a region or boundary, enter a percentage and select **更新** (Update). For underlay, use **调节区域** (Select region) for the main area, sidebar, top bar and **输入区** (Composer).
+
+These controls are unavailable for terminal windows and in terminal plugins. Claude Code in a terminal can still select a wallpaper for Claude Desktop. Use the desktop interface for regions, underlay or text color.
+
+### Size the six regions
+
+Normal and enhanced modes share wallpaper opacities. Underlay stores separate background opacities. Both region switches are off by default and share the same boundaries for that client. With regions on, the overall opacity slider controls the main area. The first time you enable regions in normal or enhanced mode, all regions start at your current wallpaper opacity. Switching regions off and on again preserves your adjustments.
+
+| Region | Default size | Range |
+| --- | --- | --- |
+| Main area | Space left after sizing the other regions | Adjusts automatically |
+| Left sidebar | 24% wide | 0%–70% |
+| Right panel | 0% wide, hidden by default | 0%–45%. LumaPane narrows the right panel if the two sides would exceed 90% combined. |
+| Top bar | 8% high | 0%–25% |
+| Composer | 18% high, 100% wide | Height 0%–45%, width 20%–100% |
+| Bottom bar | 4% high | 0%–15% |
+
+LumaPane estimates boundaries from the client window's inner dimensions. Both side panels run the full height. The middle column contains the top bar, main area, composer and bottom bar, in that order. Heights use the full client area. Composer height excludes the bottom bar. **Composer width is relative to the space between the two side panels.** A narrower composer stays centered, with its margins assigned to the main area.
+
+For example, when you open a tools pane on the right, try **右栏宽度** (Right panel width) at 25% and adjust it to line up with the pane. Set the corresponding width to 0% when you collapse a side panel. Set the height of the top bar, composer or bottom bar to 0% to disable that region.
+
+In the companion, **恢复分区预设** (Restore region defaults) resets the current mode's opacities and the shared boundaries. It keeps your text color. In normal or enhanced mode, all six regions reset to **18%**, including in Claude Desktop, which starts at 36% on first use. Underlay uses [separate background presets](#adjust-underlay-regions-and-restore-the-interface).
+
+### Choose a client text color
+
+Text uses the client's colors by default. Each client keeps one color across modes. This setting targets text inside the client and leaves LumaPane's theme settings unchanged. Choosing a color never grants capture access or launches page layers.
+
+1. Look for **客户端文字颜色** (Client text color). The drawer labels it **客户端文字** (Client text). Select a preset or click **选色** (Pick color) in the companion or drawer to open the system color picker. After using the picker in a Codex or Antigravity panel, click **应用** (Apply). You can also type `#RRGGBB` and click **应用** or press Enter. Use a hash and six hexadecimal digits, such as `#24324A` for a light background or `#E8EEF8` for a dark one.
+2. In Claude Desktop, choose **文字预设** (Text preset) or enter a value in **文字色 #RRGGBB** and select **应用**. Claude shows the color only while an approved underlay is visible.
+3. Select **恢复默认** (Restore default) beside the text color to clear it. If icons change unexpectedly or the text becomes hard to read, restore the default and adjust the background.
 
 ## Page layers in Codex and Antigravity
 
@@ -133,13 +183,20 @@ LumaPane also checks who owns the local loopback port. The page service must run
 | **侧栏底色** (Sidebar background) | 56% | Increase to make the conversation list easier to scan. |
 | **顶部栏底色** (Top bar background) | 38% | Adjust the top toolbar separately from the sidebar. |
 | **输入框底色** (Composer background) | 54% | Increase if typed text is hard to read. |
+| **底栏底色** (Bottom bar background) | 0% | Adjust separately from the composer. At 0%, the original page layers remain unchanged. At 100%, the bar uses an opaque client theme background. |
 | **用户气泡底色** (User bubbles) | 54% | Affects only your own messages in Codex. The plugin calls this **用户气泡**. Antigravity has no bubble control. |
 | **工具面板底色** (Tool pane) | 56% | Adjust the right pane in Codex. The conversation keeps its own setting when the pane is closed. |
 | **壁纸柔化** (Wallpaper blur) | 3 px | Adjust from 0–16 px. Set 0 px to keep wallpaper details sharp. |
 
-Each percentage is independent and ranges from 0% to 100%. If you upgrade from a version with one control for bubbles and the composer, the composer starts with the old shared value. You can now change it independently. The cover preview is a simulation. The client version, theme and page structure determine which areas respond.
+Each percentage is independent and ranges from 0% to 100%. If you upgrade from a version with one control for bubbles and the composer, the composer starts with the old shared value. You can now change it independently. Only Codex has separate controls for the tool pane and user bubbles.
 
-Set **动态壁纸帧率上限** in the companion or **帧率上限** in the plugin to **15, 24, 30, 45 or 60 fps**. The default cap is **30 fps**. A 24 fps source still provides only 24 unique frames per second at a cap of 60 fps. Capture, encoding and page decoding speeds also affect playback. Select **恢复分层预设** (Restore layer defaults) in the companion or **重置** (Reset) in the plugin's layer section to restore the table values and the 30 fps cap.
+Page layers detect elements using the client's page structure. Manual boundaries do not apply. Raising **底栏底色** tints the full height of a distinct bottom bar. In supported layouts without one, it tints the bottom 4% of the main workspace background, up to 32 CSS pixels. The cover preview is a simulation.
+
+Custom text color mainly affects body text, navigation and the composer. Page layers try to preserve the original colors of links, buttons, syntax highlighting, warnings and dialogs.
+
+Set **动态壁纸帧率上限** in the companion or **帧率上限** in the plugin to **15, 24, 30, 45 or 60 fps**. The default cap is **30 fps**. A 24 fps source still provides only 24 unique frames per second at a cap of 60 fps. Capture, encoding and page decoding speeds also affect playback.
+
+In the companion, **恢复分层预设** (Restore layer defaults) restores all the table values and the 30 fps cap. The plugin's **重置** (Reset) leaves the bottom bar unchanged. Set **底栏底色** back to 0% manually. Both resets keep your custom text color. To clear it, select **恢复默认** beside the color control.
 
 During live page playback the companion shows the rate of confirmed canvas draws below the client name, averaged over about two seconds. Display refresh rates, video frame rates and the number of visually distinct frames may differ.
 
@@ -171,9 +228,9 @@ Launch the client normally. If you previously disconnected page layers, select *
 
 | What you want | Mode | How to adjust it |
 | --- | --- | --- |
-| Everyday use or sensitive work | **普通** (Normal) | Raise **壁纸不透明度** (Wallpaper opacity) to see more of the wallpaper. The whole window blends with the wallpaper, including text. |
+| Everyday use or sensitive work | **普通** (Normal) | Raise **壁纸不透明度** (Wallpaper opacity) to see more of the wallpaper. Text in that region also blends with the wallpaper. |
 | Stronger colors on a white interface | **浅色增强** (Light theme enhancement) | Enable enhancement and fine-tune wallpaper opacity. It processes the wallpaper alone to preserve the contrast of dark text. |
-| More wallpaper in the background while keeping text visible | **壁纸打底** (Wallpaper underlay) | After approval, lower **界面底色不透明度** (Interface background opacity). The renderer looks for background colors in the window image and tries to leave text untouched. |
+| More wallpaper in the background while keeping text visible | **壁纸打底** (Wallpaper underlay) | After approval, lower **界面底色不透明度** (Interface background opacity). The renderer identifies backgrounds by pixel color and can also tint text if you choose a color. |
 
 ### Approve the wallpaper underlay
 
@@ -203,24 +260,15 @@ Select the client in the companion, turn on **壁纸打底** and check **流畅�
 
 When multiple underlay windows share a live wallpaper, LumaPane captures the shared wallpaper at the higher rate if any visible underlay window requests it. LumaPane processes each client's window at its own target rate. For example, enabling 60 fps for Codex leaves Claude at 30 fps if smooth underlay is off there. The source, Wallpaper Engine and your hardware limit actual playback. To reduce GPU use or power consumption, turn off this option for every client sharing that wallpaper.
 
-### Adjust underlay regions by window size
+### Adjust underlay regions and restore the interface
 
-1. In the companion, select the client, grant access for **壁纸打底** and check **分区调节** (Adjust by region). Only the companion can manage permission, toggle region controls or smooth underlay, and change the region boundaries.
-2. Refresh the MCP panel in Codex or Antigravity. In Claude Desktop's Code tab, open `/lumapane`, choose **Claude 桌面** and select **刷新** (Refresh). Select a wallpaper and check that **壁纸打底** is on.
-3. Set background opacity for the main area, sidebar, top bar and input area separately, each from 0% to 100%. Changes to a playing wallpaper take effect immediately. For another wallpaper, adjust all four values before applying it. While paused, changes are saved for later.
+In the companion or the active client's panel, turn on **分区调节** (Adjust by region), [size the six regions](#size-the-six-regions), then adjust background opacity for each. New profiles start at 20% for the main area, 56% for each side panel, 38% for the top bar and 54% each for the composer and bottom bar. Manage window capture permission and **流畅打底 · 60 帧** in the companion.
 
-Terminal windows cannot use underlay. From Claude Code in a terminal, you can still select a wallpaper for Claude Desktop while its underlay is active. Use the desktop interface to toggle underlay or adjust its background opacity.
+**Upgrading with underlay regions already enabled**　LumaPane takes a strip from the bottom of the old input area, up to 4% of the client height, and keeps its background opacity. For example, an 18% input area becomes a 14% composer and a 4% bottom bar. Their total height stays at 18%.
 
-| Region | Default background opacity | **区域边界** (Region boundaries) |
-| --- | --- | --- |
-| Main area | 20% | The space left after assigning the other regions. |
-| Left sidebar | 56% | Defaults to 24% of the window width. Range 0%–70%. |
-| Top bar | 38% | Top right, 8% of window height by default. Range 0%–25%. |
-| Input area | 54% | Bottom right, 18% of window height by default. Range 0%–45%. |
+**Setting a single region to 100% does not protect its contents.** As long as any other region shows the underlay, LumaPane still processes the entire client window locally. All regions share one text color.
 
-The sidebar takes the full window height first. The top bar and input area occupy the remaining width on the right. Boundaries use percentages that you set manually. If you collapse the sidebar, set **侧栏宽度** (Sidebar width) to 0%. If the composer grows, raise **输入区高度** (Input area height). **恢复分区预设** (Restore region defaults) resets all four opacities and boundaries while keeping blur and dark interface settings.
-
-**At 100% in the main area, wallpaper may still show elsewhere.** To restore the entire interface and release the target's underlay resources, set all regions that have a nonzero size to 100%, or switch off **分区调节** and set **界面底色不透明度** to 100%. To revoke permission, use **撤销授权**.
+To restore the original interface, set all regions that have a nonzero size to 100%, or switch off **分区调节** and set **界面底色不透明度** to 100%. This releases the target's underlay resources and stops tinting text. To revoke capture permission, use **撤销授权**.
 
 ### Use light theme enhancement
 
@@ -247,14 +295,14 @@ Drag the slider in the companion, Antigravity or Codex. In Claude Code, enter a 
 
 Try **浓郁 52%** for a washed-out wallpaper. Above **40%**, a warning explains that small text may fade. If some text is hard to read, try **醒目 36%** or **标准 18%**.
 
-At **0%**, LumaPane hides this target's wallpaper and releases its rendering resources while keeping the selection. Raise the opacity to show it again. Rendering shared with other windows continues.
+With regions off, set **壁纸不透明度** to **0%** to hide the wallpaper for this target. With regions on, other areas may still show the wallpaper when the main area is at 0%. Set every region with a nonzero size to 0% to hide the entire wallpaper and release this target's rendering resources. LumaPane keeps the selection. Rendering shared with other windows continues.
 
 ## Manage all windows in the companion
 
 - The top-left icons show **Claude Code, Antigravity and Codex** in that order, using icons from your local installations. Choose a target and wallpaper, adjust the mode and **画面布局** (Layout), then click **应用到…** (Apply to…). **打开应用** (Open app) brings a client forward or launches it normally. Use **分层启动** for page layers.
 - In compatibility modes, matching main windows of the same client share one profile. The effect in Claude Desktop also appears when you leave the Code tab. Each plugin controls its own client or the bound terminal. Pause and resume affect all targets.
 - **动态预览** (Live preview) plays a project in the companion. Changing projects or opening settings ends the preview. The preview stops after about 1–2 seconds when minimized, fully covered or scrolled out of view. Restart it manually. Clients sharing the wallpaper keep playing. In normal mode, compare the blend against light and dark backgrounds. For page layers and underlay, live preview shows the original animation. The cover can simulate the layer effect. Previewing leaves your applied wallpaper unchanged. Live projects may have sound.
-- **同步到三端** shares the wallpaper, wallpaper opacity, light theme enhancement, layout and foreground preference across the three desktop clients. Page layers still need separate launches. Underlay modes and permissions remain independent. The terminal keeps its own settings.
+- **同步到三端** shares the wallpaper, overall or main-area opacity in normal mode, light theme enhancement, layout and foreground preference across the three desktop clients. Other regions' opacities, boundaries, text color, underlay settings and permissions remain independent. Page layers still need separate launches. The terminal keeps its own settings.
 - Search by title, source or Workshop ID. **桌面同款** (Match desktop) finds the project saved in Wallpaper Engine's desktop settings. Apply it after selecting it. Click the heart on a cover to add it to favorites.
 - LumaPane scans downloaded Workshop projects and built-in, personal and backup projects. Press **F5** to rescan. For other local wallpapers, choose **添加目录** (Add folder) and select a folder containing `project.json` or its parent.
 
@@ -288,9 +336,10 @@ If a project has a readable local cover, check **改用静态封面** (Use stati
 - **The panel is missing.** Check that the plugin is enabled, then retry the [steps for your client](#open-the-panel-from-a-chat). If the panel loses its connection in Codex or Antigravity, click **重新连接** (Reconnect). This refreshes status without repeating the previous action. If that fails, close and reopen the panel. In Claude Code, use `/plugin` to check whether the Mod loaded. For remote SSH, WSL or cloud sessions, use the local Windows companion.
 - **Volume or 4K controls are missing.** Quit the old version from the system tray and start 0.2.4. If the drawer has the new controls but the embedded panel does not, update the plugin under **客户端插件** (Client plugins), restart the client and reopen the panel.
 - **Waiting for the engine or seeing a frozen wallpaper.** In settings, choose **自动检测** (Detect automatically) or **选择程序** (Select executable) and point to the active `wallpaper64.exe` or `wallpaper32.exe`. Confirm that the original project and all preset dependencies play in Wallpaper Engine. Press **F5** and apply again.
-- **No wallpaper after applying.** In normal or enhanced mode, raise wallpaper opacity above 0%. For underlay, lower the relevant area's background opacity below 100% and check region boundaries. For page layers, enter a workspace, verify the connection and set the mask below 100%. Check global pause and **仅在应用处于前台时显示** (Show only in foreground). Restore the target window, bring it to the front and disable Always on Top. For a terminal, check which window is bound.
+- **No wallpaper after applying.** In normal or enhanced mode, raise wallpaper opacity above 0% for the affected region. For underlay, lower that region's background opacity below 100%. Check the boundaries and give the right panel a nonzero width. For page layers, enter a workspace, verify the connection and set the mask below 100%. Check global pause and **仅在应用处于前台时显示** (Show only in foreground). Restore the target window, bring it to the front and disable Always on Top. For a terminal, check which window is bound.
 - **The plugin cannot enable underlay.** Choose a desktop client. Exit page layers using **改用兼容模式**, or turn off Claude soft glow first. Approve the client in the companion and refresh or reopen the panel. Reapprove capture if LumaPane recovered the settings from a backup.
-- **Only the main area appears after enabling regions.** Check **分区调节** for that client in the companion and refresh or reopen the panel. Older hosts support only the main area. Quit the client and exit LumaPane from the tray. Open the companion from the new release folder, update the matching plugin under **客户端插件** and reopen the client.
+- **Region or text color controls are missing.** In the desktop client's panel, select the wallpaper currently enabled for that client. For manually sized regions, turn on **分区调节**. If controls are still missing, quit the client and exit LumaPane from the tray. Start the companion from the extracted 0.2.4 folder, update the matching plugin under **客户端插件** and reopen the client.
+- **The selected text color has no effect.** Normal and enhanced modes save your color for later. Check [the current mode and permission](#client-regions-and-text-color). Underlay may leave colored text unchanged. Page layers depend on the client's page structure.
 - **High GPU usage.** Check [GPU balancing and sleep](#gpu-balancing-and-sleep) under **客户端插件 → 播放与窗口** (Client plugins → Playback and windows). You can lower the resolution limit, share one live wallpaper across apps or disable enhancement and underlay. For page layers, try a 24 or 15 fps cap.
 - **Installation reports a file conflict.** Inspect and back up the existing folder. Preserve any custom files. Keep the Codex local marketplace in place at `%LOCALAPPDATA%\LumaPane\codex-market`. Remove personal paths from settings before sharing diagnostic information.
 
@@ -298,7 +347,7 @@ If a project has a readable local cover, check **改用静态封面** (Use stati
 
 Antigravity Desktop 2.42.0 and later can use a standalone static theme for Home and Chat. The theme stays active after you quit LumaPane. See [Antigravity themes](https://antigravity.google/docs/themes/).
 
-1. In the companion, select **Antigravity**, pick a wallpaper with a cover and choose **导出 Antigravity 静态主题** (Export Antigravity static theme). Export uses one wallpaper strength. If the wallpaper is hidden, raise normal opacity, lower the interface or main area opacity in underlay mode, or lower the shade in page mode. The ZIP contains a copy of the cover. Keep it for personal use.
+1. In the companion, select **Antigravity**, pick a wallpaper with a cover and choose **导出 Antigravity 静态主题** (Export Antigravity static theme). The export uses one wallpaper strength and omits region settings and custom text color. It uses overall or main-area wallpaper opacity in normal mode, the amount visible through the interface or main background in underlay mode, and the amount visible through the mask in page mode. If export is blocked, raise the wallpaper opacity or lower the relevant background opacity or mask. The ZIP contains a copy of the cover. Keep it for personal use.
 2. Extract the ZIP to `%USERPROFILE%\.gemini\config\plugins\lumapane-local\`. Make sure the folder directly contains `plugin.json`. Back up any existing folder of the same name first.
 3. Open **Plugins → Installed → LumaPane Local** and select **Apply**. To revert, open **Settings → Appearance → Preset** and choose **Default**.
 

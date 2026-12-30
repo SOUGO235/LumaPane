@@ -25,6 +25,13 @@ const STATUS = {
 const PAGE = { ...STATUS, page: 0, pages: 2, total: 7, items: [ITEM] }
 const REGIONS = { regionSide: 56, regionTop: 38, regionBottom: 54 }
 const PLAYBACK = { playbackSupported: true, volume: 35, muted: false, resolution: 1920, audioStatus: '引擎已连接' }
+const APPEARANCE = {
+  version: 1, mode: 'overlay', zones: false, textColor: '',
+  main: 18, side: 18, top: 18, input: 18, footer: 18, tools: 18,
+  sidePercent: 24, topPercent: 8, inputPercent: 18, footerPercent: 4, inputWidth: 100, toolsPercent: 0
+}
+const liveEdit = (appearanceMode: string, field: string, value: any) =>
+  ({ action: 'appearance', target: 'claude', id: ID, appearanceMode, field, value })
 
 function reply(data: unknown) {
   return { value: {
@@ -1219,5 +1226,248 @@ test('invalid playback data and unconfirmed requests never display invented host
   expect(await ui.find({ type: 'Text', text: /未收到有效的播放设置/ })).toBeDefined()
   expect(await ui.find({ key: 'resolution' })).toBeUndefined()
   expect(writes.length).toBe(3)
+  await ui.unmount()
+})
+
+test('overlay zones use bounded single edits on a narrow desktop and retain the original main opacity action', async ($, on) => {
+  const writes: any[] = []
+  const appearance = { ...APPEARANCE }
+  const status = { ...STATUS, active: ID, enabled: true, paused: true, overlayHidden: false, appearance }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    writes.push(req)
+    if (req.action === 'appearance') {
+      Object.assign(appearance, { [req.field]: req.value })
+      appearance.toolsPercent = Math.min(appearance.toolsPercent, 90 - appearance.sidePercent)
+    }
+    if (req.action === 'opacity') status.strength = appearance.main = req.strength
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 30 } })
+  expect(await ui.find({ key: 'baseMode' })).toBeUndefined()
+  expect(await ui.find({ key: 'appearanceField' })).toBeUndefined()
+  expect(writes).toEqual([])
+  await ui.press({ key: 'zones' })
+  expect((await ui.find({ key: 'strength' }))?.props.label).toBe('主区壁纸不透明度 (%)')
+  await ui.input({ key: 'strength', text: '0' })
+  expect(await ui.find({ type: 'Text', text: '已隐藏' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /渲染资源已释放/ })).toBeUndefined()
+  const expected: any[] = [liveEdit('overlay', 'zones', true), { action: 'opacity', target: 'claude', id: ID, strength: 0 }]
+  const bounds = { side: 85, top: 85, input: 85, footer: 85, tools: 85,
+    sidePercent: 70, topPercent: 25, inputPercent: 45, footerPercent: 15, inputWidth: 100, toolsPercent: 45 }
+  for (const [field, maximum] of Object.entries(bounds)) {
+    if (field !== 'side') await ui.select({ key: 'appearanceField', value: field })
+    const key = 'appearance-' + field
+    await ui.input({ key, text: String(maximum + 1) })
+    await ui.input({ key, text: field === 'inputWidth' ? '19' : '-1' })
+    expect(writes.length).toBe(expected.length)
+    const value = field === 'inputWidth' ? 20 : maximum
+    await ui.input({ key, text: String(value) })
+    expected.push(liveEdit('overlay', field, value))
+    expect((await ui.find({ key }))?.props.value).toBe(String(field === 'toolsPercent' ? 20 : value))
+  }
+  await ui.select({ key: 'appearanceField', value: 'footer' })
+  for (const text of ['', '4.5', ' 2', '2e1']) await ui.input({ key: 'appearance-footer', text })
+  await ui.input({ key: 'appearance-footer', kind: 'change', text: '39' })
+  await ui.select({ key: 'appearanceField', value: 'input' })
+  expect((await ui.find({ key: 'appearance-input' }))?.props.value).toBe('85')
+  expect(await ui.find({ key: 'resume' })).toBeDefined()
+  await ui.press({ key: 'zones' })
+  expect(await ui.find({ key: 'appearanceField' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '已隐藏' })).toBeDefined()
+  expect(writes).toEqual([...expected, liveEdit('overlay', 'zones', false)])
+  await ui.unmount()
+})
+
+test('client text presets, custom RGB and reset are explicit and do not grant capture or touch the session theme', async ($, on) => {
+  const writes: any[] = []
+  const appearance = { ...APPEARANCE }
+  const status = { ...STATUS, active: ID, enabled: true, appearance }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('theme.set', () => { throw new Error('unexpected theme write') })
+  on('theme.clear', () => { throw new Error('unexpected theme reset') })
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    writes.push(req)
+    if (req.field === 'textColor') appearance.textColor = req.value
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /普通模式仅保存选色.*授权/ })).toBeDefined()
+  await ui.press({ key: 'resetTextColor' })
+  for (const text of ['', '#abc', 'AABBCC', '#FFFFFFFF', '#12zz56', '#123456 ', 'var(--ink)', 'rgb(0,0,0)']) {
+    await ui.input({ key: 'textColor', text })
+  }
+  expect(await ui.find({ type: 'Text', text: /请输入 #RRGGBB/ })).toBeDefined()
+  expect(writes).toEqual([])
+  await ui.select({ key: 'textPreset', value: '#FFFFFF' })
+  expect((await ui.find({ key: 'textColor' }))?.props.value).toBe('#FFFFFF')
+  await ui.input({ key: 'textColor', text: '#12aBef' })
+  expect((await ui.find({ key: 'textColor' }))?.props.value).toBe('#12ABEF')
+  await ui.press({ key: 'resetTextColor' })
+  expect((await ui.find({ key: 'textColor' }))?.props.value).toBe('')
+  expect(writes).toEqual(['#FFFFFF', '#12ABEF', ''].map(value => liveEdit('overlay', 'textColor', value)))
+  await ui.unmount()
+})
+
+test('authorized underlay keeps three legacy region edits separate from the footer, tools, bounds and text', async ($, on) => {
+  const writes: any[] = []
+  const appearance = { ...APPEARANCE, mode: 'base', main: 20, side: 56, top: 38, input: 54 }
+  const status = { ...STATUS, ...REGIONS, active: ID, enabled: true, baseAllowed: true, baseMode: true,
+    baseHidden: false, appearance }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    writes.push(req)
+    if (req.action === 'appearance') {
+      Object.assign(appearance, { [req.field]: req.value })
+      status.baseRegions = appearance.zones
+    }
+    if (req.action === 'base') appearance.input = status.regionBottom = req.regionBottom
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'zones' })
+  expect(await ui.find({ key: 'open-regions' })).toBeUndefined()
+  expect((await ui.find({ key: 'appearanceField' }))?.props.options.map(o => o.value)).toEqual([
+    'footer', 'tools', 'sidePercent', 'topPercent', 'inputPercent', 'footerPercent', 'inputWidth', 'toolsPercent'
+  ])
+  await ui.select({ key: 'baseArea', value: 'regionBottom' })
+  await ui.input({ key: 'regionBottom', text: '82' })
+  await ui.input({ key: 'appearance-footer', text: '100' })
+  await ui.select({ key: 'appearanceField', value: 'tools' })
+  await ui.input({ key: 'appearance-tools', text: '0' })
+  await ui.select({ key: 'appearanceField', value: 'inputWidth' })
+  await ui.input({ key: 'appearance-inputWidth', text: '68' })
+  expect((await ui.find({ key: 'regionBottom' }))?.props.value).toBe('82')
+  expect(await ui.find({ type: 'Text', text: /部分同色图标/ })).toBeDefined()
+  status.baseHidden = true
+  await ui.input({ key: 'textColor', text: '#000000' })
+  expect(await ui.find({ type: 'Text', text: /文字暂不着色/ })).toBeDefined()
+  await ui.press({ key: 'zones' })
+  expect(await ui.find({ key: 'baseArea' })).toBeUndefined()
+  expect(writes).toEqual([liveEdit('base', 'zones', true),
+    { action: 'base', target: 'claude', id: ID, baseMode: true, darkBase: false, panelOpacity: 20, ...REGIONS, regionBottom: 82 },
+    liveEdit('base', 'footer', 100), liveEdit('base', 'tools', 0), liveEdit('base', 'inputWidth', 68),
+    liveEdit('base', 'textColor', '#000000'), liveEdit('base', 'zones', false)])
+  await ui.unmount()
+})
+
+test('only a complete current desktop snapshot exposes the editor, never another card, target or terminal', async ($, on) => {
+  let surface: 'desktop' | 'terminal' = 'desktop'
+  const requests: any[] = []
+  const second = { ...ITEM, id: '7c'.repeat(32), title: '第二张' }
+  const status = { ...PAGE, enabled: true, active: ID, items: [ITEM, second], appearance: APPEARANCE }
+  let host: any = status
+  on('session.surfaces', () => ({ value: [surface] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    requests.push(JSON.parse(e.init.stdin))
+    return reply(host)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface })
+  expect(await ui.find({ key: 'textColor' })).toBeDefined()
+  await ui.press({ key: 'pick-2' })
+  expect(await ui.find({ key: 'zones' })).toBeUndefined()
+  expect(await ui.find({ key: 'textColor' })).toBeUndefined()
+  await ui.press({ key: 'pick-1' })
+  expect(await ui.find({ key: 'zones' })).toBeDefined()
+  const invalid = [
+    { version: 2 }, { mode: 'surface' }, { mode: 'base' }, { zones: 1 }, { footer: 86 }, { main: 2.5 },
+    { tools: -1 }, { sidePercent: '12' }, { inputWidth: 19 }, { toolsPercent: 46 }, { footerPercent: 16 },
+    { textColor: 'file:///secret' }, { textColor: '#000' }, { textColor: null }, { input: undefined }
+  ]
+  for (const patch of [{ enabled: false }, { active: '' }, { appearance: undefined },
+    ...invalid.map(data => ({ appearance: { ...APPEARANCE, ...data } })),
+    { baseAllowed: false, baseMode: true, appearance: { ...APPEARANCE, mode: 'base' } },
+    { baseAllowed: true, baseMode: true, baseRegions: true, appearance: { ...APPEARANCE, mode: 'base', zones: true } }]) {
+    host = { ...status, ...patch }
+    await ui.press({ key: 'refresh' })
+    expect(await ui.find({ key: 'zones' })).toBeUndefined()
+    expect(await ui.find({ key: 'textColor' })).toBeUndefined()
+  }
+  host = status
+  await ui.select({ key: 'target', value: 'terminal' })
+  expect(await ui.find({ key: 'textPreset' })).toBeUndefined()
+  expect(await ui.find({ key: 'zones' })).toBeUndefined()
+  await ui.unmount()
+  surface = 'terminal'
+  await $.command.run({ command: 'lumapane', args: '' })
+  const terminal = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns: 28 } })
+  await terminal.select({ key: 'target', value: 'claude' })
+  expect(await terminal.find({ key: 'zones' })).toBeUndefined()
+  expect(await terminal.find({ key: 'textColor' })).toBeUndefined()
+  expect(await terminal.find({ key: 'strength' })).toBeDefined()
+  expect(requests.every(req => req.action === 'library')).toBe(true)
+  await terminal.unmount()
+})
+
+test('delayed changes never retarget a different wallpaper or carry appearance values into apply', async ($, on) => {
+  const writes: any[] = []
+  const second = { ...ITEM, id: '1d'.repeat(32) }
+  const host = { ...STATUS, enabled: true, active: ID, appearance: { ...APPEARANCE, zones: true } }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', async ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...host, items: [ITEM, second] })
+    writes.push(req)
+    await Promise.resolve()
+    host.active = second.id
+    if (req.field === 'textColor') return reply({ ok: false, message: '已撤销，请刷新。' })
+    return reply(host)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await Promise.all([ui.press({ key: 'zones' }), ui.press({ key: 'pick-2' })])
+  expect(writes).toEqual([liveEdit('overlay', 'zones', false)])
+  expect(await ui.find({ key: 'zones' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /已变化，请刷新/ })).toBeDefined()
+  await ui.press({ key: 'pick-2' })
+  await ui.input({ key: 'textColor', text: '#cceeff' })
+  expect(await ui.find({ type: 'Text', text: /已撤销/ })).toBeDefined()
+  expect(await ui.find({ key: 'textColor' })).toBeUndefined()
+  await ui.press({ key: 'apply' })
+  expect(writes).toEqual([liveEdit('overlay', 'zones', false),
+    { ...liveEdit('overlay', 'textColor', '#CCEEFF'), id: second.id },
+    { action: 'apply', target: 'claude', id: second.id, fit: 'cover', still: false,
+      focusOnly: false, strength: 18, lightBoost: false }])
+  await ui.unmount()
+})
+
+test('a mixer reply drops a revoked underlay and keeps adaptive quality as a read-only snapshot', async ($, on) => {
+  const writes: any[] = []
+  const host = { ...STATUS, ...PLAYBACK, enabled: true, active: ID, baseMode: true, baseAllowed: true,
+    resolution: 3840, autoBalance: true, qualityStatus: '自动平衡 · 当前 1080p · 上限 4K',
+    appearance: { ...APPEARANCE, mode: 'base', main: 20 } }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...host })
+    writes.push(req)
+    return reply({ ...host, baseMode: false, baseAllowed: false, appearance: undefined, muted: true, audioStatus: '已静音' })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'zones' })).toBeDefined()
+  expect((await ui.find({ key: 'resolution' }))?.props.label).toBe('画质上限')
+  expect(await ui.find({ type: 'Text', text: /上次刷新.*当前 1080p.*上限 4K/ })).toBeDefined()
+  await ui.press({ key: 'mute' })
+  expect((await ui.find({ key: 'resolution' }))?.props.value).toBe('3840')
+  expect(await ui.find({ type: 'Text', text: '已静音' })).toBeDefined()
+  for (const key of ['zones', 'textColor', 'baseMode']) expect(await ui.find({ key })).toBeUndefined()
+  expect(writes).toEqual([{ action: 'audio', target: 'claude', muted: true }])
   await ui.unmount()
 })

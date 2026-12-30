@@ -61,9 +61,11 @@ namespace LumaPane.Tests
                         BaseCase(painter, dark, false);
                         RegionCase(painter, dark, false);
                         RegionCase(painter, dark, true);
+                        InkCase(painter, dark);
                     }
                     Console.WriteLine("PaintBase light/dark antialias, ink, zero halo, opacity, crop and softness OK");
                     Console.WriteLine("Region opacity, full client alignment, corner priority and zero-size edges OK");
+                    Console.WriteLine("Neutral text, antialias, code colours, image and panel protection OK");
                     Console.WriteLine("Calibration channels={0}, max error={1}, unscaled={2}, scaled={3}",
                         total,maxError,maxReadError,maxScaledError);
                 }
@@ -120,6 +122,8 @@ namespace LumaPane.Tests
                 image[i+2] = 206;
                 image[i+3] = 255;
             }
+            var narrow = new BaseRegionLayout(area, 0, 100, 0, 100, 70, 25, 45, 0, 100, 15, 20, 45);
+            Require(narrow.ToolsPercent == 20, "left and right areas left less than 10% for the body");
             var layouts = new[] {
                 new BaseRegionLayout(area, 12, 81, 34, 62, 24, 20, 25),
                 new BaseRegionLayout(area, 100, 0, 100, 0, 24, 20, 25),
@@ -129,6 +133,12 @@ namespace LumaPane.Tests
                 new BaseRegionLayout(area, 100, 0, 0, 0, 0, 8, 18),
                 new BaseRegionLayout(area, 35, 100, 0, 0, 19, 0, 0),
                 new BaseRegionLayout(area, 39, 39, 39, 39, 11, 19, 29),
+                new BaseRegionLayout(area, 10, 21, 35, 42, 23, 14, 22, 51, 64, 14, 58, 18),
+                new BaseRegionLayout(area, 100, 100, 100, 0, 25, 0, 18, 100, 100, 8, 40, 15),
+                new BaseRegionLayout(area, 100, 100, 100, 100, 0, 0, 0, 0, 0, 4, 20, 25),
+                narrow,
+                new BaseRegionLayout(area, 20, 70, 35, 10, 17, 11, 27, 68, 84, 6, 100, 13),
+                new BaseRegionLayout(area, 0, 100, 100, 100, 0, 0, 0, 100, 100, 0, 20, 0),
                 default(BaseRegionLayout)
             };
             IntPtr texture = IntPtr.Zero, client = IntPtr.Zero, target = IntPtr.Zero, view = IntPtr.Zero, stage = IntPtr.Zero;
@@ -185,11 +195,129 @@ namespace LumaPane.Tests
                 Smooth(.5 + (layout.Client.Width * layout.SidePercent / 100.0 - u) / (2 * dx));
             double top = layout.TopPercent == 0 ? 0 :
                 Smooth(.5 + (layout.Client.Height * layout.TopPercent / 100.0 - v) / (2 * dy));
+            double tools = layout.ToolsPercent == 0 ? 0 :
+                Smooth(.5 + (u - layout.Client.Width * (100-layout.ToolsPercent) / 100.0) / (2 * dx));
+            double footer = layout.FooterPercent == 0 ? 0 :
+                Smooth(.5 + (v - layout.Client.Height * (100-layout.FooterPercent) / 100.0) / (2 * dy));
             double bottom = layout.BottomPercent == 0 ? 0 :
-                Smooth(.5 + (v - layout.Client.Height * (100-layout.BottomPercent) / 100.0) / (2 * dy));
+                Smooth(.5 + (v - layout.Client.Height * (100-layout.BottomPercent-layout.FooterPercent) / 100.0) / (2 * dy));
+            if (layout.InputWidth != 100)
+            {
+                double center = layout.Client.Width * (100 + layout.SidePercent - layout.ToolsPercent) / 200.0;
+                double half = layout.Client.Width * (100 - layout.SidePercent - layout.ToolsPercent) * layout.InputWidth / 20000.0;
+                bottom *= Smooth(.5 + (u - center + half) / (2 * dx)) * Smooth(.5 + (center + half - u) / (2 * dx));
+            }
             double opacity = layout.Panel * (1-bottom) + layout.Bottom * bottom;
+            opacity = opacity * (1-footer) + layout.Footer * footer;
             opacity = opacity * (1-top) + layout.Top * top;
-            return 1 - (opacity * (1-side) + layout.Side * side) / 100;
+            opacity = opacity * (1-side) + layout.Side * side;
+            return 1 - (opacity * (1-tools) + layout.Tools * tools) / 100;
+        }
+
+        private static BaseRegionLayout InkLayout(Rectangle client, bool split, int color)
+        {
+            return split ? new BaseRegionLayout(client, 63, 100, 31, 12, 24, 13, 20, 75, 8, 6, 50, 15, color) :
+                new BaseRegionLayout(client, 63, 100, 100, 100, 0, 0, 0, textArgb: color);
+        }
+
+        // Only the test's synthetic surfaces are staged. Keep these fixtures
+        // independent of WGC, any real wallpaper and all client applications.
+        private static void InkCase(LightPainter painter, bool dark)
+        {
+            var size = new Size(100, 62);
+            var area = new Rectangle(2, 3, 96, 56);
+            var mask = new byte[size.Width * size.Height * 4];
+            var wall = new byte[] { 53, 123, 221, 255 };
+            for (int y = 0; y < area.Height; ++y)
+                for (int x = 0; x < area.Width; ++x)
+                {
+                    int i = ((y+area.Top) * size.Width + x+area.Left) * 4;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        int value = 255;
+                        if (x == 4 || x == 85 || x == 86) value = 0;
+                        if (x == 11 || (x >= 25 && x <= 31 && y == 24)) value = 32;
+                        if ((x == 53 && y >= 4 && y <= 10) || (y == 7 && x >= 50 && x <= 56)) value = 10;
+                        if (x == 18 || x == 92) value = 128;
+                        // Coloured code strokes, a filled neutral rectangle and
+                        // a patterned colour image with a black line through it.
+                        if (x == 36 || x == 41) value = k == (x == 36 ? 0 : 2) ? 210 : 26;
+                        if (x >= 46 && x <= 59 && y >= 14 && y <= 40) value = 22;
+                        if (x >= 63 && x <= 80)
+                            value = x == 70 ? 0 : k == 0 ? 235 : k == 1 ? (x*17+y*51)%256 : 58;
+                        mask[i+k] = (byte)(dark ? 255-value : value);
+                    }
+                    mask[i+3] = 255;
+                }
+
+            IntPtr texture = IntPtr.Zero, client = IntPtr.Zero, target = IntPtr.Zero, view = IntPtr.Zero, stage = IntPtr.Zero;
+            try
+            {
+                var source = new Size(1,1);
+                texture = Texture(source, 8, 87, false);
+                client = Texture(size, 8, 87, false);
+                WritePixels(texture, wall, source);
+                WritePixels(client, mask, size);
+                target = Texture(area.Size, 32, 87, false);
+                stage = Texture(area.Size, 0, 87, true);
+                Check(Method<CreateView>(device, 9)(device, target, IntPtr.Zero, out view), "Ink RTV");
+                int a = Count(texture), b = Count(client), d = Count(view);
+                foreach (bool split in new[] { false, true })
+                {
+                    var plain = InkLayout(area, split, 0);
+                    painter.PaintBase(texture, client, view, Rectangle.Empty, source, area, size, area.Size, 1, dark, 0, plain);
+                    var normal = ReadPixels(target, stage, area.Size);
+                    if (!split)
+                    {
+                        painter.PaintBase(texture, client, view, Rectangle.Empty, source, area, size, area.Size, .37f, dark, 0);
+                        var uniform = ReadPixels(target, stage, area.Size);
+                        for (int i = 0; i < uniform.Length; ++i)
+                            Require(Math.Abs(normal[i]-uniform[i]) <= 1, "single panel lost its opacity");
+                    }
+                    foreach (int color in new[] { Color.Black.ToArgb(), Color.White.ToArgb(), Color.FromArgb(211, 51, 145).ToArgb() })
+                    {
+                        var layout = InkLayout(area, split, color);
+                        Require(!plain.Matches(layout) && layout.Matches(InkLayout(area, split, color)), "cached tint did not change");
+                        painter.PaintBase(texture, client, view, Rectangle.Empty, source, area, size, area.Size, 1, dark, 0, layout);
+                        var pixels = ReadPixels(target, stage, area.Size);
+                        for (int y = 0; y < area.Height; ++y)
+                            for (int x = 0; x < area.Width; ++x)
+                            {
+                                int i = (y * area.Width + x) * 4;
+                                bool soft = x == 18 || x == 92;
+                                bool stroke = soft || x == 4 || x == 11 || x == 85 || x == 86 ||
+                                    (x >= 25 && x <= 31 && y == 24) || (x == 53 && y >= 4 && y <= 10) ||
+                                    (y == 7 && x >= 50 && x <= 56);
+                                if (!stroke)
+                                {
+                                    for (int k = 0; k < 4; ++k)
+                                        Require(pixels[i+k] == normal[i+k], "tint altered a panel, code colour or image");
+                                    continue;
+                                }
+                                double amount = RegionWeight(layout, area, area.Size, x, y);
+                                double paper = soft ? (128 / 255.0 - .16) / .84 : 0;
+                                Require(pixels[i+3] == 255, "neutral text not covered");
+                                for (int k = 0; k < 3; ++k)
+                                {
+                                    int chosen = (color >> (8*k)) & 255;
+                                    double backdrop = wall[k] * amount + (dark ? 0 : 255) * (1-amount);
+                                    double expected = chosen * (1-paper) + backdrop * paper;
+                                    Require(Math.Abs(pixels[i+k]-expected) <= 1.01, "tint hue or text antialias mismatch");
+                                }
+                            }
+                    }
+                    painter.PaintBase(texture, client, view, Rectangle.Empty, source, area, size, area.Size, 1, dark, 0, plain);
+                    var restored = ReadPixels(target, stage, area.Size);
+                    for (int i = 0; i < restored.Length; ++i)
+                        Require(restored[i] == normal[i], "reset did not restore the original colour");
+                }
+                Require(Count(texture) == a && Count(client) == b && Count(view) == d,
+                    "text colour changes retained a texture");
+            }
+            finally
+            {
+                Release(ref view); Release(ref stage); Release(ref target); Release(ref client); Release(ref texture);
+            }
         }
 
         // One-pixel strokes, an anti-aliased ramp, coloured controls and two

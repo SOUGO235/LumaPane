@@ -23,7 +23,7 @@ namespace LumaPane
     /// Compact, edge-docked slide-out wallpaper picker attached beside the
     /// clicked desktop client window. Pure C# WPF (no extra embedded XAML).
     /// </summary>
-    internal sealed class DockDrawer : IDisposable
+    internal sealed partial class DockDrawer : IDisposable
     {
         private const int PageSize = 12;
         private readonly Shell shell;
@@ -54,7 +54,7 @@ namespace LumaPane
         private Button refreshBtn, clearSearchBtn, muteBtn, themeBtn, pinBtn, fullBtn, closeBtn, prevBtn, nextBtn, applyBtn, pauseBtn, clearBtn, moreLayersBtn;
         private ScrollViewer gridScroll;
         private UniformGrid cardGrid;
-        private StackPanel overlayPanel, basePanel, regionTabRow, layerPanel, extraLayersPanel;
+        private StackPanel overlayPanel, basePanel, layerPanel, extraLayersPanel;
         private Slider opacitySlider, baseSlider, volumeSlider;
         private TextBlock volumeHeading, volumeValue, volumeScope, audioStatus, resolutionHeading;
         private Border playbackPanel;
@@ -71,7 +71,6 @@ namespace LumaPane
         private TargetWindow target;
         private string app = "codex";
         private string filter = "all";
-        private string baseArea = "panelOpacity";
         private int page, generation;
         private Wallpaper choice;
         private bool pinned, extraLayersOpen, suppress, disposed, hiding, userToggledStill;
@@ -443,7 +442,7 @@ namespace LumaPane
                 Padding = new Thickness(11, 9, 11, 10)
             };
             var footer = footerBorder;
-            var fs = new StackPanel();
+            var fs = new StackPanel { Margin = new Thickness(0, 0, 4, 0) };
             fs.Children.Add(BuildPlaybackPanel());
             selectedTitle = new TextBlock {
                 FontWeight = FontWeights.SemiBold, FontSize = 12.5, Foreground = Paint("#1C2029"),
@@ -454,9 +453,11 @@ namespace LumaPane
             BuildOverlayPanel();
             BuildBasePanel();
             BuildLayerPanel();
+            fs.Children.Add(BuildZoneSelector());
             fs.Children.Add(overlayPanel);
             fs.Children.Add(basePanel);
             fs.Children.Add(layerPanel);
+            fs.Children.Add(BuildClientColors());
 
             // Fit + Still row
             var modeRow = new DockPanel { Margin = new Thickness(0, 7, 0, 8) };
@@ -487,7 +488,7 @@ namespace LumaPane
             for (int i = 0; i < 3; i++)
             {
                 string fit = fitIds[i];
-                var b = MakeFlatButton(fitNames[i], null, 11.2, new Thickness(8, 3, 8, 3));
+                var b = MakeFlatButton(fitNames[i], null, 11.2, new Thickness(6, 3, 6, 3));
                 b.Template = BuildButtonTemplate(5);
                 b.Click += (s, e) => { shell.DrawerSetFit(app, fit); UpdateModeControls(); };
                 fitButtons.Add(fit, b);
@@ -537,6 +538,7 @@ namespace LumaPane
                 TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 34,
                 Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed
             };
+            AutomationProperties.SetLiveSetting(noticeText, AutomationLiveSetting.Polite);
             actions.Children.Add(noticeText);
 
             // Constrain only the settings on short windows or when extra layers open.
@@ -569,7 +571,7 @@ namespace LumaPane
 
         // Restyle the native horizontal Slider parts, keeping the whole original
         // hit area, automation peers and keyboard commands on the platform controls.
-        private ControlTemplate SliderPart(bool thumb)
+        private ControlTemplate SliderPart(bool thumb, bool inactive = false)
         {
             var hitArea = new FrameworkElementFactory(typeof(Grid));
             hitArea.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
@@ -577,7 +579,8 @@ namespace LumaPane
             shape.SetValue(FrameworkElement.HeightProperty, thumb ? 14.0 : 4.0);
             shape.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             shape.SetValue(Border.CornerRadiusProperty, new CornerRadius(thumb ? 7 : 2));
-            shape.SetValue(Border.BackgroundProperty, Paint(isDark ? "#96B1FF" : "#3153C7"));
+            shape.SetValue(Border.BackgroundProperty, inactive ? Paint(isDark ? "#3B4660" : "#DDE3EF") :
+                Paint(isDark ? "#96B1FF" : "#3153C7"));
             if (thumb)
             {
                 shape.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
@@ -592,6 +595,7 @@ namespace LumaPane
             if (sliderTheme == isDark || SystemParameters.HighContrast) return;
             var cap = SliderPart(true);
             var fill = SliderPart(false);
+            var rest = SliderPart(false, true);
             foreach (var slider in layerSliders.Values.Concat(new[] { volumeSlider, opacitySlider, baseSlider }))
             {
                 slider.ApplyTemplate();
@@ -600,7 +604,16 @@ namespace LumaPane
                 track.Thumb.Width = 14;
                 track.Thumb.Template = cap;
                 track.DecreaseRepeatButton.Template = fill;
+                if (track.IncreaseRepeatButton != null) track.IncreaseRepeatButton.Template = rest;
             }
+            // Keep native scroll sizing, commands, touch input and high contrast.
+            var scrollStyle = new Style(typeof(ScrollBar));
+            scrollStyle.Setters.Add(new Setter(UIElement.OpacityProperty, isDark ? 0.44 : 0.85));
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(UIElement.OpacityProperty, 1.0));
+            scrollStyle.Triggers.Add(hover);
+            settingsScroll.Resources[typeof(ScrollBar)] = scrollStyle;
+            gridScroll.Resources[typeof(ScrollBar)] = scrollStyle;
             sliderTheme = isDark;
         }
 
@@ -708,7 +721,7 @@ namespace LumaPane
             {
                 if (suppress) return;
                 int v = (int)Math.Round(e.NewValue);
-                shell.DrawerSetOpacity(app, v);
+                if (!SetZoneValue("overlay", v)) return;
                 opacityValue.Text = v + "%";
                 HighlightPresets(overlayPresets, v);
             };
@@ -742,21 +755,6 @@ namespace LumaPane
         private void BuildBasePanel()
         {
             basePanel = new StackPanel { Visibility = Visibility.Collapsed };
-            regionTabRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5), Visibility = Visibility.Collapsed };
-            string[] rIds = { "panelOpacity", "regionSide", "regionTop", "regionBottom" };
-            string[] rNames = { "主区", "侧栏", "顶栏", "输入区" };
-            for (int i = 0; i < rIds.Length; i++)
-            {
-                string id = rIds[i];
-                var b = MakeFlatButton(rNames[i], null, 11, new Thickness(7, 2, 7, 2));
-                b.Margin = new Thickness(0, 0, 4, 0);
-                b.Template = BuildButtonTemplate(6);
-                b.Click += (s, e) => { baseArea = id; UpdateModeControls(); };
-                regionButtons.Add(id, b);
-                regionTabRow.Children.Add(b);
-            }
-            basePanel.Children.Add(regionTabRow);
-
             var head = new DockPanel();
             baseValue = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Paint("#3153C7"), FontSize = 12 };
             DockPanel.SetDock(baseValue, Dock.Right);
@@ -770,12 +768,7 @@ namespace LumaPane
             {
                 if (suppress) return;
                 int v = (int)Math.Round(e.NewValue);
-                var p = shell.Settings.Profiles[app];
-                int main = baseArea == "panelOpacity" ? v : p.PanelOpacity;
-                int side = baseArea == "regionSide" ? v : p.RegionSide;
-                int top = baseArea == "regionTop" ? v : p.RegionTop;
-                int bottom = baseArea == "regionBottom" ? v : p.RegionBottom;
-                shell.DrawerSetBase(app, main, p.DarkBase, side, top, bottom);
+                if (!SetZoneValue("base", v)) return;
                 baseValue.Text = v + "%";
                 HighlightPresets(basePresets, v);
             };
@@ -827,6 +820,7 @@ namespace LumaPane
             AddLayerSlider(extraLayersPanel, "sidebar", "侧栏底色", 100, (p, v) => p.Sidebar = v);
             AddLayerSlider(extraLayersPanel, "topbar", "顶部栏底色", 100, (p, v) => p.Topbar = v);
             AddLayerSlider(extraLayersPanel, "composer", "输入框底色", 100, (p, v) => p.Composer = v);
+            AddLayerSlider(extraLayersPanel, "footer", "底栏底色", 100, null);
             AddLayerSlider(extraLayersPanel, "bubble", "用户气泡底色", 100, (p, v) => p.Bubble = v);
             AddLayerSlider(extraLayersPanel, "tools", "工具面板底色", 100, (p, v) => p.ToolsOpacity = v);
             AddLayerSlider(extraLayersPanel, "blur", "壁纸柔化", 16, (p, v) => p.Blur = v);
@@ -843,13 +837,23 @@ namespace LumaPane
             layerLabels.Add(labelBlock);
             row.Children.Add(labelBlock);
             var slider = new Slider { Minimum = 0, Maximum = max, SmallChange = 1, LargeChange = max == 16 ? 2 : 5, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 0, 0, 2) };
+            AutomationProperties.SetName(slider, label);
             slider.ValueChanged += (s, e) =>
             {
                 if (suppress) return;
                 int v = (int)Math.Round(e.NewValue);
-                var p = shell.Settings.Profiles[app];
-                bool wasHidden = p.Hidden;
-                shell.DrawerSetPageLook(app, prof => assign(prof, v), wasHidden);
+                if (key == "footer")
+                {
+                    if (!WriteAppearance("surface", key, v)) return;
+                }
+                else
+                {
+                    var p = shell.Settings.Profiles[app];
+                    if (!p.PageLayer) return;
+                    bool wasHidden = p.Hidden;
+                    shell.DrawerSetPageLook(app, prof => assign(prof, v), wasHidden);
+                    if (wasHidden != p.Hidden && CanEditAppearance("surface")) RefreshClientColor(p, "surface");
+                }
                 valText.Text = v + (key == "blur" ? " px" : "%");
             };
             layerRows[key] = row;
@@ -964,7 +968,12 @@ namespace LumaPane
         internal void ApplyTheme()
         {
             if (disposed || outerCard == null) return;
-            isDark = ResolveThemeIsDark(shell.Settings.DrawerTheme, IsSystemLightTheme());
+            ApplyPalette(ResolveThemeIsDark(shell.Settings.DrawerTheme, IsSystemLightTheme()));
+        }
+
+        private void ApplyPalette(bool dark)
+        {
+            isDark = dark;
             outerCard.Background = Paint(isDark ? "#EA131722" : "#F5FAFBFD");
             outerCard.BorderBrush = Paint(isDark ? "#3C7896FF" : "#D6DBE5");
             cardShadow.Opacity = isDark ? 0.44 : 0.22;
@@ -1017,6 +1026,7 @@ namespace LumaPane
 
             StyleHeaderIcons();
             StyleSliders();
+            StyleAppearance();
             RefreshPlayback();
             StylePin();
             if (window.IsVisible)
@@ -1042,7 +1052,7 @@ namespace LumaPane
             if (switched)
             {
                 choice = null;
-                baseArea = "panelOpacity";
+                selectedZone = "main";
                 extraLayersOpen = false;
                 if (extraLayersPanel != null) extraLayersPanel.Visibility = Visibility.Collapsed;
                 if (moreLayersBtn != null) moreLayersBtn.Content = "展开更多分层调节";
@@ -1092,6 +1102,7 @@ namespace LumaPane
             hiding = true;
             try
             {
+                ResetAppearanceContext();
                 window.Hide();
                 lastClosedTick = Environment.TickCount;
                 if (restoreFocus && target != null && Targets.Alive(target))
@@ -1136,6 +1147,7 @@ namespace LumaPane
             StyleHeaderIcons();
             RefreshPlayback();
             UpdateCardMarkers();
+            if (AppearanceChanged(p)) RefreshAppearance();
         }
 
         internal void Refresh()
@@ -1154,7 +1166,6 @@ namespace LumaPane
             RefreshPlayback();
             StylePin();
             ApplyFilter(true);
-            UpdateModeControls();
         }
 
         private int TotalPages { get { return Math.Max(1, (results.Count + PageSize - 1) / PageSize); } }
@@ -1227,7 +1238,7 @@ namespace LumaPane
             prevBtn.IsEnabled = page > 0;
             nextBtn.IsEnabled = page + 1 < TotalPages;
             UpdateCardMarkers();
-            UpdateActionButtons();
+            UpdateModeControls();
         }
 
         private sealed class DrawerCard
@@ -1297,15 +1308,9 @@ namespace LumaPane
             card.Frame.Child = stack;
             card.Frame.MouseLeftButtonDown += (s, e) =>
             {
-                var p = shell.Settings.Profiles[app];
-                bool sameAsActive = p.Enabled && String.Equals(p.Project, item.Project, StringComparison.OrdinalIgnoreCase);
                 choice = item;
-                bool prior = suppress;
-                suppress = true;
-                try { stillBox.IsChecked = ResolveStill(item.CanPlay, sameAsActive, p.Still, userToggledStill, stillBox.IsChecked == true); }
-                finally { suppress = prior; }
                 UpdateCardMarkers();
-                UpdateActionButtons();
+                UpdateModeControls();
                 if (e.ClickCount == 2) ApplyCurrent();
             };
             return card;
@@ -1369,11 +1374,15 @@ namespace LumaPane
             try
             {
                 var p = shell.Settings.Profiles[app];
-                bool pageMode = p.PageLayer;
-                bool baseMode = !pageMode && p.UseBase;
+                string mode = Appearance.Mode(p);
+                bool pageMode = mode == "surface";
+                bool baseMode = mode == "base";
+                bool active = RefreshAppearanceContext(p, mode);
                 overlayPanel.Visibility = !pageMode && !baseMode ? Visibility.Visible : Visibility.Collapsed;
                 basePanel.Visibility = baseMode ? Visibility.Visible : Visibility.Collapsed;
                 layerPanel.Visibility = pageMode ? Visibility.Visible : Visibility.Collapsed;
+                bool editable = PluginApi.Host(app) && (!p.Enabled || active);
+                overlayPanel.IsEnabled = basePanel.IsEnabled = layerPanel.IsEnabled = editable;
 
                 if (pageMode)
                 {
@@ -1382,24 +1391,16 @@ namespace LumaPane
                     SetLayerUi("sidebar", p.Sidebar, true, false);
                     SetLayerUi("topbar", p.Topbar, true, false);
                     SetLayerUi("composer", p.Composer, true, false);
+                    SetLayerUi("footer", p.Footer, active, false);
                     SetLayerUi("bubble", p.Bubble, app == "codex", false);
                     SetLayerUi("tools", p.ToolsOpacity, app == "codex", false);
                     SetLayerUi("blur", p.Blur, true, true);
+                    foreach (var pair in layerSliders)
+                        pair.Value.IsEnabled = p.PageLayer || pair.Key == "footer";
                 }
                 else if (baseMode)
                 {
-                    regionTabRow.Visibility = p.BaseRegions ? Visibility.Visible : Visibility.Collapsed;
-                    if (!p.BaseRegions) baseArea = "panelOpacity";
-                    foreach (var pair in regionButtons)
-                    {
-                        bool on = pair.Key == baseArea;
-                        pair.Value.Background = Paint(on ? (isDark ? "#3B63F6" : "#1D1F26") : (isDark ? "#202637" : "#F2F4F8"));
-                        pair.Value.Foreground = Paint(on ? "#FFFFFF" : (isDark ? "#BCC5D9" : "#4E5564"));
-                        pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
-                    }
-                    int val = baseArea == "regionSide" ? p.RegionSide :
-                              baseArea == "regionTop" ? p.RegionTop :
-                              baseArea == "regionBottom" ? p.RegionBottom : p.PanelOpacity;
+                    int val = (int)Appearance.Get(p, mode, selectedZone);
                     baseSlider.Value = val;
                     baseValue.Text = val + "%";
                     darkBaseBox.IsChecked = p.DarkBase;
@@ -1407,10 +1408,11 @@ namespace LumaPane
                 }
                 else
                 {
-                    opacitySlider.Value = p.Strength;
-                    opacityValue.Text = p.Strength + "%";
+                    int val = (int)Appearance.Get(p, mode, selectedZone);
+                    opacitySlider.Value = val;
+                    opacityValue.Text = val + "%";
                     lightBoostBox.IsChecked = p.LightBoost;
-                    HighlightPresets(overlayPresets, p.Strength);
+                    HighlightPresets(overlayPresets, val);
                 }
 
                 foreach (var pair in fitButtons)
