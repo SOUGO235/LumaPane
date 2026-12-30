@@ -500,15 +500,17 @@ namespace LumaPane
             {
                 Profile p = settings.Profiles[b.Target.App];
                 b.CanShow = !IsPaused && p.Enabled && !p.Hidden && Targets.Alive(b.Target);
-                bool reading = NeedsReading(b, p);
-                bool gpuMode = p.UseBase || p.LightBoost || reading;
+                // Native labels with only a gradient keep their existing
+                // DWM wallpaper. No extra copy of each video frame is needed.
+                bool tint = GpuText(b, p);
+                bool gpuMode = p.UseBase || p.LightBoost || tint;
                 if (b.CanShow && gpuMode)
                     b.CanShow = Overlay.HiddenReason(b.Target.Handle, p.FocusOnly).Length == 0;
                 if (b.Mode == 2 && (!b.CanShow || !p.UseBase || b.Blocked)) b.Detach();
                 if (!b.CanShow || !gpuMode || (p.UseBase && b.Blocked)) continue;
                 b.Source.NeedGpu = true;
                 if (p.UseBase && p.FastBase && b.Source.Live!=null) b.Source.Fast=true;
-                if (!p.UseBase && p.LightBoost && !reading) b.Source.NeedLight = true;
+                if (!p.UseBase && p.LightBoost && !tint) b.Source.NeedLight = true;
             }
             foreach (var s in pool.Values)
             {
@@ -541,7 +543,7 @@ namespace LumaPane
                         else if (b.CanShow) State[b.Target.App] = "正在准备壁纸打底…";
                         continue;
                     }
-                    int mode = p.UseBase ? 2 : ready && p.LightBoost && !NeedsReading(b, p) && light.Handle != IntPtr.Zero ? 1 : 0;
+                    int mode = p.UseBase ? 2 : ready && p.LightBoost && !GpuText(b, p) && light.Handle != IntPtr.Zero ? 1 : 0;
                     if (mode == 2 && b.Mode != 2 && !CheckPermission(b.Target.App)) continue;
                     b.ChangeMode(mode, p);
                     if (!b.CanShow) b.Window.Hide();
@@ -550,6 +552,11 @@ namespace LumaPane
                     else b.Window.Sync(mode == 2 ? p.BaseStrength :
                         mode == 1 ? LightTone.Weight(p.Strength) : p.Strength, p.Fit, p.FocusOnly);
                     SyncText(b, p);
+                    if (b.Window.HasInk || b.Mode == 2)
+                    {
+                        if (b.FrameReady == null) b.FrameReady = () => RefreshClient(b);
+                        b.Window.FollowClient(b.CanShow && p.HasText ? b.FrameReady : null);
+                    }
                     if (mode == 2 && b.Window.Presented) State[b.Target.App] =
                         (p.BaseRegions ? "分区打底 · 主区 " : "壁纸打底 · 底色 ") + p.PanelOpacity + "%";
                     else if (mode != 2 && p.OverlayRegions && b.Window.Presented && !b.Source.GpuFailed)
@@ -686,6 +693,7 @@ namespace LumaPane
             internal bool CanShow, Blocked;
             internal bool InkVisible;
             internal int? InkFailure;
+            internal Action FrameReady;
             internal int Mode; // -1 = detached, 0 = plain DWM, 1 = light, 2 = client background mask
 
             internal void Detach()

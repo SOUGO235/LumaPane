@@ -38,7 +38,7 @@ namespace LumaPane
             Children.Add(row);
             left = Fade("leftFade", "向左加深", out leftTitle, out leftValue);
             bottom = Fade("bottomFade", "向下加深", out bottomTitle, out bottomValue);
-            protect = Toggle("ProtectText", "自动增强文字对比度", "为自选文字颜色增添明暗衬底，保留所选色。恢复默认字色后停用。");
+            protect = Toggle("ProtectText", "自动增强文字对比度", "未选字色时跟随界面深浅，选色后保留所选色并增强衬底。普通模式需先允许着色。恢复默认可停用。");
             protect.Click += (s, e) => Write("protectText", protect.IsChecked == true);
             border = Toggle("ClientBorderless", "隐藏捕获黄框", "仅限当前客户端，需 Windows 允许。不会修改系统隐私设置或授予窗口捕获权限。");
             border.Click += (s, e) => Write("borderless", border.IsChecked == true);
@@ -106,8 +106,11 @@ namespace LumaPane
                 if (bottom.Value != p.BottomFade) bottom.Value = p.BottomFade;
                 leftValue.Text = p.LeftFade + "%";
                 bottomValue.Text = p.BottomFade + "%";
-                protect.Content = deepSeek && !p.UseBase ? "自动增强文字对比度 · GPU" : "自动增强文字对比度";
-                protect.IsChecked = p.ProtectText;
+                bool needsPermission = !page && !p.UseBase && !p.TextAllowed && p.ContrastEnabled;
+                string detail = needsPermission ? " · 需允许着色" : p.ThemeText ? " · 跟随主题" :
+                    deepSeek && !p.UseBase ? " · GPU" : "";
+                protect.Content = "自动增强文字对比度" + detail;
+                protect.IsChecked = p.ContrastEnabled;
                 border.IsChecked = p.Borderless;
                 if (!p.Borderless) SetBorderStatus(null);
             }

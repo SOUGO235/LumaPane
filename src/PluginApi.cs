@@ -274,17 +274,18 @@ namespace LumaPane
 
         internal static string ColorMessage(Profile p, string state)
         {
-            if (String.IsNullOrEmpty(p.TextColor)) return "已恢复客户端默认文字颜色。";
+            if (!p.HasText) return "已恢复客户端默认文字颜色。";
+            string choice = p.ThemeText ? "自动增强文字对比度" : p.TextColor;
             if (Appearance.Mode(p) == "overlay")
             {
-                if (!p.TextAllowed) return "已预选颜色。请在桌面伴侣的「客户端文字颜色」中点「允许着色」。";
+                if (!p.TextAllowed) return "已预选文字效果。请在桌面伴侣的「客户端文字颜色」中点「允许着色」。";
                 if (state == "unavailable") return "暂时无法为窗口着色，请检查窗口后重新选色。";
-                if (state == "waiting") return "已选择 " + p.TextColor + "，等待窗口就绪。";
+                if (state == "waiting") return "已选择 " + choice + "，等待窗口就绪。";
                 if (state == "paused") return "已保存文字颜色，恢复显示后生效。";
-                return "已为当前客户端应用 " + p.TextColor + "。";
+                return "已为当前客户端应用 " + choice + "。";
             }
             if (p.Hidden) return "已保存文字颜色，显示壁纸后生效。";
-            return "已保存客户端文字颜色 " + p.TextColor + "。";
+            return "已保存客户端文字颜色 " + choice + "。";
         }
 
         internal static bool CurrentSelection(Profile p, Wallpaper item, Wallpaper selected, string id)
@@ -567,7 +568,8 @@ namespace LumaPane
                             DrawPreview();
                             Indicate();
                         }
-                        message = action == "appearance" && (string)req["field"] == "textColor" ?
+                        message = action == "appearance" && ((string)req["field"] == "textColor" ||
+                            (string)req["field"] == "protectText") ?
                             PluginApi.ColorMessage(profile, TextStatus(target)) :
                             settings.Paused ? "已保存显示设置，恢复播放后生效。" :
                             action == "appearance" ? "已保存分区设置。" :

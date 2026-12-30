@@ -4,14 +4,14 @@ using System.Drawing;
 namespace LumaPane
 {
     // A value snapshot, including geometry for contain mode. It never holds
-    // textures or grants. Fades alone need only the wallpaper, never the UI.
+    // textures or grants. A standalone shade needs neither texture.
     internal struct ReadingStyle
     {
         internal readonly BaseRegionLayout Zones;
         internal readonly Rectangle Picture, Crop, View;
         internal readonly Size Wallpaper;
         internal readonly int Left, Bottom, Softness, Processing;
-        internal readonly bool Protect, Dark;
+        internal readonly bool Protect, Dark, Automatic;
         internal bool Enabled { get { return Zones.Enabled; } }
 
         private static int Panel(int strength, bool boost)
@@ -33,6 +33,7 @@ namespace LumaPane
             Left = p.LeftFade;
             Bottom = p.BottomFade;
             Protect = p.ProtectText;
+            Automatic = argb != 0 && p.ThemeText;
             Processing = boost ? 1 : 0;
             Dark = false;
             Softness = 0;
@@ -48,6 +49,7 @@ namespace LumaPane
             Left = p.LeftFade;
             Bottom = p.BottomFade;
             Protect = p.ProtectText;
+            Automatic = zones.TextArgb != 0 && p.ThemeText;
             Processing = 2;
             Dark = p.DarkBase;
             Softness = p.Softness;
@@ -57,7 +59,7 @@ namespace LumaPane
         {
             return Zones.Matches(other.Zones) && Picture == other.Picture && View == other.View &&
                 Wallpaper == other.Wallpaper && Crop == other.Crop && Left == other.Left && Bottom == other.Bottom &&
-                Protect == other.Protect && Processing == other.Processing && Dark == other.Dark && Softness == other.Softness;
+                Automatic == other.Automatic && Protect == other.Protect && Processing == other.Processing && Dark == other.Dark && Softness == other.Softness;
         }
     }
 
@@ -70,7 +72,7 @@ namespace LumaPane
         // notification. Every interior pixel comes from one matched pair of
         // client and stroke map, including the paper between the strokes.
         private const string ReadingShader = Shader + @"
-Texture2D<float> strokes : register(t2);
+Texture2D<float2> strokes : register(t2);
 float shadeAt(float2 position) {
     float2 xy = (position + extent.xy) * extent.zw;
     float left = 1.0 - smoothstep(0.0, 0.46, xy.x);
@@ -84,34 +86,40 @@ float4 layerAt(Interpolated input, float amount) {
     return amount * (reading.w == 1.0 ? boost(wall) : float4(wall, 1));
 }
 float4 FadePixel(Interpolated input) : SV_Target {
-    // No client texture is bound. Reduce the wallpaper contribution near
-    // each edge so that unmodified native labels remain visible through it.
-    float4 layer = layerAt(input, strengthAt(input));
-    float falloff = shadeAt(input.position.xy);
-    layer.rgb *= falloff;
-    return layer * (0.48 + 0.52 * falloff);
+    // Keep the DWM wallpaper in place. When no client colours were
+    // requested this pass is just a stationary, transparent black shade.
+    float2 uv = (input.position.xy - picture.xy) * picture.zw;
+    if (any(uv < 0.0) || any(uv >= 1.0)) return 0;
+    float visible = saturate(100.0 * strengthAt(input));
+    float opacity = 0.48 * (1.0 - shadeAt(input.position.xy));
+    return float4(0,0,0,opacity * visible);
 }
-float3 contrastAt(float2 xy, float3 paper, float coverage) {
+float3 contrastAt(float2 xy, float3 paper, float coverage, float3 color) {
     // A narrow, soft backing is evaluated against the composited background.
     // Only the backing moves towards black or white, never the selected RGB.
     const float3 weights = float3(0.2126, 0.7152, 0.0722);
-    float level = dot(ink.rgb, weights);
-    float luminance = dot(paper, weights);
+    float level = dot(color, weights);
+    // Strong red or blue can look brighter than a simple RGB average.
+    float luminance = sqrt(dot(paper * paper, weights));
     bool bright = level >= 0.48;
     float limit = bright ? max(0.045, level * 0.58 - 0.22) : min(0.97, level * 0.85 + 0.59);
     [branch] if (bright ? luminance <= limit : luminance >= limit) return paper;
     float2 pixelSize = delta.xy * 2.0 / bounds.zw;
     float2 uv = xy * pixelSize;
-    float2 a = 0.82 * pixelSize, b = float2(a.x, -a.y);
-    float support = max(max(strokes.SampleLevel(linearClamp,uv-a,0), strokes.SampleLevel(linearClamp,uv+a,0)),
-                        max(strokes.SampleLevel(linearClamp,uv-b,0), strokes.SampleLevel(linearClamp,uv+b,0)));
+    float2 a = 0.65 * pixelSize, b = float2(a.x, -a.y);
+    float support = max(max(strokes.SampleLevel(linearClamp,uv-a,0).r, strokes.SampleLevel(linearClamp,uv+a,0).r),
+                        max(strokes.SampleLevel(linearClamp,uv-b,0).r, strokes.SampleLevel(linearClamp,uv+b,0).r));
     float2 wide = 1.60 * pixelSize, diag = float2(wide.x,-wide.y);
-    float fringe = max(max(strokes.SampleLevel(linearClamp,uv-wide,0), strokes.SampleLevel(linearClamp,uv+wide,0)),
-                       max(strokes.SampleLevel(linearClamp,uv-diag,0), strokes.SampleLevel(linearClamp,uv+diag,0)));
-    float strength = smoothstep(0.0,0.74,max(support,coverage));
+    float fringe = max(max(strokes.SampleLevel(linearClamp,uv-wide,0).r, strokes.SampleLevel(linearClamp,uv+wide,0).r),
+                       max(strokes.SampleLevel(linearClamp,uv-diag,0).r, strokes.SampleLevel(linearClamp,uv+diag,0).r));
+    float strength = smoothstep(0.0,0.57,max(support,coverage));
     strength = max(strength,0.42*smoothstep(0.0,0.74,fringe));
     float k = bright ? (luminance-limit)/max(luminance, 0.001) : (limit-luminance)/max(1.0-luminance, 0.001);
     return lerp(paper, bright ? 0.0 : 1.0, strength * saturate(k));
+}
+float3 accentSample(float2 uv) {
+    return client.SampleLevel(linearClamp,
+        clamp(uv, bounds.xy + delta.xy, bounds.xy + bounds.zw - delta.xy), 0).rgb;
 }
 float4 ReadingPixel(Interpolated input) : SV_Target {
     float2 pos = input.position.xy;
@@ -123,9 +131,32 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
     if (ui.a < 0.01) return float4(layer.rgb*factor,layer.a);
     // Preserve colour-coded warnings, links and syntax when the wallpaper
     // is bright. The underlay already excludes high-chroma client pixels.
+    ui.rgb = saturate(ui.rgb / max(ui.a,0.14));
     float chroma = max(ui.r, max(ui.g,ui.b)) - min(ui.r, min(ui.g,ui.b));
     float accent = smoothstep(0.15,0.38,chroma);
-    if (reading.w != 2.0) layer *= 1.0 - 0.72 * accent;
+    if (reading.w != 2.0) {
+        float protect = 0.72 * accent;
+        [branch] if (reading.z > 0.0 && ink.r >= 0.0 && layer.a > 0.20) {
+            // Retain the native colours of links, status icons and model
+            // badges, with a thin rim of their own panel at high strength.
+            float2 a = 1.28 * delta.xy, b = float2(a.x,-a.y);
+            float3 area = (accentSample(uv-a)+accentSample(uv+a)+
+                           accentSample(uv-b)+accentSample(uv+b)) * 0.25;
+            float near = max(area.r,max(area.g,area.b)) - min(area.r,min(area.g,area.b));
+            float rim = max(accent, 0.58 * smoothstep(0.07,0.235,near));
+            protect = lerp(protect, rim, smoothstep(0.20,0.7,layer.a));
+        }
+        layer *= 1.0-protect;
+    }
+    float2 mask = ink.r >= 0.0 ? strokes.Load(int3(pos,0)) : 0.0;
+    float coverage = mask.r;
+    float3 color = ink.rgb;
+    if (reading.z > 1.5) {
+        // Follow the client's own local panel, independent of wallpaper
+        // motion. Outside a stroke use the native fill for the backing.
+        bool white = coverage > 0.0 ? mask.g > 0.5 : dot(ui.rgb,float3(0.2126,0.7152,0.0722)) < 0.5;
+        color = white ? float3(1,1,1) : float3(0.075,0.09,0.115);
+    }
     float3 paper = layer.rgb + (1.0-layer.a) * ui.rgb;
     // Keep native ink out of the base gradient. In ordinary mode a zero
     // strength zone or a contain margin keeps the client's original fill.
@@ -134,30 +165,45 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
         float level = dot(ui.rgb,float3(0.2126,0.7152,0.0722));
         fade *= smoothstep(0.16,0.84,lerp(level,1.0-level,tuning.w));
     } else if (layer.a <= 0.0) fade = 0.0;
+    // A heavy black shade must not turn a light theme into a dark
+    // panel behind dark text. Keep the direction and soften its depth.
+    if (reading.z > 0.0 && ink.r >= 0.0 && dot(color,float3(0.2126,0.7152,0.0722)) < 0.48)
+        fade *= 0.44;
     paper *= lerp(1.0, factor, fade);
     [branch] if (ink.r >= 0.0) {
-        float coverage = strokes.Load(int3(pos,0));
-        if (coverage >= 0.999) return float4(ink.rgb,1);
+        if (coverage >= 0.999) return float4(color,1);
         [branch] if (reading.z > 0.0) {
             // Sample the stroke map in view space even for an inset crop.
             // Keep antialiased edges continuous. A small midtone lift
             // helps thin secondary labels without hardening their contours.
-            coverage += 0.55 * coverage * (1.0 - coverage);
-            paper = contrastAt(pos, paper, coverage);
+            coverage += 0.29 * coverage * (1.0 - coverage);
+            paper = contrastAt(pos, paper, coverage, color);
         }
-        paper = lerp(paper, ink.rgb, coverage);
+        paper = lerp(paper, color, coverage);
     }
     return float4(paper, 1);
 }";
+
+        internal void PaintFade(IntPtr target, ReadingStyle style)
+        {
+            if (!style.Enabled || style.Zones.TextArgb != 0 || style.Processing == 2 || target == IntPtr.Zero ||
+                !style.Zones.Client.Contains(style.View)) throw new ArgumentException("Invalid shade surface.");
+            lock (gate)
+            {
+                if (context == IntPtr.Zero) throw new ObjectDisposedException("LightPainter");
+                var data = new Uniforms();
+                SetRegions(ref data, style.Zones, style.View, style.View.Size);
+                DrawReading(IntPtr.Zero, IntPtr.Zero, target, style.View.Size, ref data, style.View, style, null, false);
+            }
+        }
 
         internal void PaintReading(IntPtr wallpaper, IntPtr client, Size frame, IntPtr target,
                                    ReadingStyle style, InkMap map, bool changed)
         {
             if (!style.Enabled || !style.Zones.Client.Contains(style.View) ||
-                (style.Zones.TextArgb != 0 && (client == IntPtr.Zero || map == null)) ||
-                (client == IntPtr.Zero && style.Processing == 2))
+                (style.Zones.TextArgb != 0 && map == null) || client == IntPtr.Zero)
                 throw new ArgumentException("Invalid reading surface.");
-            if (client != IntPtr.Zero) ClientArea(style.View, frame);
+            ClientArea(style.View, frame);
             Render(wallpaper, target, style.Crop, style.Wallpaper, style.View.Size, 1f, client,
                 style.View, frame, style.Dark, style.Softness, style.Zones, style, map, changed);
         }
@@ -165,6 +211,7 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
         private void DrawReading(IntPtr wallpaper, IntPtr client, IntPtr target, Size output, ref Uniforms data,
                                  Rectangle view, ReadingStyle style, InkMap map, bool changed)
         {
+            data.Protect = style.Automatic ? 2f : style.Protect ? 1f : 0f;
             IntPtr coverage = IntPtr.Zero;
             if (style.Zones.TextArgb != 0) coverage = map.Prepare(this, client, view, changed, ref data);
             data.OriginX = style.Picture.X;
@@ -176,7 +223,6 @@ float4 ReadingPixel(Interpolated input) : SV_Target {
             data.InverseWidth = 1f / style.Zones.Client.Width;
             data.InverseHeight = 1f / style.Zones.Client.Height;
             data.Processing = style.Processing;
-            data.Protect = style.Protect ? 1f : 0f;
             data.LeftFade = style.Left * 0.0085f;
             data.BottomFade = style.Bottom * 0.0085f;
             IntPtr shader = client == IntPtr.Zero ? OptionalPixel("FadePixel", ref compiledFade, ref fadePixel)

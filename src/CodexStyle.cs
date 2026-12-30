@@ -288,7 +288,7 @@ namespace LumaPane
                 p.Fit=="stretch" ? "fill" : p.Fit=="contain" ? "contain" : "cover",
                 Limit(p.Composer, 100), Limit(p.Topbar, 100), Limit(p.ToolsOpacity, 100),
                 Limit(p.Footer, 100), Appearance.Color(p.TextColor),
-                Limit(p.LeftFade,100), Limit(p.BottomFade,100), p.ProtectText };
+                Limit(p.LeftFade,100), Limit(p.BottomFade,100), p.ContrastEnabled };
             Key = String.Join("|", Values);
         }
         private static int Limit(int v,int max) { return Math.Min(max, Math.Max(0,v)); }

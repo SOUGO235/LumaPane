@@ -193,8 +193,8 @@ css => {
 """
 
 TUNE = """
-([dim, main, panel, bubble, blur, fit, editor = bubble, top = 38, tools = 56, footer = 0, ink = "", left = 0, bottom = 0]) => {
-    document.getElementById("lumapane-wall").toggleAttribute("data-lp-ink", ink !== "");
+([dim, main, panel, bubble, blur, fit, editor = bubble, top = 38, tools = 56, footer = 0, ink = "", left = 0, bottom = 0, protect = false]) => {
+    document.getElementById("lumapane-wall").toggleAttribute("data-lp-ink", ink !== "" || protect);
     document.getElementById("lumapane-wall").toggleAttribute("data-lp-footer", footer > 0);
     document.getElementById("lumapane-wall").toggleAttribute("data-lp-fade", left > 0 || bottom > 0);
     document.getElementById("fixture-controls").textContent =
@@ -202,7 +202,7 @@ TUNE = """
         "%;--lp-panel:" + panel + "%;--lp-bubble:" + bubble +
         "%;--lp-composer:" + editor + "%;--lp-topbar:" + top + "%;--lp-tools:" + tools +
         "%;--lp-footer:" + footer + "%;--lp-blur:" + blur + "px;--lp-fit:" + fit +
-        ";--lp-left:" + left + "%;--lp-bottom:" + bottom + "%;--lp-shadow:0 0 2px #000d" +
+        ";--lp-left:" + left + "%;--lp-bottom:" + bottom + "%" + (ink ? ";--lp-shadow:0 0 2px #000d" : "") +
         (ink ? ";--lp-ink:" + ink : "") + "}";
 }
 """
@@ -405,6 +405,14 @@ def exercise(page, client, theme, css, login):
             page.evaluate(TUNE, [18, 18, 18, 18, blur, "cover"])
             check(page.evaluate(WALL_STATE)[5] == f"blur({blur}px)", "Wallpaper blur changed")
             check(page.evaluate(SNAPSHOT)["ink"] == native["ink"], "Blur affected foreground")
+        page.evaluate(TUNE, neutral + [0, 0, True])
+        automatic = page.evaluate(SNAPSHOT)
+        expected = "rgb(255, 255, 255)" if theme == "dark" else "rgb(19, 23, 29)"
+        check(all(entry[0] == expected for entry in automatic["ink"]), "Automatic ink did not follow the theme")
+        check(all(automatic[key] == native[key] for key in ("safety", "protected")),
+              "Automatic mode recoloured a protected element")
+        check(page.locator("#body-copy").evaluate("el => getComputedStyle(el).textShadow") != "none",
+              "Automatic text backing missing")
         page.evaluate(TUNE, [0, 0, 0, 0, 0, "cover", 54, 24, 35, 64, "#922345"])
         tinted = page.evaluate(SNAPSHOT)
         check(page.locator("#body-copy").evaluate("el => getComputedStyle(el).textShadow") != "none",

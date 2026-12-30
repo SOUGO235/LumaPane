@@ -23,7 +23,7 @@ const TEXT_COLORS = {
 const TEXT_FEEDBACK = {
   legacy: '旧版普通模式仅保存选色。请更新桌面伴侣并授权，或使用已授权的壁纸打底。',
   permission: '当前仅预选。请在 LumaPane 桌面伴侣点「允许着色」并确认，再点「刷新」。',
-  default: '已允许着色，选色即可生效。当前使用 Claude 原色。',
+  default: '已允许着色。选色或开启自动对比度即可生效。',
   paused: '着色已暂停。恢复播放并显示壁纸后自动生效。',
   waiting: '正在等待 Claude 窗口、壁纸或首帧。稍后点「刷新」查看。',
   active: '文字着色已生效。',
@@ -103,8 +103,9 @@ function inkStatus(appearance, result) {
   if (textAllowed === undefined && textStatus === undefined) return 'legacy'
   if (textAllowed === false || textStatus === 'permission') return 'permission'
   if (textAllowed !== true) return 'unknown'
-  if (textStatus === 'default') return appearance.textColor ? 'unknown' : 'default'
-  if (!appearance.textColor) return 'unknown'
+  const selected = !!appearance.textColor || appearance.protectText === true
+  if (textStatus === 'default') return selected ? 'unknown' : 'default'
+  if (!selected) return 'unknown'
   if (textStatus === 'paused' || result.paused === true || result.overlayHidden === true) return 'paused'
   return ['waiting', 'active', 'unavailable'].includes(textStatus) ? textStatus : 'unknown'
 }
@@ -920,7 +921,8 @@ export function register(on) {
         const edit = (field, value) => {
           // Reapply a saved color after a failed frame or a new desktop grant.
           const retry = field === 'textColor' && value && mode === 'overlay' && state.ink !== 'legacy'
-          if (!current() || (appearance[field] === value && !retry)) return
+          const clearAuto = field === 'textColor' && value === '' && appearance.protectText === true
+          if (!current() || (appearance[field] === value && !retry && !clearAuto)) return
           return run($, surface, {
             action: 'appearance', target: 'claude', id: selected.id, appearanceMode: mode, field, value
           })
@@ -981,9 +983,10 @@ export function register(on) {
           section.push(muted('阅读布局将重设六区边界和渐变，保留主区不透明度与字色。'))
           section.push(gradient('leftFade', '向左加深 %'), gradient('bottomFade', '向下加深 %'))
         }
+        const automatic = appearance.protectText === true && !appearance.textColor
         const color = appearance.textColor.toUpperCase()
         const choices = has(TEXT_COLORS, color) ? TEXT_COLORS : {
-          current: color ? '自定义' : '默认', ...TEXT_COLORS
+          current: color ? '自定义' : automatic ? '跟随主题' : '默认', ...TEXT_COLORS
         }
         const presets = Select({
           key: 'textPreset', label: '文字预设', options: options(choices),
@@ -1001,7 +1004,8 @@ export function register(on) {
         const ink = mode === 'overlay' && state.ink !== 'legacy'
         section.push(accent(ink ? '普通模式文字着色' : 'Claude 客户端文字颜色'),
           row([presets, button('resetTextColor', '恢复默认', () => edit('textColor', ''), { plain: true })]),
-          hex, muted(mode === 'overlay' ? TEXT_FEEDBACK[state.ink] :
+          hex, muted(mode === 'overlay' ? (automatic && state.ink === 'active' ?
+            '自动增强已生效，跟随界面深浅。' : TEXT_FEEDBACK[state.ink]) :
             state.baseHidden ? '壁纸打底已隐藏，文字暂不着色。' : '仅调整接近灰色的文字，部分同色图标也可能变色。'))
         if (ink) section.push(muted('本机 GPU 逐窗处理，仅给近灰色笔画着色，部分图标也可能变色。'))
         content.push(column(section))

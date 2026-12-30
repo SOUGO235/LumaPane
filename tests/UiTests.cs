@@ -427,7 +427,7 @@ namespace LumaPane.Tests
             var fades = edits.OfType<Slider>().ToArray();
             var optionsRead = reading.Children.OfType<CheckBox>().ToArray();
             Require(reading.IsVisible && fades.Length == 2 && optionsRead.Length == 2 &&
-                p.ProtectText && !p.Borderless, "reading options or defaults");
+                p.ProtectText && !p.Borderless && optionsRead[0].IsChecked == false, "reading options or defaults");
             main.Value = 52;
             Click(edits.OfType<Button>().Single());
             Require(p.Strength == 52 && p.OverlaySide == 22 && p.OverlayBottom == 23 && p.OverlayTools == 28 &&
@@ -435,6 +435,8 @@ namespace LumaPane.Tests
                 "reading preset or slider refresh");
             fades[0].Value = 99;
             fades[1].Value = 51;
+            SetCheck(optionsRead[0], true);
+            Require(p.ThemeText && !p.UseInk && !p.TextAllowed, "automatic preference granted access");
             SetCheck(optionsRead[0], false);
             SetCheck(optionsRead[1], true);
             Require(p.LeftFade == 99 && p.BottomFade == 51 && p.Borderless && !p.ProtectText &&
@@ -1222,6 +1224,38 @@ namespace LumaPane
         internal void CheckAppearanceForTest(Action<bool, string> require, Action<Button> click, Action<CheckBox, bool> check)
         {
             choice = new Wallpaper { Title = "Fixture", Project = @"C:\Fixtures\drawer\project.json", CanPlay = true };
+            // Reproduce the drawer path with no fixed colour and an 18% wallpaper.
+            app = "antigravity";
+            var videoProfile = shell.Settings.Profiles[app];
+            videoProfile.Project = choice.Project;
+            videoProfile.Enabled = true;
+            videoProfile.Strength = 18;
+            videoProfile.TextAllowed = true;
+            ApplyPalette(true);
+            UpdateModeControls();
+            var auto = readingControls.Children.OfType<CheckBox>().First();
+            var fadeControls = readingControls.Children.OfType<DockPanel>()
+                .SelectMany(row => row.Children.OfType<Slider>()).ToArray();
+            require(auto.IsChecked == false && !videoProfile.UseInk, "legacy setting started capture");
+            check(auto, true);
+            require(videoProfile.ThemeText && videoProfile.UseInk && videoProfile.TextColor == "" && auto.Content.ToString().Contains("跟随主题"),
+                "Antigravity automatic contrast did not activate");
+            foreach (int v in new[] { 1, 94, 0, 100, 0 })
+            {
+                fadeControls[0].Value = v;
+                require(videoProfile.LeftFade == v && videoProfile.BottomFade == 0 && videoProfile.Strength == 18 && videoProfile.UseInk,
+                    "left changed bottom, strength or ink");
+            }
+            fadeControls[1].Value = 100;
+            require(videoProfile.LeftFade == 0 && videoProfile.BottomFade == 100 && videoProfile.Strength == 18, "drawer bottom direction");
+            fadeControls[1].Value = 0;
+            click(resetColorBtn);
+            require(!videoProfile.ThemeText && !videoProfile.UseInk && auto.IsChecked == false && videoProfile.TextAllowed,
+                "drawer reset with empty colour");
+            check(auto, true);
+            check(auto, false);
+            require(!videoProfile.UseInk && !videoProfile.HasText, "automatic switch off");
+            videoProfile.TextAllowed = videoProfile.Enabled = false;
             var p = shell.Settings.Profiles["codex"];
             p.Project = choice.Project;
             p.Enabled = true;

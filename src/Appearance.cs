@@ -94,7 +94,7 @@ namespace LumaPane
             if (field == "textColor") return Color(p.TextColor);
             if (field == "leftFade") return p.LeftFade;
             if (field == "bottomFade") return p.BottomFade;
-            if (field == "protectText") return p.ProtectText;
+            if (field == "protectText") return p.ContrastEnabled;
             if (field == "readingPreset") return false;
             if (mode == "surface")
             {
@@ -164,10 +164,15 @@ namespace LumaPane
         internal static void Set(Profile p, string mode, string field, object value)
         {
             if (!Editable(p, mode, field, value)) throw new ArgumentException("显示模式、分区或参数已变化。");
-            if (field == "textColor") { p.TextColor = Color((string)value); return; }
+            if (field == "textColor") { p.AutoText = false; p.TextColor = Color((string)value); return; }
             if (field == "leftFade") { p.LeftFade = (int)value; return; }
             if (field == "bottomFade") { p.BottomFade = (int)value; return; }
-            if (field == "protectText") { p.ProtectText = (bool)value; return; }
+            if (field == "protectText")
+            {
+                p.ProtectText = (bool)value;
+                p.AutoText = p.ProtectText && String.IsNullOrEmpty(p.TextColor);
+                return;
+            }
             if (field == "readingPreset") { ReadingPreset(p, mode); return; }
             if (mode == "surface") { p.Footer = (int)value; return; }
             bool b = mode == "base";

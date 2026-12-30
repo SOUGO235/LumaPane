@@ -38,8 +38,17 @@ namespace LumaPane
         public int InputWidth = 100, ToolsPercent;
         public int Footer;
         public string TextColor = "";
-        // A fade never grants access to a window. Contrast works only with
-        // explicitly selected text, inside the existing consent boundary.
+        // Older settings defaulted ProtectText to true even when no colour
+        // was selected. Only an explicit switch action may opt into automatic
+        // ink. Neither this preference nor a fade can grant access to a window.
+        public bool AutoText;
+        internal bool ThemeText { get { return AutoText && ProtectText && String.IsNullOrEmpty(TextColor); } }
+        internal bool HasText
+        {
+            get { return ThemeText || (!String.IsNullOrEmpty(TextColor) && Appearance.ValidColor(TextColor)); }
+        }
+        internal bool ContrastEnabled { get { return ProtectText && HasText; } }
+        internal string RenderColor { get { return ThemeText ? "#FFFFFF" : TextColor; } }
         public int LeftFade, BottomFade;
         private bool? protectText;
         public bool ProtectText { get { return protectText ?? true; } set { protectText = value; } }
@@ -52,8 +61,7 @@ namespace LumaPane
         {
             get
             {
-                return TextAllowed && Enabled && !PageLayer && !PageOnly && !UseBase && !OverlayHidden &&
-                    !String.IsNullOrEmpty(TextColor) && Appearance.ValidColor(TextColor);
+                return TextAllowed && Enabled && !PageLayer && !PageOnly && !UseBase && !OverlayHidden && HasText;
             }
         }
         public int Softness = 3;
@@ -73,7 +81,7 @@ namespace LumaPane
             get
             {
                 if (!BaseRegions)
-                    return PanelOpacity < 100 && (HasFade || !String.IsNullOrEmpty(TextColor)) ? 100 : 100 - PanelOpacity;
+                    return PanelOpacity < 100 && (HasFade || HasText) ? 100 : 100 - PanelOpacity;
                 return Appearance.AnyVisible(this, true) ? 100 : 0;
             }
         }
@@ -127,6 +135,7 @@ namespace LumaPane
             InputWidth = Math.Min(100, Math.Max(20, InputWidth));
             ToolsPercent = Math.Min(Math.Min(45, 90 - SidePercent), Math.Max(0, ToolsPercent));
             Footer = Math.Min(100, Math.Max(0, Footer));
+            AutoText = ThemeText;
             TextColor = Appearance.Color(TextColor);
             LeftFade = Math.Min(100, Math.Max(0, LeftFade));
             BottomFade = Math.Min(100, Math.Max(0, BottomFade));
@@ -211,7 +220,7 @@ namespace LumaPane
                 {
                     var p = Profiles[id];
                     p.BaseAllowed = p.BaseMode = p.FastBase = p.OverlayRegions = false;
-                    p.TextAllowed = p.Borderless = false;
+                    p.AutoText = p.TextAllowed = p.Borderless = false;
                     p.LeftFade = p.BottomFade = 0;
                     p.TextColor = "";
                 }

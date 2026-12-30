@@ -9,7 +9,6 @@ namespace LumaPane
     // the existing client-specific permission before every acquisition.
     internal sealed class InkView : IDisposable
     {
-        private const int Rate = 60;
         private readonly IntPtr destination, source;
         private readonly TargetWindow target;
         private readonly Profile profile;
@@ -43,6 +42,7 @@ namespace LumaPane
         private readonly System.Windows.Forms.Form fixture;
         internal int Polls { get; private set; }
         internal int Draws { get; private set; }
+        internal int ClientFrames { get; private set; }
 
         internal InkView(IntPtr destination, System.Windows.Forms.Form window, Profile profile, LightDevice shared)
         {
@@ -98,11 +98,13 @@ namespace LumaPane
                 shared.Acquire();
                 gpu = shared;
                 Verify();
-                capture = WallpaperFrames.ForMask(source, gpu.Device, Rate, profile.Borderless);
+                capture = WallpaperFrames.ForMask(source, gpu.Device, 60, profile.Borderless);
                 Verify();
             }
             catch { Dispose(); throw; }
         }
+
+        internal bool Listen(Action refresh) { return capture != null && capture.Listen(refresh); }
 
         internal bool Draw(Rectangle client, Rectangle frame, LightLayer wallpaper)
         {
@@ -126,8 +128,8 @@ namespace LumaPane
                     waiting = clock.ElapsedMilliseconds;
                 }
 
-                // The dispatcher coalesces to the 60 Hz pulse. A second
-                // software deadline here would skip alternate frames.
+                // A notification and the wallpaper pulse may coincide. Pull
+                // at most one latest frame and skip unchanged output below.
 #if LUMAPANE_TESTS
                 ++Polls;
 #endif
@@ -137,6 +139,9 @@ namespace LumaPane
                 {
                     DropTexture();
                     texture = next;
+#if LUMAPANE_TESTS
+                    ++ClientFrames;
+#endif
                 }
                 // Resize can temporarily suspend WGC. Never reuse a texture
                 // with a different frame size or stretch its glyphs to fit.
@@ -148,15 +153,16 @@ namespace LumaPane
                     return false;
                 }
                 waiting = clock.ElapsedMilliseconds;
-                if (color != profile.TextColor)
+                if (color != profile.RenderColor)
                 {
-                    string hex = Appearance.Color(profile.TextColor);
+                    string hex = Appearance.Color(profile.RenderColor);
                     if (hex.Length == 0) throw new InvalidOperationException("文字颜色无效。");
                     argb = unchecked((int)0xff000000) | Convert.ToInt32(hex.Substring(1), 16);
-                    color = profile.TextColor;
+                    color = profile.RenderColor;
                 }
                 var style = new ReadingStyle(profile, client, wallpaper.SurfaceSize, argb);
-                if (!fresh && lastWallpaper == wallpaper.Frames && lastStyle.Matches(style)) return true;
+                if (!fresh && lastStyle.Matches(style) &&
+                    (lastWallpaper == wallpaper.Frames || capture.RecentClientFrame)) return true;
                 if (output == null) output = new LightSwap(destination, gpu.Device, client.Width, client.Height);
                 else if (painted.Size != client.Size) output.Resize(client.Width, client.Height);
                 gpu.Painter.PaintReading(wallpaper.Texture, texture, expected, output.RenderTargetView,
