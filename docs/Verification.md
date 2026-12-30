@@ -18,6 +18,15 @@
 - [ ] **帧率（选测）。** 动态分层时把 **动态壁纸帧率上限** 从 30 调到 60，每档等待几秒，看客户端名称下的读数。它统计约两秒内页面确认绘制的平均帧率，重复画面也可能计入。打底另有 **流畅打底 · 60 帧**。两种模式都可能受壁纸源和硬件限制。
 - [ ] **恢复。** 试点 **暂停全部 → 恢复全部**。分层用户先点 **断开分层**，需要窗口效果时选 **改用兼容模式**，完全退出客户端后从原图标重开。若用过 Claude 的原生柔光，在 `/lumapane` 中单独点 **停用柔光**，原主题不会自动还原。点 **恢复默认** 清除当前目标的壁纸选择，打底权限需另行撤销。右键托盘图标选 **退出并释放壁纸**，仅关闭主窗口默认仍会在托盘运行。
 
+### 0.2.3 选测 · 未发布，仅限 `fix/wallpaper-audio-4k` 分支
+
+这些是待核验步骤。建议用独立测试配置。声音操作会影响桌面壁纸，Windows 混音器可能保留修改。开始前记下原设置，测试后手动恢复。
+
+- [ ] 在 **客户端插件 → 播放与窗口** 或内置面板，将有声壁纸音量设为 20%。在 Windows 混音器核对 Wallpaper Engine 的音量，系统主音量和其他应用应保持原样。试 **静音 → 取消静音**，应恢复 20%。再调到 0%，确认静音，调高后应恢复声音。如果只提示等待音频确认，暂不判定成功。
+- [ ] 在 Codex 或 Antigravity 面板快速拖动音量滑块，停在 15%。等同步结束，检查旧回复没有让控件跳回，刷新后再核对混音器。
+- [ ] 新配置应默认 1080p。依次试 720p、1080p、1440p、4K，再调回原档。检查动态壁纸重新加载，其他客户端刷新后档位一致。动态页面分层仅在 4K 档传送 3840 × 2160 帧，其他档均为 1280 × 720。只看到 4K 按钮或帧率读数无法验证帧尺寸。
+- [ ] 若有旧版测试环境，分别核对 Codex 受管插件从 0.2.0、0.2.1、0.2.2 更新时能识别原记录。Claude Code 支持 `AbovePrompt` 时，检查其他扩展的内容和 **LumaPane** 按钮能同时显示，点击后能打开面板。
+
 详见[使用指南](使用指南.md)。
 
 ## English
@@ -35,5 +44,14 @@ Test with a downloaded, working animated Wallpaper Engine scene in an empty work
 - [ ] **Test page layers (optional, Codex and Antigravity only).** A fresh process can still use your signed-in profile. The debugging interface can access conversations. If you accept this, save work, fully quit the client from the tray and select **分层启动**. Decline signature warnings with **否** and check the installation. Apply a wallpaper in a supported workspace. Test conversation, sidebar, top bar and input backgrounds separately. Codex also has controls for user bubbles and the expanded tools pane. **已连接 · 本机管道** alone confirms only a connection.
 - [ ] **Check speed (optional).** In live page mode, change **动态壁纸帧率上限** from 30 to 60. Allow several seconds at each setting. The readout under the client name averages acknowledged page draws over about two seconds and may count repeats. GPU background mode has its own **流畅打底 · 60 帧** switch. The source and hardware can limit both modes.
 - [ ] **Restore.** Try **暂停全部 → 恢复全部**. For page layers, click **断开分层** and select **改用兼容模式** if you want window effects. Fully quit the client and reopen it from its usual shortcut. If using Claude's color theme, select **停用柔光** in `/lumapane` separately. Previous themes require manual restoration. **恢复默认** clears the selected client's wallpaper. Revoke capture permission separately. Right-click the tray icon and select **退出并释放壁纸** to exit. Closing the main window normally leaves the companion running.
+
+### Optional 0.2.3 checks · Unreleased, `fix/wallpaper-audio-4k` branch only
+
+These steps are a checklist. Use a separate test profile where possible. Audio controls affect desktop wallpaper, and Windows may retain mixer changes. Note your original settings and restore them manually afterwards.
+
+- [ ] With a wallpaper that plays sound, set the volume to 20% under **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) or in an embedded panel. Check Wallpaper Engine in Windows Volume Mixer. System master volume and other apps should stay unchanged. Mute and unmute to confirm 20% returns. Set 0% to mute, then raise the level to restore sound. A pending confirmation alone is inconclusive.
+- [ ] In Codex or Antigravity, drag the volume slider rapidly and stop at 15%. Wait for sync and check that a late reply does not move it back. Refresh the panel and compare with the mixer.
+- [ ] A new configuration should start at 1080p. Try 720p, 1080p, 1440p and 4K, then restore the original setting. Check that live wallpapers reload and other clients show the same setting after refresh. Live page layers use 3840 × 2160 frames only at 4K and 1280 × 720 at all other settings. A 4K selection or frame rate alone cannot verify frame dimensions.
+- [ ] If older test installations are available, check upgrades from managed Codex plugins 0.2.0, 0.2.1 and 0.2.2 separately. Where Claude Code supports `AbovePrompt`, check that the **LumaPane** button appears alongside other extensions’ content and opens the panel.
 
 See the [English guide](Guide.en.md).

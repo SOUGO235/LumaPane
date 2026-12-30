@@ -18,7 +18,7 @@ LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定�
 
 - **普通模式**通过 Windows 桌面窗口管理器（DWM）显示 Wallpaper Engine 为 LumaPane 单独打开的具名壁纸窗口或静态封面。此模式不捕获客户端画面。
 - **窗口快捷按钮**使用非激活的 Win32 顶层工具窗口贴靠在三个桌面客户端右上角，不注入客户端页面、不读取聊天或截图，也不开放调试接口。点击后在本机伴侣进程内滑出快捷面板。可在设置或托盘菜单随时关闭。
-- **会议 / 录屏自动隐藏**默认关闭，开启后仅枚举进程名（不读取窗口标题、命令行或屏幕画面），匹配 OBS、腾讯会议、Zoom、Teams 等软件时临时隐藏全部壁纸与打底，软件退出后自动恢复。
+- **会议 / 录屏自动隐藏**默认关闭。开启后在首次显示壁纸前检查进程名，随后定期检查。匹配到 OBS、腾讯会议、Zoom、Teams 等软件时隐藏壁纸、打底并收起快捷抽屉。无法枚举进程时保持隐藏。它不读取窗口标题、命令行或屏幕画面。轮询存在延迟，也无法识别所有录屏或浏览器共享，分享前请手动暂停并关闭预览、图库和客户端内的面板。
 - **浅色增强**用 GPU 减弱壁纸中的白色并增强色彩。单独使用时，它只处理上述壁纸窗口的画面或静态封面。
 - **壁纸打底**还会捕获整个客户端窗口，画面可能包含聊天、代码、内置终端和凭据。默认关闭，须在 LumaPane 桌面程序中分别授权 Codex、Claude 桌面版或 Antigravity。授权保存在对应的本机配置中（`BaseAllowed`），适用于该客户端通过身份验证的本地主窗口，包括之后打开的窗口。插件能查看授权状态，只能为已授权的客户端启用打底。要阻止插件再次启用，请在桌面程序中选择对应客户端，点击 **撤销授权**。
 
@@ -46,13 +46,21 @@ LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定�
 
 LumaPane 不请求聊天正文、输入内容或客户端截图。枚举页面时，[协议回复](https://chromedevtools.github.io/devtools-protocol/tot/Target/#type-TargetInfo)可能把标题和网址带入内存。程序只从页面列表提取类型和标识，不记录原始回复。
 
-**客户端会收到壁纸图像。** 动态壁纸取自本次启动并核验的 Wallpaper Engine 专属窗口。程序将壁纸帧缩放至 1280 × 720，读入 CPU 可访问的内存并编码为 JPEG。静态封面也会解码并重新编码。LumaPane 在内存中传送这些图像，不另存帧文件。管道发送壁纸图像和样式参数，不发送客户端帧、壁纸路径或项目脚本。画布与宿主页共享，页面脚本或扩展可能读取壁纸。请只选择愿意向该客户端展示的内容。
+**客户端会收到壁纸图像。** 动态壁纸取自本次启动并核验的 Wallpaper Engine 专属窗口。程序将动态壁纸帧读入 CPU 可访问的内存并编码为 JPEG。默认传输尺寸为 1280 × 720。仅在未发布的 0.2.3 分支选择 4K 时传送 3840 × 2160 帧。静态封面也会解码并重新编码。LumaPane 在内存中传送这些图像，不另存帧文件。管道发送壁纸图像和样式参数，不发送客户端帧、壁纸路径或项目脚本。画布与宿主页共享，页面脚本或扩展可能读取壁纸。请只选择愿意向该客户端展示的内容。
 
 **页面控件与帧率。** 可分别调整会话区、侧栏、顶栏和输入框的底色。Codex 还支持单独调整用户消息气泡和右侧工具面板。这些样式不会限制宿主页访问壁纸。动态壁纸可设每秒 15、24、30、45 或 60 帧的上限，默认 30。实际帧率受壁纸源、编码和页面绘制速度限制。降低上限可减少处理量，客户端仍会收到壁纸图像。
 
 LumaPane 不开放网络调试端口。Antigravity 可使用自己的本机网页服务，客户端和网页壁纸仍可能联网。暂停或移除背景会停止供图，调试连接可继续存在。选择 **断开分层** 可关闭连接并保留偏好，选择 **改用兼容模式** 可恢复普通使用。连接异常中断时，页面会尝试在心跳超时后移除样式。要结束以调试参数启动的进程，请保存工作、完全退出客户端，再从原图标启动。
 
 **开发测试。** 像素测试仅对自建的色板或测试窗口取样。`build.ps1 -BaseTests` 或测试程序的 `--base-tests` 会为三个真实客户端临时开启打底，可能短暂还原最小化的窗口。它只检查窗口状态和渲染计数，不读取客户端像素值。仅在同意测试全部三个客户端且适合展示其窗口时运行。
+
+## 全局播放权限 · 0.2.3 未发布，仅限 `fix/wallpaper-audio-4k` 分支
+
+桌面伴侣、快捷抽屉和三个插件均可调整 **整个 Wallpaper Engine 的音量和静音，包括桌面壁纸**。0% 会静音并保留之前的音量，调高至 1%–100% 会解除静音。即使只选了一个客户端，操作也会影响引擎的其他壁纸。系统主音量和其他应用的音量保持原样。Windows 音量混音器可能在退出或卸载后保留修改，必要时请手动调回。
+
+LumaPane 枚举活动输出设备上的 Windows 音频会话，核验进程身份、安装路径和签名，仅对匹配的引擎主进程及同一安装下的 `webwallpaper32.exe` 或 `webwallpaper64.exe` 应用音量设置并读回状态。切换静音时还向引擎发送静音或取消静音指令。仅发送指令无法确认声音已改变。此功能不录音、不访问麦克风。面板会收到音量、静音状态和同步提示。
+
+渲染分辨率由所有 LumaPane 客户端共享，可选 720p、1080p（新配置默认）、1440p 或 4K。切换会重新加载动态壁纸，网页项目可能再次执行脚本。
 
 ## 本地文件与外部内容
 
@@ -98,7 +106,7 @@ LumaPane identifies targets by process identity, window class and position. A ma
 
 - **Standard mode** uses Desktop Window Manager (DWM) to show a separate, named window opened by Wallpaper Engine for LumaPane or a static cover. This mode does not capture client pixels.
 - **Window quick button** uses a non-activating Win32 tool window docked beside each desktop client's titlebar. It performs no DOM injection, reads no chats or screenshots, and opens no debugging endpoint. Clicking it slides out the quick panel inside the local companion process. It can be disabled in Settings or the tray menu.
-- **Meeting / screen-recording auto-hide** is off by default. When enabled, it inspects only process image names (never window titles, command lines, or screen pixels) to temporarily hide all overlays and underlays while dedicated meeting or recording tools run.
+- **Meeting and recording auto-hide** is off by default. When enabled, it checks process names before the first wallpaper frame and periodically afterward. It hides overlays and underlays and closes the dock drawer when it detects a supported app. If enumeration fails, wallpapers stay hidden. It reads no window titles, command lines or pixels. Polling has a delay and cannot cover all recording tools or browser sharing. Before sharing, pause manually and close previews, galleries and client panels.
 - **Light theme enhancement (浅色增强)** uses the GPU to reduce whites and boost color. On its own, it processes only that wallpaper window or the static cover.
 - **Wallpaper underlay (壁纸打底)** also captures the entire client window, which may show chats, code, integrated terminals or credentials. It is off by default. Grant permission separately for Codex, Claude Desktop or Antigravity in the LumaPane desktop app. The local profile stores this permission as `BaseAllowed`. It covers verified local main windows of that client, including windows opened later. Plugins can see the permission status and enable underlay only for an authorized client. To prevent reactivation by a plugin, select that client in the desktop app and choose **撤销授权** (Revoke access).
 
@@ -126,13 +134,21 @@ On attachment and reattachment, LumaPane checks the Windows IPv4 TCP listener ta
 
 LumaPane does not request chat bodies, input contents or client screenshots. [Page discovery replies](https://chromedevtools.github.io/devtools-protocol/tot/Target/#type-TargetInfo) may bring titles and URLs into memory. LumaPane extracts only page types and IDs from the list and does not log raw replies.
 
-**The client receives wallpaper images.** For live wallpaper, LumaPane verifies the dedicated Wallpaper Engine window it opened, scales its frames to 1280 × 720, reads them into CPU-accessible memory and encodes them as JPEG. Static covers are also decoded and re-encoded. LumaPane streams these images from memory without saving frame files. The pipe carries wallpaper images and appearance settings without sending client frames, wallpaper paths or project scripts. The host page shares the canvas, so its scripts or extensions may read the wallpaper. Choose content you are willing to share with that client.
+**The client receives wallpaper images.** For live wallpaper, LumaPane verifies the dedicated Wallpaper Engine window it opened, reads its frames into CPU-accessible memory and encodes them as JPEG. The default stream size is 1280 × 720. Only the 4K setting in the unreleased 0.2.3 branch sends 3840 × 2160 frames. Static covers are also decoded and re-encoded. LumaPane streams these images from memory without saving frame files. The pipe carries wallpaper images and appearance settings without sending client frames, wallpaper paths or project scripts. The host page shares the canvas, so its scripts or extensions may read the wallpaper. Choose content you are willing to share with that client.
 
 **Page controls and frame rate.** You can adjust the backgrounds of the conversation, sidebar, top bar and composer separately. Codex also has separate controls for user message bubbles and the right tool pane. These styles do not restrict the page's access to wallpaper images. Live wallpaper has a selectable cap of 15, 24, 30, 45 or 60 fps, with 30 as the default. The source, encoder and page renderer limit the actual frame rate. Lowering the cap can reduce processing load while the client still receives wallpaper images.
 
 LumaPane opens no network debugging port. Antigravity may run its own local web service. Clients and web wallpapers may still access the network. Pausing or clearing the background stops the image stream and can leave the debugging connection open. Select **断开分层** (Disconnect layers) to close the connection and keep your preferences, or **改用兼容模式** (Switch to compatibility mode) to return to the standard controls. After an unexpected disconnect, the page attempts to remove the styling once heartbeats expire. To end the process started with debugging flags, save your work, fully quit the client and relaunch it from its usual icon.
 
 **Developer tests.** Pixel tests sample only synthetic color patterns or purpose-built test windows. Running `build.ps1 -BaseTests` or the test executable with `--base-tests` temporarily enables underlay for all three real clients and may briefly restore minimized windows. It checks window state and rendering counters without reading back client pixels. Run it only with consent for all three clients and when it is safe to show their windows.
+
+## Global playback permissions · 0.2.3 unreleased, `fix/wallpaper-audio-4k` branch only
+
+The companion, shortcut drawer and all three plugins can adjust **volume and mute for all of Wallpaper Engine, including desktop wallpaper**. Setting 0% mutes while preserving the previous level. Raising the level to 1–100% unmutes. Selecting one client still affects the engine’s other wallpapers. System master volume and other apps stay unchanged. Windows Volume Mixer may retain the changes after exit or removal. Restore your previous mixer settings manually if needed.
+
+LumaPane enumerates Windows audio sessions on active output devices and checks process identity, installation path and signature. It adjusts and reads back only matching engine sessions and sessions belonging to `webwallpaper32.exe` or `webwallpaper64.exe` in the same installation. Toggling mute also sends a mute or unmute command to the engine. Sending a command alone cannot confirm a change in sound. This feature neither records audio nor accesses the microphone. Panels receive the volume, mute state and sync status.
+
+Rendering resolution is shared across LumaPane clients. Choose 720p, 1080p (default for new installations), 1440p or 4K. Switching reloads live wallpapers and may run web project scripts again.
 
 ## Local files and external content
 

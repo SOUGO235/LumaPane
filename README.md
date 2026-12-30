@@ -1,6 +1,6 @@
 # LumaPane
 
-**0.2.2 预览版 · Windows 10 / 11 x64**
+**Windows 10 / 11 x64 · 已发布 0.2.2 · 修复分支 0.2.3 待审查**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -10,113 +10,118 @@
 [English README](README.en.md) · [中文指南](docs/使用指南.md) · [代码签名策略](docs/CODE_SIGNING_POLICY.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 <p align="center">
-  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane 概念展示图：三端窗口右上角快捷按钮与深色毛玻璃壁纸抽屉" />
+  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane 概念图，展示三个客户端窗口右上角的快捷按钮和壁纸抽屉" />
 </p>
-<p align="center"><sub>概念展示图（非实机隐私截图）· 零 DOM 注入 · 不改动客户端程序与系统桌面壁纸</sub></p>
+<p align="center"><sub>概念展示图 · 普通模式不注入页面 DOM · 实验性页面分层会添加临时样式和背景元素</sub></p>
 
-给 **Codex、Antigravity 和 Claude 桌面版** 装上你本机的 **Wallpaper Engine** 动态壁纸——三端独立选图、实时调透明度，点一下窗口右上角的图标就能换壁纸。
+在 **Codex、Antigravity 和 Claude 桌面版** 窗口右上角点一下，就能从本机 **Wallpaper Engine** 壁纸库里换背景。每个客户端都能单独选图和调节不透明度。LumaPane 保留桌面壁纸的选择，不修改客户端程序文件。
 
-> **环境要求**：Windows 10 / 11 x64 · .NET Framework 4.8（系统自带） · Steam 版 [Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html)（先启动并确认壁纸能播放）
+> **版本说明**　[Releases](https://github.com/SOUGO235/LumaPane/releases) 当前提供 **0.2.2**。本页的 **0.2.3** 是 `fix/wallpaper-audio-4k` 分支的审查版本，尚未发布。要试用音量调节、静音修复和 4K，请从本分支源码构建。下方的一行安装命令从 `main` 读取脚本，只安装已发布的版本。
 
-## 30 秒快速开始
+## 安装已发布的 0.2.2
 
-### 方法 A：一行命令安装（推荐）
+准备好 .NET Framework 4.8 和 Steam 版 [Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html)。启动引擎，确认已下载的壁纸能正常播放。
 
-打开 PowerShell，粘贴回车即可自动下载、校验 SHA-256、创建开始菜单快捷方式并启动：
+### 建议手动下载 ZIP
+
+1. 从 [Releases](https://github.com/SOUGO235/LumaPane/releases) 下载 `LumaPane-0.2.2-win-x64.zip` 和同名 `.sha256` 文件。升级前请先保存工作，右键托盘图标选择 **退出并释放壁纸**，备份 `%LOCALAPPDATA%\LumaPane\settings.json` 和需要保留的其他配置。
+2. 按下方命令核对摘要。确认来源可信后，将整个 ZIP 解压到独立的新版本目录，再运行 **LumaPane.exe**。校验值只能帮助检查文件完整性。若 ZIP 中没有项目许可证或签名说明，可在 GitHub 阅读 [MIT 许可证](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE)和[代码签名策略](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md)。
+
+### 0.2.2 的 PowerShell 单行安装命令，仅供首次安装
+
+> **已有安装请跳过此命令。** 0.2.2 发布时的 [main 安装脚本](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1)和[卸载脚本](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1)会递归删除目标目录。请只在默认的专用路径 `%LOCALAPPDATA%\LumaPane\App` **尚不存在**时使用下方命令。不要将 `-InstallDir` 指向已有内容的文件夹。旧版 `-Purge` 还会按 `settings.json*` 通配符删除文件，可能误删撤销授权的记录。
+
+先审阅脚本并确认来源。以下命令先检查默认目录，再从 `main` 获取脚本。脚本会下载已发布的 ZIP、校验 SHA-256、创建开始菜单快捷方式并启动。
 
 ```powershell
-irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | iex
+if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAction Stop) { throw 'Install path already exists.' } else { Invoke-RestMethod https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | Invoke-Expression }
 ```
 
-想顺便开启**开机自动在托盘启动**：
+如需登录 Windows 后自动启动，可在系统托盘菜单勾选 **开机自动启动**。
+
+## 试用 0.2.3 修复分支
+
+在 `fix/wallpaper-audio-4k` 分支的源码根目录打开 Windows PowerShell 5.1。先从系统托盘退出已安装的版本，再构建并启动。要在客户端内嵌面板看到新控件，还需用本次构建更新对应插件。
 
 ```powershell
-$s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1; & ([scriptblock]::Create($s)) -AutoStart
+.\build.ps1 -Test
+.\build\x64\LumaPane.exe
 ```
 
-### 方法 B：下载绿色版
+## 日常使用
 
-1. 打开 [Releases](https://github.com/SOUGO235/LumaPane/releases)，下载 `LumaPane-0.2.2-win-x64.zip`。
-2. 完整解压到任意本地文件夹，双击运行 **`LumaPane.exe`**。
+1. 保持 LumaPane 在后台运行。默认关闭主窗口后它会留在系统托盘。右键托盘图标可随时退出。
+2. 打开 **Codex、Antigravity 或 Claude 桌面版**，点窗口右上角的 **LumaPane 图标**，在抽屉里选图后点 **应用壁纸**，也可双击卡片直接应用。使用这个抽屉无需额外安装插件。
 
-> **提示**：官方免费开源代码签名正在按 [SignPath Foundation 策略](docs/CODE_SIGNING_POLICY.md) 接入中。签名生效前若看到 SmartScreen 提示，确认来源和 SHA-256 后点“更多信息 → 仍要运行”。
+- 在抽屉顶栏切换跟随系统、深色毛玻璃或浅色主题。按住快捷图标可水平拖动，悬停滚动鼠标滚轮可调整不透明度。
+- 默认快捷键 **Ctrl + Alt + Shift + L** 可暂停或恢复全部窗口壁纸。可选的 **会议/录屏自动隐藏** 按进程名识别 OBS、腾讯会议、Zoom、Teams 等，分享敏感内容前请手动确认画面。
+- 右键图标可暂停、静音、打开完整窗口或隐藏快捷按钮。在完整窗口选 **终端窗口 → 绑定窗口**，10 秒内切到目标终端即可单独绑定。
 
-## 日常使用（就两步）
+## 音量、静音与 4K · 0.2.3 分支
 
-1. **保持 LumaPane 在后台运行**：关闭主窗口默认最小化到系统托盘；可在 **设置 → 播放与窗口** 或右键托盘图标勾选 **开机自动启动**。
-2. **点右上角图标换壁纸**：打开 **Codex、Antigravity 或 Claude 桌面版**，点击窗口右上角的 **LumaPane 图标**，在滑出面板里选图 → 应用（**双击卡片直接应用**）。
+| 在哪里 | 怎么调 |
+| --- | --- |
+| 三个客户端右上角的抽屉 | 顶栏喇叭按钮切换静音。拖动 **音量**，在 **全局分辨率** 里选 **4K**。 |
+| 完整窗口 | 选 **客户端插件** 打开设置，在 **播放与窗口** 调整 **壁纸音量**、**静音** 和 **渲染分辨率**。 |
+| Codex 和 Antigravity 内嵌面板 | 展开 **Wallpaper Engine 播放**，调整 **音量**、**静音** 和 **全局渲染精度**。 |
+| Claude Code 原生面板 | 在 **音量 (%)** 输入整数并提交，或用 **−5 / +5**。旁边可切换 **静音**，在 **渲染分辨率** 里选 **4K**。 |
 
-**日常使用无需安装任何客户端插件、无需重启客户端、无需输入命令。**
+**音量和静音影响整个 Wallpaper Engine，包括桌面壁纸。** 音量为 0%–100%，调到 0% 即静音，调高会解除静音。静音保留之前的音量。系统主音量和其他应用不变。Windows 音量混合器可能在 LumaPane 退出后保留该设置。没有可用音频会话时会显示等待提示，可播放一张有声壁纸后再确认。
 
-- **深色毛玻璃抽屉**：点击右上角按钮以 150ms 侧滑展开，支持 **跟随系统 / 深色毛玻璃 / 浅色** 一键切换。
-- **悬停滚轮调透明度**：鼠标移到右上角图标上直接滚动滚轮，实时调节透明度并弹出百分比气泡，连面板都不用点开。
-- **一键静音**：抽屉顶栏喇叭按钮、图标右键菜单、托盘菜单均可随时静音 / 取消静音动态壁纸。
-- **老板键与隐私护盾**：默认开启全局 **`Ctrl + Alt + Shift + L`** 一键隐藏/恢复全部壁纸；可选开启 **会议 / 录屏自动隐藏**（仅按进程名识别 OBS、腾讯会议、Zoom、Teams 等，运行期间自动隐藏、退出后恢复）。
-- **拖动图标**：按住右上角 LumaPane 图标可左右拖动位置，松手自动记住。
-- **右键菜单**：暂停/恢复全部、静音、会议自动隐藏、打开完整窗口、隐藏快捷按钮。
-- **单独绑定终端**：在完整窗口选 **终端窗口 → 绑定窗口**，10 秒内切到目标 Windows Terminal 或控制台即可。
+**分辨率由所有 LumaPane 客户端共享。** 默认 **1080p**（1920 × 1080），最高 **4K**（3840 × 2160）。切换会重新加载动态壁纸。动态页面分层在 4K 档传输 4K JPEG 帧，720p、1080p、1440p 三档均传输 1280 × 720 JPEG 帧。4K 会增加显存、CPU 和 GPU 负载，实际帧率取决于壁纸源和硬件，无法保证 4K 60 帧/秒。
 
 ## 显示模式一览
 
 | 模式 | 效果 | 使用方式 |
 | --- | --- | --- |
-| **普通 / 浅色增强** | 开箱即用，无需捕获窗口；默认不透明度 Claude **36%**、其余 **18%** | 选图后直接点 **应用** |
-| **壁纸打底** | 保留文字清晰，支持 **主区 / 侧栏 / 顶栏 / 输入区** 独立调节底色 | 在完整窗口开启 **壁纸打底** 并单独授权 |
-| **页面分层（实验）** | 仅 **Codex & Antigravity**，把壁纸放进主页面文字下方 | 彻底退出目标客户端，在完整窗口点 **分层启动** |
+| **普通 / 浅色增强** | 无需捕获客户端画面。普通模式默认不透明度为 Claude **36%**、其余 **18%**。浅色增强只处理壁纸画面。 | 选图后直接应用 |
+| **壁纸打底** | 尽量保留文字，支持 **主区 / 侧栏 / 顶栏 / 输入区** 独立调节底色 | 在完整窗口开启 **壁纸打底** 并单独授权 |
+| **页面分层（实验）** | 仅 **Codex 和 Antigravity**，把壁纸放进主页面文字下方 | 彻底退出目标客户端，在完整窗口点 **分层启动** |
 
 ---
 
 <details>
-<summary><strong>进阶：客户端内置面板插件（Codex / Antigravity / Claude Code）与原生柔光</strong></summary>
+<summary><strong>客户端内置面板与 Claude Code 原生柔光</strong></summary>
 
-桌面伴侣已自带右上角快捷按钮。如果你还想把壁纸库嵌进客户端侧栏或终端里，可以在完整窗口点 **客户端插件 → 一键接入三端**（安装后重启对应客户端）：
+可选安装内置面板。在完整窗口点 **客户端插件 → 一键接入三端**，或单独安装所需插件，然后重启相应客户端。
 
 | 客户端 | 内置入口 | 说明 |
 | --- | --- | --- |
-| **Codex** | 本地新对话右侧 **＋ → LumaPane**（或输入 `$lumapane`） | 全页入口：`客户端插件 → Codex → 打开全页` 或 `.\LumaPane.exe --open-codex-panel` |
-| **Antigravity** | 侧面板 **＋ → LumaPane** / 左栏 **Plugins → LumaPane** | 对话里也可输入 `/lumapane`（CLI/IDE 仅返回文字提示） |
-| **Claude Code** | 点输入框上方的 **`LumaPane 壁纸`** 按钮，或输入 `/lumapane` | 旧会话先执行 `/reload-plugins`；兼容别名 `/open_lumapane`；2.1.335 用文字列表，2.1.337+ 支持封面 |
+| **Codex** | 本机新对话右侧 **＋ → LumaPane**，或输入 `$` 搜索 `lumapane`，选择 `$lumapane:lumapane` 并发送。 | 全页备用入口为 **客户端插件 → Codex → 打开全页** 或 `.\LumaPane.exe --open-codex-panel`。 |
+| **Antigravity** | 桌面 App 侧面板 **＋ → LumaPane** 或左栏 **Plugins → LumaPane**。 | 桌面会话可输入 `/lumapane`。CLI 和 IDE 仅返回文字提示。 |
+| **Claude Code** | 点输入框上方的 **LumaPane 壁纸**，或输入 `/lumapane`。 | 旧会话先执行 `/reload-plugins`。兼容别名为 `/open_lumapane`。内置 Code 2.1.335 用文字列表，支持图片的 2.1.337 及更新版本可显示封面。 |
 
-**Claude Code 原生柔光**：在桌面版 Code 标签页点 **原生柔光 · 封面配色 → 从封面取色**（与窗口背景互斥），把本地封面的 20 × 12 色板变成抽象玻璃渐变，可分别调节用户消息、Claude 回复和玻璃底色不透明度。确认后会替换当前会话主题。
+**Claude Code 原生柔光**　在桌面版 Code 标签页点 **原生柔光 · 封面配色 → 从封面取色**。它与窗口背景互斥，将本地封面配色转为抽象玻璃渐变，可分别调节用户消息、Claude 回复和玻璃底色不透明度。确认后会替换当前会话主题，停用后需手动恢复原主题。
 
 </details>
 
 <details>
-<summary><strong>进阶：页面分层、壁纸打底与隐私说明</strong></summary>
+<summary><strong>页面分层、壁纸打底与隐私</strong></summary>
 
-- **页面分层（实验）**：仅 Codex 和 Antigravity 支持。先保存工作并从托盘彻底退出目标客户端，再在桌面伴侣点 **分层启动** 并确认。通过匿名调试管道向已签名的主页面添加临时样式和 1280 × 720 JPEG 壁纸帧（默认 30 fps，可选 15–60 fps），不读取聊天、不截屏、不开放调试端口。各层默认值：壁纸遮罩 `28%`、会话区 `18%`、侧栏 `56%`、顶栏 `38%`、输入框 `54%`、用户气泡 `54%`（仅 Codex）、工具面板 `56%`（仅 Codex）、壁纸柔化 `3 px`。
-- **壁纸打底**：默认关闭，需按应用单独授权。使用 [Windows.Graphics.Capture](https://learn.microsoft.com/zh-cn/windows/uwp/audio-video-camera/screen-capture) 在本机 GPU 上处理客户端像素，不保存或上传任何帧。可开启 **分区调节**（主区 `20%`、侧栏 `56%`、顶栏 `38%`、输入区 `54%`）和 **流畅打底 · 60 帧**。处理敏感内容或共享屏幕前请关闭打底。
-- **网页壁纸**：网页项目及其预设可能运行脚本、联网或发声，每次运行需手动确认。应用类壁纸不会被执行。
-- 完整参数与排障见 [中文指南](docs/使用指南.md) 与 [安全与隐私](SECURITY.md)。
+- **页面分层** 需先保存工作并从托盘彻底退出目标客户端，再在桌面伴侣点 **分层启动** 并确认。匿名调试管道有访问会话的能力。LumaPane 只给新启动的签名客户端主页面添加临时样式和背景元素，传入本机壁纸，不读取聊天、不截屏、不开调试端口。默认 30 帧/秒，可选 15、24、30、45 或 60。默认遮罩 28%、会话区 18%、侧栏 56%、顶栏 38%、输入框 54%、柔化 3 px。Codex 另有用户气泡 54%、工具面板 56%。
+- **壁纸打底** 默认关闭，需按应用单独授权。通过 [Windows.Graphics.Capture](https://learn.microsoft.com/zh-cn/windows/uwp/audio-video-camera/screen-capture) 在本机 GPU 上处理整个客户端窗口，不保存或上传捕获画面。可开启 **分区调节**（主区 20%、侧栏 56%、顶栏 38%、输入区 54%）和 **流畅打底 · 60 帧**。处理敏感内容或共享屏幕前请关闭打底。
+- 网页壁纸及其预设可能运行脚本、联网或发声，每次运行需手动确认。应用程序类壁纸不会被执行。
+- 完整参数与排障见[中文指南](docs/使用指南.md)和[安全与隐私](SECURITY.md)。
 
 </details>
 
 <details>
 <summary><strong>更新、卸载、手动校验、命令行与源码构建</strong></summary>
 
-**更新**：再次运行一行安装命令即可自动退出旧进程、校验新包并覆盖更新：
+**更新或卸载前**　先保存工作，退出对应客户端，备份需要保留的配置。卸载前先在完整窗口移除可选插件，按需点 **撤销授权**。右键 LumaPane 托盘图标，选择 **退出并释放壁纸**。旧版 `main` 脚本有整目录删除风险，已有安装请使用独立的新版 ZIP，或按下文核对修复分支的本地脚本。新版本启动后，在 **客户端插件** 中逐项点 **更新**。
 
-```powershell
-irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | iex
-```
+**0.2.3 分支的本地脚本**　在审阅过的 `fix/wallpaper-audio-4k` 源码根目录运行 `.\install.ps1` 可安装已发布的 ZIP。该脚本不会构建分支源码。运行 `.\uninstall.ps1` 则卸载已核验的安装。两者均使用默认专用目录，限制如下。
 
-**卸载**：（如曾安装过客户端插件，请先在 LumaPane 的 **客户端插件** 里点卸载）
+- 全新安装要求本机专用目录尚未建立。已有空文件夹也会被拒绝。升级或卸载要求现有目录是完整、未经改动的发布包，所有文件均须与 `SHA256SUMS` 一致。文件缺失、额外内容、链接或文件被占用均可能阻止操作。请保留原目录，检查提示。
+- 卸载默认保留个人设置。只有核验通过的默认安装可使用 `-Purge`。该选项仅清除可识别的 `settings.json` 和 `settings.json.bak`，保留 `.revoked` 权限撤销标记及其他文件。
 
-```powershell
-# 卸载程序、快捷方式和开机启动项（保留个人设置）
-irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1 | iex
-
-# 连同设置文件一起清除
-$s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1; & ([scriptblock]::Create($s)) -Purge
-```
-
-**手动校验 SHA-256**：
+**核对已发布包的 SHA-256**　在下载目录运行，将结果与对应的 `.sha256` 文件对比。
 
 ```powershell
 Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 ```
 
-**常用命令行**（在程序目录运行，目标可选 `claude`、`antigravity`、`codex`、`terminal`）：
+**命令行**　在程序目录运行。目标可选 `claude`、`antigravity`、`codex` 或 `terminal`。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -128,16 +133,17 @@ Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | 清除指定或全部背景选择 |
 | `.\LumaPane.exe --exit` | 退出并释放所有图层 |
 
-**从源码构建与测试**（Windows PowerShell 5.1）：
+**本地构建和自检 0.2.3**　在分支源码根目录使用 Windows PowerShell 5.1。下方 ZIP 是本地打包输出。
 
 ```powershell
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.2-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.3-win-x64.zip -SourceRoot .
+.\tests\Test-Install.ps1
 ```
 
-其他可选测试：`-EngineTests`、`-LightTests`、`-ClientTests`、`-TerminalTests`、`-BaseTests`（仅在明确授权后运行），以及离线脚本 `python -B tools\CheckLayers.py`、`python -B tools\CheckPanelRegions.py`。
+可选测试包括 `-EngineTests`、`-LightTests`、`-ClientTests`、`-TerminalTests`、`-BaseTests`（仅在明确授权后运行），以及离线检查 `python -B tools\CheckLayers.py` 和 `python -B tools\CheckPanelRegions.py`。
 
 </details>
 

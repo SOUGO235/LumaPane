@@ -6,13 +6,21 @@
 
 在 Windows 上打开解压目录中的 `LumaPane.exe`，选择 **客户端插件 → Claude Code → 安装** 或 **更新**。回到 Claude 桌面端的 **Code** 标签页或本机 Claude Code 终端，先执行 `/reload-plugins`，再输入 `/lumapane`。当其他插件未占用命令名时，也可使用兼容别名 `/open_lumapane`。如果还看不到命令，请新建本地会话。远程 SSH、WSL 和无界面会话不在支持范围内。
 
-**没有封面时，点标题就能选图。** Claude 桌面端内置的部分旧版 Code 引擎（包括 2.1.335）无法显示图片卡片。LumaPane 0.2.1 会改用可点击的文字列表，支持图片的新版仍显示封面。桌面面板的显示能力取决于应用内置的引擎，单独升级终端 CLI 无法改变它。如果面板因空间不足而未显示，请加宽窗口，打开 **LumaPane** 标签并点 **刷新**。
+**没有封面时，点标题就能选图。** Claude 桌面端内置的部分旧版 Code 引擎（包括 2.1.335）无法显示图片卡片。从 0.2.1 起，LumaPane 会改用可点击的文字列表，支持图片的新版仍显示封面。桌面面板的显示能力取决于应用内置的引擎，单独升级终端 CLI 无法改变它。如果面板因空间不足而未显示，请加宽窗口，打开 **LumaPane** 标签并点 **刷新**。
 
 | 模式 | 支持范围 | 可调内容 |
 | --- | --- | --- |
 | 动态壁纸 | 本机 Claude 桌面或手动绑定的终端 | 壁纸不透明度、浅色增强、布局、聚焦显示 |
 | 壁纸打底 | 仅 Claude 桌面，需在 LumaPane 中授权 | 全窗口底色，或分别调节主区、侧栏、顶部栏、输入区 |
 | 原生柔光 · 封面配色 | 仅本机 Code 桌面会话 | 用户消息、Claude 回复、玻璃底色的不透明度 |
+
+### 全局播放设置 · 0.2.3 未发布，仅限 `fix/wallpaper-audio-4k` 分支
+
+支持 `AbovePrompt` 的客户端可点输入框上方的 **LumaPane**。快捷按钮会等待其他扩展的异步内容，若未显示可用 `/lumapane`。
+
+在 **音量 (%)** 中输入 0 至 100 的整数并提交，或按 **−5**、**+5** 微调。**静音** 保留原音量，输入 0 静音，调高或点 **解除静音** 恢复。操作会影响整个 Wallpaper Engine，包括桌面壁纸。系统主音量和其他应用不变，Windows 混音器可能保留修改。
+
+**渲染分辨率** 有 720p、1080p（新配置默认）、1440p 和 4K 四档。切换会重新加载所有客户端的动态壁纸。Claude 使用窗口合成，原生柔光仍只使用封面配色。
 
 ### 选择和播放壁纸
 
@@ -56,13 +64,21 @@ LumaPane 将 `.claude-plugin/plugin.json`、`hooks/hooks.json`、`hooks/register
 
 On Windows, open the extracted `LumaPane.exe` and choose **客户端插件 → Claude Code → 安装** (Client plugins → Claude Code → Install) or **更新** (Update). In the **Code** tab in Claude Desktop or a local Claude Code terminal, run `/reload-plugins`, then `/lumapane`. The compatibility alias `/open_lumapane` is available when no other plugin has claimed it. If the command is still missing, start a new local session. SSH, WSL and headless sessions are unsupported.
 
-**No covers? Select a title.** Some older Code engines bundled with Claude Desktop, including 2.1.335, cannot display image cards. LumaPane 0.2.1 uses a clickable text list on those engines and retains cover previews where supported. The bundled engine determines what the desktop panel can display. Updating the standalone CLI alone leaves it unchanged. If there is too little room for the panel, widen the window, open the **LumaPane** tab and select **刷新** (Refresh).
+**No covers? Select a title.** Some older Code engines bundled with Claude Desktop, including 2.1.335, cannot display image cards. Since 0.2.1, LumaPane has used a clickable text list on those engines. Supported versions retain cover previews. The bundled engine determines what the desktop panel can display. Updating the standalone CLI alone leaves it unchanged. If there is too little room for the panel, widen the window, open the **LumaPane** tab and select **刷新** (Refresh).
 
 | Mode | Where it works | Controls |
 | --- | --- | --- |
 | Live wallpaper | Claude Desktop or a manually bound terminal | Wallpaper opacity, light boost, fit and focus |
 | Wallpaper underlay | Claude Desktop with explicit permission in LumaPane | Whole-window background opacity or separate values for the main area, sidebar, top bar and input area |
 | Native glow | A local desktop Code session | Separate opacity for user messages, Claude replies and panel glass |
+
+### Global playback · 0.2.3 unreleased, `fix/wallpaper-audio-4k` branch only
+
+On clients supporting `AbovePrompt`, select **LumaPane** above the prompt. The shortcut waits for other extensions to render asynchronous content. Use `/lumapane` if the button is missing.
+
+Enter a whole number from 0 to 100 under **音量 (%)** (Volume) and submit, or adjust in steps of five with **−5** and **+5**. **静音** (Mute) preserves the previous level. Enter 0 to mute, then raise the level or select **解除静音** (Unmute) to restore sound. This affects all of Wallpaper Engine, including desktop wallpaper. System master volume and other apps stay unchanged. Windows may retain mixer changes.
+
+**渲染分辨率** (Rendering resolution) offers 720p, 1080p (default for new installations), 1440p and 4K. Switching reloads live wallpapers across clients. Claude uses window compositing. Native glow still uses only the cover colors.
 
 ### Choose and play a wallpaper
 

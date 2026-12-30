@@ -1,6 +1,6 @@
 # LumaPane
 
-**0.2.2 preview · Windows 10 / 11 x64**
+**Windows 10 / 11 x64 · 0.2.2 released · 0.2.3 under review**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -10,113 +10,118 @@
 [简体中文](README.md) · [English guide](docs/Guide.en.md) · [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) · [Security and privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 <p align="center">
-  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane visual showcase: docked quick button and dark smoked-glass wallpaper drawer" />
+  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane concept showing top-right shortcuts and the wallpaper drawer on three clients" />
 </p>
-<p align="center"><sub>Stylized visual showcase (no private screenshots) · Zero DOM injection · Client binaries and Windows desktop wallpaper stay untouched</sub></p>
+<p align="center"><sub>Concept illustration · Standard mode leaves the page DOM untouched · Experimental page layers add temporary styles and background elements</sub></p>
 
-Bring your local **Wallpaper Engine** library to **Codex, Antigravity and Claude Desktop** — independent wallpapers per client, live opacity controls, and a one-click icon docked in the top-right corner of every window.
+Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-> **Requirements**: Windows 10 / 11 x64 · .NET Framework 4.8 (built into Windows) · Steam edition of [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html) (running with your wallpapers playable)
+> **Version guide**　[Releases](https://github.com/SOUGO235/LumaPane/releases) currently offers **0.2.2**. Version **0.2.3** is under review on the `fix/wallpaper-audio-4k` branch and has no published release. Build this branch to try volume controls, the mute fix and 4K. The one-line installer below runs the script from `main` and installs the published version.
 
-## Quick start (30 seconds)
+## Install the 0.2.2 release
 
-### Option A: One-line install (recommended)
+You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html). Start the engine and verify that your downloaded wallpapers play.
 
-Open PowerShell and run the command below to download, verify SHA-256, add a Start Menu shortcut, and launch LumaPane:
+### Recommended option · download the ZIP
+
+1. Download `LumaPane-0.2.2-win-x64.zip` and the matching `.sha256` file from [Releases](https://github.com/SOUGO235/LumaPane/releases). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
+2. Compare the checksum using the command below. Once you trust the source, extract the entire ZIP to a new folder for that version and run **LumaPane.exe**. A checksum verifies file integrity only. If the ZIP lacks the license or signing details, read the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
+
+### One-line PowerShell install for 0.2.2 · first installation only
+
+> **Skip this command for existing installations.** The [main installer](https://github.com/SOUGO235/LumaPane/blob/main/install.ps1) and [uninstaller](https://github.com/SOUGO235/LumaPane/blob/main/uninstall.ps1) at the time of 0.2.2 recursively delete the target directory. Run the command below only if the dedicated default path `%LOCALAPPDATA%\LumaPane\App` **does not exist yet**. Never point `-InstallDir` at a folder that contains files. The older `-Purge` option also deletes files matching `settings.json*`, which may remove capture permission revocation records.
+
+Review the script and confirm its source first. This command checks the default path, then fetches the script from `main`. It downloads the published ZIP, verifies SHA-256, creates a Start menu shortcut and launches LumaPane.
 
 ```powershell
-irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | iex
+if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAction Stop) { throw 'Install path already exists.' } else { Invoke-RestMethod https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | Invoke-Expression }
 ```
 
-To also enable **launch at login (tray)**:
+To start LumaPane when you sign in to Windows, check **开机自动启动** (Start at login) in the tray menu.
+
+## Try the 0.2.3 branch
+
+Open Windows PowerShell 5.1 in the source root of `fix/wallpaper-audio-4k`. Quit the installed version from the tray, then build and launch the review version. To see the new controls in embedded panels, update the corresponding plugins from this build.
 
 ```powershell
-$s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1; & ([scriptblock]::Create($s)) -AutoStart
+.\build.ps1 -Test
+.\build\x64\LumaPane.exe
 ```
 
-### Option B: Portable ZIP
+## Daily use
 
-1. Download `LumaPane-0.2.2-win-x64.zip` from [Releases](https://github.com/SOUGO235/LumaPane/releases).
-2. Extract the full archive to any local folder and double-click **`LumaPane.exe`**.
+1. Keep LumaPane running. Closing the main window leaves the app in the system tray by default. Right-click the tray icon to quit.
+2. Open **Codex, Antigravity or Claude Desktop**. Click the **LumaPane icon** at the top right, choose a wallpaper in the drawer and select **应用壁纸** (Apply wallpaper). You can also double-click a card to apply it. The drawer works without installing client plugins.
 
-> **Note**: Free open-source code signing is being set up via [SignPath Foundation](docs/CODE_SIGNING_POLICY.md). Until active, verify the SHA-256 digest and choose **More info → Run anyway** if SmartScreen prompts.
+- Switch between system, dark glass and light themes in the drawer header. Drag the shortcut horizontally to reposition it or scroll over it to change opacity.
+- The default **Ctrl + Alt + Shift + L** shortcut pauses or resumes all window wallpapers. Optional **会议/录屏自动隐藏** (Auto-hide during meetings or recording) detects processes such as OBS, Tencent Meeting, Zoom and Teams by name. Check your screen before sharing sensitive content.
+- Right-click the icon to pause, mute, open the full companion or hide the shortcut. In the full window, choose **终端窗口 → 绑定窗口** (Terminal → Bind window) and switch to your terminal within 10 seconds to bind it separately.
 
-## Daily use (2 steps)
+## Volume, mute and 4K on the 0.2.3 branch
 
-1. **Keep LumaPane running**: Closing the main window minimizes it to the system tray by default. Toggle **开机自动启动** (Start at login) in Settings or from the tray icon menu.
-2. **Click the top-right icon**: Open **Codex, Antigravity or Claude Desktop**, click the docked **LumaPane icon** in the top-right corner, pick a wallpaper, and apply (**double-click any card to apply immediately**).
+| Where | Controls |
+| --- | --- |
+| Top-right drawer in all three clients | Toggle mute with the speaker in the header. Drag **音量** (Volume) and choose **4K** under **全局分辨率** (Global resolution). |
+| Full companion window | Select **客户端插件** (Client plugins) to open settings. Under **播放与窗口** (Playback and windows), adjust **壁纸音量** (Wallpaper volume), **静音** (Mute) and **渲染分辨率** (Render resolution). |
+| Codex and Antigravity embedded panels | Expand **Wallpaper Engine 播放** (Wallpaper Engine playback) to adjust **音量**, **静音** and **全局渲染精度** (Global render resolution). |
+| Claude Code native panel | Enter a whole number in **音量 (%)** and submit, or use **−5 / +5**. Toggle **静音** and select **4K** under **渲染分辨率**. |
 
-**No client plugins, no client restarts, and no commands required for daily use.**
+**Volume and mute affect all Wallpaper Engine audio, including your desktop wallpaper.** Volume ranges from 0% to 100%. Setting 0% mutes playback. Raising it unmutes playback. Mute preserves the previous level. Windows master volume and other apps stay unchanged. The Windows volume mixer may retain this setting after LumaPane exits. If no audio session is available, the status indicates that LumaPane is waiting. Play a wallpaper with sound to check the result.
 
-- **Dark smoked-glass drawer**: Smooth 150ms slide-in with **Auto / Dark / Light** theme switching.
-- **Hover-wheel opacity**: Scroll the mouse wheel directly over the top-right icon to tune opacity live with a floating percentage HUD pill.
-- **One-click mute**: Mute or unmute live wallpapers from the drawer header, button context menu, or tray menu.
-- **Boss key & privacy guard**: Press **`Ctrl + Alt + Shift + L`** anytime to hide/restore all wallpapers. Optional **meeting / screen-recording auto-hide** detects OBS, Tencent Meeting, Zoom, Teams, etc. strictly by process name and restores automatically afterward.
-- **Reposition**: Drag the docked icon horizontally to adjust its position (saved per client).
-- **Right-click menu**: Pause/resume all, mute, meeting auto-hide, open the full companion window, or hide the docked button.
-- **Bind a terminal**: Open the full window, choose **终端窗口 → 绑定窗口**, and switch to your Windows Terminal or console within 10 seconds.
+**All LumaPane clients share one resolution setting.** The default is **1080p** (1920 × 1080), with a maximum of **4K** (3840 × 2160). Switching resolution reloads live wallpapers. Live page layers transfer 4K JPEG frames at 4K and 1280 × 720 JPEG frames at 720p, 1080p and 1440p. Higher resolution increases video memory, CPU and GPU load. The source and hardware determine the actual frame rate. 4K at 60 fps is not guaranteed.
 
 ## Display modes
 
 | Mode | Effect | How to enable |
 | --- | --- | --- |
-| **Standard / Light enhancement** | Ready out of the box, no window capture; defaults to **36%** opacity on Claude and **18%** elsewhere | Pick a wallpaper and click **Apply** |
-| **Wallpaper underlay** | Keeps text sharp with independent **main / sidebar / top bar / input** region opacity | Enable **壁纸打底** in the full window and approve per client |
-| **Page layers (experimental)** | **Codex & Antigravity** only — places wallpaper below text inside the main page | Fully quit the client, then click **分层启动** in the full window |
+| **Standard / Light enhancement** | Both avoid client capture. Standard opacity defaults to **36%** on Claude and **18%** elsewhere. Enhancement processes only the wallpaper. | Choose and apply a wallpaper. |
+| **Wallpaper underlay** | Tries to preserve text and supports independent opacity for the main area, sidebar, top bar and input area. | Turn on **壁纸打底** in the full window and approve each client separately. |
+| **Page layers (experimental)** | Places the wallpaper below text on the main page in **Codex and Antigravity**. | Fully quit the client, then select **分层启动** in the full window. |
 
 ---
 
 <details>
-<summary><strong>Advanced: Built-in client plugins (Codex / Antigravity / Claude Code) & Soft Glow</strong></summary>
+<summary><strong>Embedded client panels and Claude Code Soft Glow</strong></summary>
 
-The companion already gives you a docked button on every window. If you also want an embedded picker inside your client's sidebar or terminal, open **客户端插件 → 一键接入三端** in the full window (then restart each client):
+The embedded panels are optional. In the full companion, choose **客户端插件 → 一键接入三端** (Client plugins → Connect all three) or install only the plugins you need. Restart the corresponding clients.
 
 | Client | Embedded entry point | Notes |
 | --- | --- | --- |
-| **Codex** | **+ → LumaPane** beside a new local chat (or `$lumapane`) | Full page: **打开全页** or `.\LumaPane.exe --open-codex-panel` |
-| **Antigravity** | **+ → LumaPane** in the side panel / **Plugins → LumaPane** | Or type `/lumapane` in desktop chat (CLI/IDE return text only) |
-| **Claude Code** | Click the **`LumaPane 壁纸`** button above the prompt (`AbovePrompt`), or run `/lumapane` | Run `/reload-plugins` in existing sessions; alias `/open_lumapane`; 2.1.335 uses text list, 2.1.337+ shows covers |
+| **Codex** | Select **+ → LumaPane** on the right of a new local chat, or type `$`, search for `lumapane`, select `$lumapane:lumapane` and send. | For a full page, choose **客户端插件 → Codex → 打开全页** or run `.\LumaPane.exe --open-codex-panel`. |
+| **Antigravity** | Select **+ → LumaPane** in the desktop side panel or **Plugins → LumaPane** in the left sidebar. | You can also enter `/lumapane` in a desktop chat. The CLI and IDE return text only. |
+| **Claude Code** | Click **LumaPane 壁纸** above the prompt or enter `/lumapane`. | Run `/reload-plugins` in existing sessions. The alias is `/open_lumapane`. Embedded Code 2.1.335 uses text lists. Image-capable builds from 2.1.337 can show covers. |
 
-**Claude Code Soft Glow**: In the desktop Code tab, open **原生柔光 · 封面配色 → 从封面取色** (mutually exclusive with window backgrounds) to turn a 20 × 12 grid of cover colors into a translucent gradient with separate opacity sliders for user messages, replies, and glass tint. Confirming replaces the current session theme.
+**Claude Code Soft Glow**　In the desktop Code tab, select **原生柔光 · 封面配色 → 从封面取色**. This mode uses colors from a local cover to create a glass gradient. It cannot run alongside a window background. Adjust user messages, replies and glass tint separately. Confirming replaces the current session theme. Restore your previous theme manually after stopping Soft Glow.
 
 </details>
 
 <details>
-<summary><strong>Advanced: Page layers, underlay details & privacy</strong></summary>
+<summary><strong>Page layers, wallpaper underlay and privacy</strong></summary>
 
-- **Page layers (experimental)**: Codex and Antigravity desktop only. Save your work, quit the client from the tray, select **分层启动**, and confirm. Connects over an anonymous debugging pipe to add temporary styles and 1280 × 720 JPEG wallpaper frames (default 30 fps, selectable 15–60 fps) without reading chats, capturing screenshots, or opening a debugging port. Defaults: shade `28%`, conversation `18%`, sidebar `56%`, top bar `38%`, composer `54%`, user bubbles `54%` (Codex), tools pane `56%` (Codex), blur `3 px`.
-- **Wallpaper underlay**: Off by default, approved separately per client. Uses [Windows.Graphics.Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture) on the local GPU without saving or uploading frames. Supports **分区调节** (main `20%`, sidebar `56%`, top bar `38%`, input `54%`) and **流畅打底 · 60 帧**. Turn it off before handling sensitive content or sharing your screen.
-- **Web wallpapers**: Web projects and presets may run scripts, access the network, or play audio; each requires manual confirmation. Application wallpapers are never executed.
-- See the [English guide](docs/Guide.en.md) and [Security and privacy](SECURITY.md) for full details.
+- **Page layers** require saving your work and fully quitting the target client from the tray. Select **分层启动** in the companion and confirm. The private debugging pipe can access session content. LumaPane adds temporary styling and a background to the newly launched, signed client's main page and sends local wallpaper frames. It does not read chats, take screenshots or open debugging ports. The default is 30 fps, with 15, 24, 30, 45 and 60 available. Defaults are 28% shade, 18% conversation, 56% sidebar, 38% top bar, 54% composer and 3 px blur. Codex also has 54% user bubbles and a 56% tools pane.
+- **Wallpaper underlay** is off by default and needs separate approval per app. [Windows.Graphics.Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture) processes the entire client window on the local GPU without saving or uploading captured frames. Try **分区调节** (main 20%, sidebar 56%, top bar 38%, input 54%) and **流畅打底 · 60 帧**. Turn it off before handling sensitive content or sharing your screen.
+- Web wallpapers and their presets may run scripts, access the network or play audio and require manual confirmation each run. Application wallpapers are never executed.
+- See the [English guide](docs/Guide.en.md) and [Security and privacy](SECURITY.md) for details and troubleshooting.
 
 </details>
 
 <details>
 <summary><strong>Update, uninstall, SHA-256 check, CLI & build from source</strong></summary>
 
-**Update**: Re-run the one-line installer to stop the old instance, verify the new archive, and update in place:
+**Before updating or uninstalling**　Save your work, quit the affected clients and back up any configuration you want to keep. Before uninstalling, remove optional plugins from the companion first and use **撤销授权** (Revoke access) as needed. Right-click the LumaPane tray icon and select **退出并释放壁纸** (Quit and release wallpapers). The older `main` scripts can remove entire directories. For existing installations, extract the new ZIP separately or review the branch scripts below. After starting the new version, select **更新** (Update) for each plugin under **客户端插件**.
 
-```powershell
-irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/install.ps1 | iex
-```
+**Local scripts on the 0.2.3 branch**　From the reviewed `fix/wallpaper-audio-4k` source root, run `.\install.ps1` to install a published ZIP. The installer does not build the branch. Run `.\uninstall.ps1` to remove a verified installation. Both scripts use the dedicated default directory and apply the following checks.
 
-**Uninstall**: (If you previously installed optional client plugins, remove them inside LumaPane first.)
+- New installations need a local, dedicated path that does not exist yet. Even an existing empty folder is rejected. Updates and uninstalls require a complete, unmodified release with all files matching `SHA256SUMS`. Missing or extra files, links and locked files can block the operation. Preserve the folder and check the message.
+- Uninstalling preserves your settings by default. Only a verified default installation accepts `-Purge`. It removes only recognized `settings.json` and `settings.json.bak` files from the settings directory. It preserves `.revoked` permission markers and other files.
 
-```powershell
-# Remove app, shortcut, and auto-start entry (keep saved settings)
-irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1 | iex
-
-# Also remove saved settings
-$s = irm https://raw.githubusercontent.com/SOUGO235/LumaPane/main/uninstall.ps1; & ([scriptblock]::Create($s)) -Purge
-```
-
-**Manual SHA-256 check**:
+**Verify the published ZIP**　Run this in the download folder and compare the result with the corresponding `.sha256` file.
 
 ```powershell
 Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 ```
 
-**Command line** (run from the app directory; valid targets: `claude`, `antigravity`, `codex`, `terminal`):
+**Command line**　Run from the app directory. Valid targets are `claude`, `antigravity`, `codex` and `terminal`.
 
 | Command | Effect |
 | --- | --- |
@@ -128,21 +133,22 @@ Get-FileHash .\LumaPane-0.2.2-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | Clear one or all selections |
 | `.\LumaPane.exe --exit` | Quit and release all overlays |
 
-**Build and test from source** (Windows PowerShell 5.1):
+**Build and test 0.2.3 locally**　Run these commands in Windows PowerShell 5.1 from the branch source root. The ZIP below is a local build artifact.
 
 ```powershell
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.2-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.3-win-x64.zip -SourceRoot .
+.\tests\Test-Install.ps1
 ```
 
-Optional suites: `-EngineTests`, `-LightTests`, `-ClientTests`, `-TerminalTests`, `-BaseTests` (authorized only), plus offline checks `python -B tools\CheckLayers.py` and `python -B tools\CheckPanelRegions.py`.
+Optional tests include `-EngineTests`, `-LightTests`, `-ClientTests`, `-TerminalTests`, `-BaseTests` (only with explicit permission) and the offline checks `python -B tools\CheckLayers.py` and `python -B tools\CheckPanelRegions.py`.
 
 </details>
 
 ## Acknowledgments and font
 
-- Page layers draw inspiration from [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism) ([GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)); LumaPane implements them independently without reusing its code.
-- Embedded font: Google Sans © 2025 The Google Sans Project Authors, licensed under [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/googlesans/OFL.txt) (available in settings or `licenses/GoogleSans/OFL.txt`).
-- LumaPane is an independent, unofficial tool and bundles neither Wallpaper Engine nor Workshop wallpapers.
+- Page layers draw inspiration from [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism) ([GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)). LumaPane implements them independently without reusing its code.
+- Google Sans © 2025 The Google Sans Project Authors is embedded under the [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/googlesans/OFL.txt). See **Google Sans 字体许可** in settings or `licenses/GoogleSans/OFL.txt`.
+- LumaPane is an independent, unofficial tool. The package excludes Wallpaper Engine and Workshop wallpapers.

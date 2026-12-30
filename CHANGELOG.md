@@ -4,6 +4,15 @@
 
 <a id="zh-cn"></a>
 
+## 0.2.3 · 未发布，仅限 `fix/wallpaper-audio-4k` 分支
+
+- 桌面伴侣、快捷抽屉和三个插件可调 **Wallpaper Engine 全局音量**（0%–100%），包括桌面壁纸。静音保留原音量，调至 0% 静音，调高恢复声音。切换静音时同步通知引擎，并读回经签名核验的主进程和网页壁纸进程的 Windows 音频会话状态。系统主音量和其他应用保持原样，混音器可能保留修改。
+- 所有客户端共享 **渲染分辨率**，可选 720p、1080p（新配置默认）、1440p 或 4K。切换时重新加载动态壁纸。Codex 和 Antigravity 动态页面分层在 4K 档传送 3840 × 2160 帧，其他三档仍为 1280 × 720。4K 可能降低实际帧率。
+- **Codex** 可更新校验通过的 0.2.0、0.2.1 和 0.2.2 受管插件。Claude Code 的 `AbovePrompt` 快捷按钮会等待其他扩展的异步渲染结果。快速拖动音量滑块时，旧请求的延迟回复不再覆盖最新设定。
+- 安装和卸载脚本会检查目录归属、文件清单和占用状态，保留陌生文件、其他程序的启动项和撤权记录。更新前请从托盘退出 LumaPane。
+- 托盘模式下可以筛选当前桌面壁纸。会议保护在首帧前检查，进程枚举失败时保持隐藏。老板键隐藏壁纸时会一并收起快捷抽屉。
+- 页面分层复用同一张静态封面的编码结果。没有普通叠加窗口时，无需为这张封面创建隐藏窗口。
+
 ## 0.2.2 · Windows 预览版
 
 - **深色毛玻璃抽屉与动效**：快捷面板支持 **跟随系统 / 深色毛玻璃 / 浅色** 三态切换，打开时带 150ms 侧滑淡入动画。
@@ -102,6 +111,15 @@
 页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
 
 <a id="en"></a>
+
+## 0.2.3 · Unreleased, `fix/wallpaper-audio-4k` branch only
+
+- **Global audio** controls in the companion, shortcut drawer and three plugins adjust Wallpaper Engine’s app volume (0–100%), including desktop wallpaper. Mute preserves the previous level. Setting 0% mutes, and raising the level restores sound. LumaPane sends mute transitions to the engine and reads back Windows audio sessions for verified, signed engine and web wallpaper processes. System master volume and other apps stay unchanged. Windows may retain mixer changes.
+- **Rendering resolution** is shared across clients. Choose 720p, 1080p (default for new installations), 1440p or 4K. Switching reloads live wallpapers. Live page layers in Codex and Antigravity send 3840 × 2160 frames at 4K and 1280 × 720 at all three other settings. Actual frame rates may drop at 4K.
+- **Compatibility** improvements allow validated, managed Codex plugins from 0.2.0, 0.2.1 and 0.2.2 to update. Claude Code’s `AbovePrompt` shortcut waits for other extensions to finish rendering. Late replies during rapid volume adjustments no longer overwrite the latest setting.
+- Install and uninstall scripts check the destination, file inventory and locks. They preserve unrelated files, other apps’ startup entries and permission revocation records. Exit LumaPane from the tray before updating.
+- The desktop wallpaper filter now works in tray-only mode. The meeting guard runs before the first frame and keeps wallpapers hidden if process enumeration fails. The hide shortcut also closes the dock drawer.
+- Page layers using the same cover share the encoded image. A page-only cover no longer needs a hidden desktop window.
 
 ## 0.2.2 · Windows preview
 
