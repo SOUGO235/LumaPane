@@ -46,7 +46,7 @@ LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定�
 
 LumaPane 不请求聊天正文、输入内容或客户端截图。枚举页面时，[协议回复](https://chromedevtools.github.io/devtools-protocol/tot/Target/#type-TargetInfo)可能把标题和网址带入内存。程序只从页面列表提取类型和标识，不记录原始回复。
 
-**客户端会收到壁纸图像。** 动态壁纸取自本次启动并核验的 Wallpaper Engine 专属窗口。程序将动态壁纸帧读入 CPU 可访问的内存并编码为 JPEG。默认传输尺寸为 1280 × 720。仅在 0.2.3 中选择 4K 时传送 3840 × 2160 帧。静态封面也会解码并重新编码。LumaPane 在内存中传送这些图像，不另存帧文件。管道发送壁纸图像和样式参数，不发送客户端帧、壁纸路径或项目脚本。画布与宿主页共享，页面脚本或扩展可能读取壁纸。请只选择愿意向该客户端展示的内容。
+**客户端会收到壁纸图像。** 动态壁纸取自本次启动并核验的 Wallpaper Engine 专属窗口。程序将动态壁纸帧读入 CPU 可访问的内存并编码为 JPEG。默认传输尺寸为 1280 × 720。仅在实际渲染为 4K 时传送 3840 × 2160 帧。静态封面也会解码并重新编码。LumaPane 在内存中传送这些图像，不另存帧文件。管道发送壁纸图像和样式参数，不发送客户端帧、壁纸路径或项目脚本。画布与宿主页共享，页面脚本或扩展可能读取壁纸。请只选择愿意向该客户端展示的内容。
 
 **页面控件与帧率。** 可分别调整会话区、侧栏、顶栏和输入框的底色。Codex 还支持单独调整用户消息气泡和右侧工具面板。这些样式不会限制宿主页访问壁纸。动态壁纸可设每秒 15、24、30、45 或 60 帧的上限，默认 30。实际帧率受壁纸源、编码和页面绘制速度限制。降低上限可减少处理量，客户端仍会收到壁纸图像。
 
@@ -54,7 +54,7 @@ LumaPane 不开放网络调试端口。Antigravity 可使用自己的本机网�
 
 **开发测试。** 像素测试仅对自建的色板或测试窗口取样。`build.ps1 -BaseTests` 或测试程序的 `--base-tests` 会为三个真实客户端临时开启打底，可能短暂还原最小化的窗口。它只检查窗口状态和渲染计数，不读取客户端像素值。仅在同意测试全部三个客户端且适合展示其窗口时运行。
 
-## 全局播放权限 · 0.2.3
+## 全局播放权限
 
 桌面伴侣、快捷抽屉和三个插件均可调整 **整个 Wallpaper Engine 的音量和静音，包括桌面壁纸**。0% 会静音并保留之前的音量，调高至 1%–100% 会解除静音。即使只选了一个客户端，操作也会影响引擎的其他壁纸。系统主音量和其他应用的音量保持原样。Windows 音量混音器可能在退出或卸载后保留修改，必要时请手动调回。
 
@@ -62,9 +62,9 @@ LumaPane 枚举活动输出设备上的 Windows 音频会话，核验进程身�
 
 渲染分辨率由所有 LumaPane 客户端共享，可选 720p、1080p（新配置默认）、1440p 或 4K。切换会重新加载动态壁纸，网页项目可能再次执行脚本。
 
-## 显卡负载与窗口遮挡检查 · 未发布
+## 显卡负载与窗口遮挡检查 · 0.2.4
 
-**以下功能仅适用于开发版，0.2.3 正式版不包含这些检查。** 默认开启 **自动平衡显卡负载**，所选分辨率作为上限。持续高负载时程序会临时降低分辨率，负载回落后逐档恢复。每次切换都可能重新执行网页壁纸脚本。要固定分辨率并停止 GPU 采样，请在 **客户端插件 → 播放与窗口** 中取消勾选 **自动平衡显卡负载**。
+默认开启 **自动平衡显卡负载**，所选分辨率作为上限。持续高负载时程序会临时降低分辨率，负载回落后逐档恢复。每次切换都可能重新执行网页壁纸脚本。要固定分辨率并停止 GPU 采样，请在 **客户端插件 → 播放与窗口** 中取消勾选 **自动平衡显卡负载**。
 
 - **采样时机。** 上限高于 720p 且动态壁纸或动态预览稳定播放时，LumaPane 每隔几秒在本机采样。暂停、没有动态渲染需求或正在切换渲染窗口时停止安排新采样，已开始的采样结果会被丢弃。若关闭闲置窗口释放功能，客户端最小化后渲染和采样仍可能继续。
 - **采样范围。** Windows GPU 3D 性能计数器包含其他应用的进程标识（PID）和利用率。程序枚举本机进程名、PID 和父 PID，结合 Windows 会话、创建时间和可执行文件路径核验 Wallpaper Engine 及其辅助进程。程序按 3D 引擎汇总负载，根据最繁忙引擎的总利用率和其中由 Wallpaper Engine 占用的部分调整画质。
@@ -143,7 +143,7 @@ On attachment and reattachment, LumaPane checks the Windows IPv4 TCP listener ta
 
 LumaPane does not request chat bodies, input contents or client screenshots. [Page discovery replies](https://chromedevtools.github.io/devtools-protocol/tot/Target/#type-TargetInfo) may bring titles and URLs into memory. LumaPane extracts only page types and IDs from the list and does not log raw replies.
 
-**The client receives wallpaper images.** For live wallpaper, LumaPane verifies the dedicated Wallpaper Engine window it opened, reads its frames into CPU-accessible memory and encodes them as JPEG. The default stream size is 1280 × 720. Only the 4K setting in 0.2.3 sends 3840 × 2160 frames. Static covers are also decoded and re-encoded. LumaPane streams these images from memory without saving frame files. The pipe carries wallpaper images and appearance settings without sending client frames, wallpaper paths or project scripts. The host page shares the canvas, so its scripts or extensions may read the wallpaper. Choose content you are willing to share with that client.
+**The client receives wallpaper images.** For live wallpaper, LumaPane verifies the dedicated Wallpaper Engine window it opened, reads its frames into CPU-accessible memory and encodes them as JPEG. The default stream size is 1280 × 720. LumaPane sends 3840 × 2160 frames only while the active render resolution is 4K. Static covers are also decoded and re-encoded. LumaPane streams these images from memory without saving frame files. The pipe carries wallpaper images and appearance settings without sending client frames, wallpaper paths or project scripts. The host page shares the canvas, so its scripts or extensions may read the wallpaper. Choose content you are willing to share with that client.
 
 **Page controls and frame rate.** You can adjust the backgrounds of the conversation, sidebar, top bar and composer separately. Codex also has separate controls for user message bubbles and the right tool pane. These styles do not restrict the page's access to wallpaper images. Live wallpaper has a selectable cap of 15, 24, 30, 45 or 60 fps, with 30 as the default. The source, encoder and page renderer limit the actual frame rate. Lowering the cap can reduce processing load while the client still receives wallpaper images.
 
@@ -151,7 +151,7 @@ LumaPane opens no network debugging port. Antigravity may run its own local web 
 
 **Developer tests.** Pixel tests sample only synthetic color patterns or purpose-built test windows. Running `build.ps1 -BaseTests` or the test executable with `--base-tests` temporarily enables underlay for all three real clients and may briefly restore minimized windows. It checks window state and rendering counters without reading back client pixels. Run it only with consent for all three clients and when it is safe to show their windows.
 
-## Global playback permissions · 0.2.3
+## Global playback permissions
 
 The companion, shortcut drawer and all three plugins can adjust **volume and mute for all of Wallpaper Engine, including desktop wallpaper**. Setting 0% mutes while preserving the previous level. Raising the level to 1–100% unmutes. Selecting one client still affects the engine’s other wallpapers. System master volume and other apps stay unchanged. Windows Volume Mixer may retain the changes after exit or removal. Restore your previous mixer settings manually if needed.
 
@@ -159,9 +159,9 @@ LumaPane enumerates Windows audio sessions on active output devices and checks p
 
 Rendering resolution is shared across LumaPane clients. Choose 720p, 1080p (default for new installations), 1440p or 4K. Switching reloads live wallpapers and may run web project scripts again.
 
-## GPU load and window occlusion checks · Unreleased
+## GPU load and window occlusion checks · 0.2.4
 
-**These checks are in development and are absent from the 0.2.3 release.** Automatic GPU balancing is on by default. The selected resolution sets a ceiling. LumaPane lowers the resolution under sustained load and restores it in steps as load drops. Each change may run web wallpaper scripts again. To keep a fixed resolution and stop GPU sampling, open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) and clear **自动平衡显卡负载** (Automatically balance GPU load).
+Automatic GPU balancing is on by default. The selected resolution sets a ceiling. LumaPane lowers the resolution under sustained load and restores it in steps as load drops. Each change may run web wallpaper scripts again. To keep a fixed resolution and stop GPU sampling, open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) and clear **自动平衡显卡负载** (Automatically balance GPU load).
 
 - **When sampling runs.** With a ceiling above 720p, LumaPane samples locally every few seconds during steady live playback or live preview. It stops scheduling samples and discards pending results when paused, when live rendering is no longer needed or while switching renderers. If idle window release is disabled, rendering and sampling may continue while a client is minimized.
 - **What sampling covers.** Windows GPU 3D performance counters include process IDs (PIDs) and utilization for other apps. LumaPane enumerates local process names, PIDs and parent PIDs. It checks Windows sessions, creation times and executable paths to identify Wallpaper Engine and its helpers. LumaPane aggregates load per 3D engine and adjusts quality using the busiest engine’s total utilization and Wallpaper Engine’s share of that load.

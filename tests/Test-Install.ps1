@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 $here = [IO.Path]::GetDirectoryName($PSScriptRoot)
-if (!$Zip) { $Zip = [IO.Path]::Combine($here,'dist\LumaPane-0.2.3-win-x64.zip') }
+if (!$Zip) { $Zip = [IO.Path]::Combine($here,'dist\LumaPane-0.2.4-win-x64.zip') }
 $zipPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Zip)
 $zipName = [IO.Path]::GetFileName($zipPath)
 if ($zipName -notmatch '^LumaPane-([0-9]+\.[0-9]+\.[0-9]+)-win-x64\.zip$') { throw 'Expected an offline release archive.' }

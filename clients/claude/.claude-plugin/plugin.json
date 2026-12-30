@@ -1,6 +1,6 @@
 {
   "name": "lumapane",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "在 Claude Code 中搜索、收藏和应用本机 Wallpaper Engine 动态壁纸。输入 /lumapane 或 /open_lumapane 打开面板。",
   "author": { "name": "LumaPane contributors" }
 }

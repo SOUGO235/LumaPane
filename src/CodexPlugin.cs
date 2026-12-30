@@ -20,7 +20,7 @@ namespace LumaPane
     // marketplace, and use the supported CLI to register and remove it.
     internal static class CodexPlugin
     {
-        internal const string Version = "0.2.3";
+        internal const string Version = "0.2.4";
         private const string LegacyVersion = "0.2.0";
         private static readonly System.Version LatestRelease = new System.Version(Version);
         internal const string Market = "lumapane-local", Id = "lumapane@lumapane-local";

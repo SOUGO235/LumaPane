@@ -16,13 +16,13 @@
 
 如果只收到文字，请先检查插件是否已启用，再试全页入口。缺少内嵌界面支持时，`open_lumapane` 默认不会自动弹出 Windows 选择器，可手动运行 `LumaPane.exe`。面板中断时点 **重新连接**，它只检查状态，不会重做上一项操作。仍未连接时关闭面板再打开。松开滑块时，面板会提交尚未发送的最后一个数值。
 
-### 全局播放设置 · 0.2.3
+### 全局播放设置 · 0.2.4
 
 展开 **Wallpaper Engine 播放**。**音量**（0%–100%）和 **静音** 会影响整个 Wallpaper Engine，包括桌面壁纸。静音保留原音量，调至 0% 静音，调高恢复。系统主音量和其他应用不变，Windows 混音器可能保留修改。快速拖动后以最后一次调整为准，若显示等待音频确认，请先检查引擎是否在播放有声壁纸。
 
-**全局渲染精度** 可选 720p、1080p（新配置默认）、1440p 或 4K，切换时会重新加载所有客户端的动态壁纸。动态页面分层在 4K 档传送 3840 × 2160 帧，其他档位传送 1280 × 720 帧。4K 可能降低实际帧率。
+**全局画质上限** 可选 720p、1080p（新配置默认）、1440p 或 4K。自动平衡默认开启，三端共用所选上限。持续高负载时可临时降档，有足够余量后逐档恢复。切档会重新加载动态壁纸。在桌面伴侣的 **客户端插件 → 播放与窗口** 关闭自动平衡后，可用 **全局渲染精度** 固定档位。 动态页面分层仅在实际渲染为 4K 时传送 3840 × 2160 帧，其他档位传送 1280 × 720 帧。
 
-从 0.2.0、0.2.1 或 0.2.2 升级时，安装器会核验旧版受管文件和安装记录。核验通过后点 **更新**。如提示冲突，请先检查并备份手动改动。
+从 0.2.0、0.2.1、0.2.2 或 0.2.3 升级时，安装器会核验旧版受管文件和安装记录。核验通过后点 **更新**。如提示冲突，请先检查并备份手动改动。
 
 ### 两种显示方式
 
@@ -54,13 +54,13 @@ With the plugin installed and enabled, choose **客户端插件 → Codex → �
 
 If you only get a text reply, check that the plugin is enabled and try the full page. Without embedded UI support, `open_lumapane` leaves the Windows picker closed by default. You can open `LumaPane.exe` manually. If the panel disconnects, select **重新连接** (Reconnect). This checks the current state without repeating the previous action. If needed, close and reopen the panel. When you release a slider, the panel submits the final value if it is still pending.
 
-### Global playback · 0.2.3
+### Global playback · 0.2.4
 
 Expand **Wallpaper Engine 播放** (Playback). **音量** (Volume, 0–100%) and **静音** (Mute) affect all of Wallpaper Engine, including desktop wallpaper. Mute preserves the previous level. Setting 0% mutes, and raising the level restores sound. System master volume and other apps stay unchanged. Windows may retain mixer changes. After a rapid drag, the last adjustment takes priority. If audio confirmation is pending, check that a wallpaper with sound is playing.
 
-**全局渲染精度** (Global rendering resolution) offers 720p, 1080p (default for new installations), 1440p and 4K. Switching reloads live wallpapers across clients. Live page layers send 3840 × 2160 frames at 4K and 1280 × 720 at other settings. Actual frame rates may drop at 4K.
+**全局画质上限** (Quality limit) offers 720p, 1080p (default for new configurations), 1440p and 4K. Automatic balancing is on by default. All clients share the selected limit. Sustained GPU load can temporarily reduce quality. Resolution returns in steps once capacity is available. Tier changes reload live wallpapers. Turn off balancing under **客户端插件 → 播放与窗口** in the companion to lock the resolution with **全局渲染精度**. Live page layers send 3840 × 2160 frames only when rendering at 4K and 1280 × 720 at other resolutions.
 
-To migrate from 0.2.0, 0.2.1 or 0.2.2, let the installer verify the managed files and installation record, then select **更新** (Update). If it reports a conflict, inspect and back up any manual edits first.
+To migrate from 0.2.0, 0.2.1, 0.2.2 or 0.2.3, let the installer verify the managed files and installation record, then select **更新** (Update). If it reports a conflict, inspect and back up any manual edits first.
 
 ### Display options
 

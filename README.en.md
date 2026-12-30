@@ -1,6 +1,6 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · LumaPane 0.2.3**
+**Windows 10 / 11 x64 · LumaPane 0.2.4**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
@@ -16,17 +16,17 @@
 
 Click the top-right shortcut in **Codex, Antigravity or Claude Desktop** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-> **[Download the 0.2.3 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3)
+> **[Download the 0.2.4 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.4/LumaPane-0.2.4-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4)
 
-The download above is the **v0.2.3 release**. [Automatic GPU balancing](#gpu-balance) is currently available only on the unreleased `perf/gpu-budget` development branch.
+**New in 0.2.4** · [Automatic GPU balancing](#gpu-balance) keeps your 4K preference while temporarily lowering wallpaper resolution under sustained load. Quality returns in steps when capacity is available. Fully covered windows can sleep, too.
 
-## Install 0.2.3
+## Install 0.2.4
 
 You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html). Start the engine and verify that your downloaded wallpapers play.
 
 ### Recommended option · download the ZIP
 
-1. Download `LumaPane-0.2.3-win-x64.zip` and the matching `.sha256` file from [the 0.2.3 release](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
+1. Download `LumaPane-0.2.4-win-x64.zip` and the matching `.sha256` file from [the 0.2.4 release](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
 2. Compare the checksum using the command below. Once you trust the source, extract the entire ZIP to a new folder for that version and run **LumaPane.exe**. Published releases are currently unsigned (SHA-256 checksums are provided); if SmartScreen prompts for a browser-downloaded ZIP, verify the source and digest, then choose **More info → Run anyway**. If the ZIP lacks the license or signing details, read the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
 
 ### One-line PowerShell command for a first installation
@@ -43,7 +43,7 @@ To start LumaPane when you sign in to Windows, check **开机自动启动** (Sta
 
 ## Optional build from source
 
-Open Windows PowerShell 5.1 in the source root of the `v0.2.3` tag. Quit the installed version from the tray before building and launching LumaPane.
+Open Windows PowerShell 5.1 in the source root of the `v0.2.4` tag. Quit the installed version from the tray before building and launching LumaPane.
 
 ```powershell
 .\build.ps1 -Test
@@ -59,26 +59,26 @@ Open Windows PowerShell 5.1 in the source root of the `v0.2.3` tag. Quit the ins
 - The default **Ctrl + Alt + Shift + L** shortcut pauses or resumes all window wallpapers. Optional **会议/录屏自动隐藏** (Auto-hide during meetings or recording) detects processes such as OBS, Tencent Meeting, Zoom and Teams by name. Check your screen before sharing sensitive content.
 - Right-click the icon to pause, mute, open the full companion or hide the shortcut. In the full window, choose **终端窗口 → 绑定窗口** (Terminal → Bind window) and switch to your terminal within 10 seconds to bind it separately.
 
-## Volume, mute and 4K in 0.2.3
+## Volume, mute and 4K
 
 | Where | Controls |
 | --- | --- |
-| Top-right drawer in all three clients | Toggle mute with the speaker in the header. Drag **音量** (Volume) and choose **4K** under **全局分辨率** (Global resolution). |
+| Top-right drawer in all three clients | Toggle mute with the speaker in the header. Drag **音量** (Volume) and choose **4K** under **画质上限** (Quality limit). Hover over the label to see the current resolution. |
 | Full companion window | Select **客户端插件** (Client plugins) to open settings. Under **播放与窗口** (Playback and windows), adjust **壁纸音量** (Wallpaper volume), **静音** (Mute) and **渲染分辨率** (Render resolution). |
-| Codex and Antigravity embedded panels | Expand **Wallpaper Engine 播放** (Wallpaper Engine playback) to adjust **音量**, **静音** and **全局渲染精度** (Global render resolution). |
-| Claude Code native panel | Enter a whole number in **音量 (%)** and submit, or use **−5 / +5**. Toggle **静音** and select **4K** under **渲染分辨率**. |
+| Codex and Antigravity embedded panels | Expand **Wallpaper Engine 播放** (Wallpaper Engine playback) to adjust **音量**, **静音** and **全局画质上限** (Global quality limit). |
+| Claude Code native panel | Enter a whole number in **音量 (%)** and submit, or use **−5 / +5**. Toggle **静音** and select **4K** under **画质上限**. |
 
 **Volume and mute affect all Wallpaper Engine audio, including your desktop wallpaper.** Volume ranges from 0% to 100%. Setting 0% mutes playback. Raising it unmutes playback. Mute preserves the previous level. Windows master volume and other apps stay unchanged. The Windows volume mixer may retain this setting after LumaPane exits. If no audio session is available, the status indicates that LumaPane is waiting. Play a wallpaper with sound to check the result.
 
-**All LumaPane clients share one resolution setting.** The default is **1080p** (1920 × 1080), with a maximum of **4K** (3840 × 2160). Switching resolution reloads live wallpapers. Live page layers transfer 4K JPEG frames at 4K and 1280 × 720 JPEG frames at 720p, 1080p and 1440p. Higher resolution increases video memory, CPU and GPU load. The source and hardware determine the actual frame rate. 4K at 60 fps is not guaranteed.
+**All clients share one resolution limit.** New configurations default to **1080p** (1920 × 1080) and support up to **4K** (3840 × 2160). Changing the active resolution reloads live wallpapers and may reset playback. Higher resolution increases video memory, CPU and GPU load. The source and hardware determine the actual frame rate.
 
 <a id="gpu-balance"></a>
 
-## Automatic GPU balancing · Unreleased
+## Automatic GPU balancing · 0.2.4
 
-To try it, use the [source build steps](#optional-build-from-source) with the `perf/gpu-budget` branch. In the full companion window, open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows). **自动平衡显卡负载** (Automatic GPU balancing) is on by default.
+Open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) in the full companion. **自动平衡显卡负载** (Automatic GPU balancing) is on by default.
 
-- All three clients share a **resolution ceiling** of up to 4K. When GPU load stays high and wallpapers account for a substantial share, LumaPane temporarily lowers the live rendering resolution. It restores one step at a time once the GPU has sustained capacity to spare. Check the current resolution in the companion or turn off balancing to keep it fixed. Changes to the rendering resolution reload live wallpapers.
+- When GPU load stays high and Wallpaper Engine accounts for a substantial share, LumaPane temporarily lowers live wallpaper resolution. It restores quality one step at a time once the GPU has sustained capacity to spare. Check the current setting under **渲染分辨率** (Render resolution). Turning off balancing locks the selected resolution and changes the drawer label to **全局分辨率** (Global resolution).
 - A separate option on the same page releases unused renderers after a window stays minimized or fully covered for six seconds. Wallpapers in use by other windows keep playing. A live preview stops when it stays out of view. Select **动态预览** (Live preview) to restart it.
 - **Underlay** follows each window’s frame rate cap and skips redundant draws. **Page layers** stop receiving wallpaper frames when the page is hidden. Live layers transfer 4K frames while rendering at 4K and 720p frames at other resolutions.
 
@@ -130,7 +130,7 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 **Verify the published ZIP**　Run this in the download folder and compare the result with the corresponding `.sha256` file.
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.3-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.4-win-x64.zip -Algorithm SHA256
 ```
 
 **Command line**　Run from the app directory. Valid targets are `claude`, `antigravity`, `codex` and `terminal`.
@@ -145,13 +145,13 @@ Get-FileHash .\LumaPane-0.2.3-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | Clear one or all selections |
 | `.\LumaPane.exe --exit` | Quit and release all overlays |
 
-**Build and test 0.2.3 locally**　Run these commands in Windows PowerShell 5.1 from the source root. The ZIP below is a local build artifact.
+**Build and test 0.2.4 locally**　Run these commands in Windows PowerShell 5.1 from the source root. The ZIP below is a local build artifact.
 
 ```powershell
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.3-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.4-win-x64.zip -SourceRoot .
 .\tests\Test-Install.ps1
 ```
 

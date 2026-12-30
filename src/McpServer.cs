@@ -170,7 +170,7 @@ namespace LumaPane
 
             private Map Dispatch(string method, Map args)
             {
-                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.3" };
+                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.4" };
                 var capabilities = new { tools = new { listChanged = false },
                     resources = new { listChanged = false, subscribe = false } };
                 if (method == "initialize")
