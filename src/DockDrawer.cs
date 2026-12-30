@@ -1,0 +1,1064 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace LumaPane
+{
+    /// <summary>
+    /// Compact, edge-docked slide-out wallpaper picker attached beside the
+    /// clicked desktop client window. Pure C# WPF (no extra embedded XAML).
+    /// </summary>
+    internal sealed class DockDrawer : IDisposable
+    {
+        private const int PageSize = 12;
+        private readonly Shell shell;
+        private readonly Window window;
+        private readonly Dictionary<string, Brush> brushes = new Dictionary<string, Brush>();
+        private readonly Dictionary<string, Button> filterButtons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, Button> fitButtons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, Button> regionButtons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, Slider> layerSliders = new Dictionary<string, Slider>();
+        private readonly Dictionary<string, TextBlock> layerValues = new Dictionary<string, TextBlock>();
+        private readonly Dictionary<string, DockPanel> layerRows = new Dictionary<string, DockPanel>();
+        private readonly Dictionary<int, Button> overlayPresets = new Dictionary<int, Button>();
+        private readonly Dictionary<int, Button> basePresets = new Dictionary<int, Button>();
+        private readonly Dictionary<string, BitmapSource> thumbCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        private readonly SemaphoreSlim thumbWorkers = new SemaphoreSlim(3);
+        private readonly DispatcherTimer searchDelay = new DispatcherTimer();
+        private readonly DispatcherTimer noticeTimer = new DispatcherTimer();
+        private readonly List<Wallpaper> results = new List<Wallpaper>();
+        private readonly List<DrawerCard> cards = new List<DrawerCard>();
+
+        private Border appIconHost, emptyBox;
+        private TextBlock appTitle, statusText, searchPlaceholder, pageInfo, noticeText, emptyText;
+        private TextBlock selectedTitle, opacityValue, baseValue;
+        private TextBox searchBox;
+        private Button clearSearchBtn, pinBtn, prevBtn, nextBtn, applyBtn, pauseBtn, clearBtn, moreLayersBtn;
+        private ScrollViewer gridScroll;
+        private UniformGrid cardGrid;
+        private StackPanel overlayPanel, basePanel, regionTabRow, layerPanel, extraLayersPanel;
+        private Slider opacitySlider, baseSlider;
+        private CheckBox lightBoostBox, darkBaseBox, stillBox;
+
+        private TargetWindow target;
+        private string app = "codex";
+        private string filter = "all";
+        private string baseArea = "panelOpacity";
+        private int page, generation;
+        private Wallpaper choice;
+        private bool pinned, extraLayersOpen, suppress, disposed, hiding;
+        private long lastClosedTick;
+
+        internal TargetWindow CurrentTarget { get { return target; } }
+        internal bool IsOpen { get { return !disposed && window.IsVisible; } }
+        internal long LastClosedTick { get { return lastClosedTick; } }
+
+        internal DockDrawer(Shell owner)
+        {
+            shell = owner;
+            window = new Window {
+                Title = "LumaPane",
+                Width = 392,
+                Height = 640,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                Background = Brushes.Transparent,
+                UseLayoutRounding = true,
+                SnapsToDevicePixels = true,
+                FontSize = 12.5,
+                FontFamily = new FontFamily(new Uri("pack://application:,,,/"),
+                    "./assets/fonts/#Google Sans, Noto Sans SC, Microsoft YaHei UI, Segoe UI"),
+                Content = BuildUi()
+            };
+            TextOptions.SetTextFormattingMode(window, TextFormattingMode.Ideal);
+            window.Deactivated += OnDeactivated;
+            window.PreviewKeyDown += OnKeyDown;
+            window.Closing += (s, e) =>
+            {
+                if (disposed) return;
+                e.Cancel = true;
+                Close(false);
+            };
+            searchDelay.Interval = TimeSpan.FromMilliseconds(150);
+            searchDelay.Tick += (s, e) => { searchDelay.Stop(); ApplyFilter(false); };
+            noticeTimer.Interval = TimeSpan.FromMilliseconds(3200);
+            noticeTimer.Tick += (s, e) => { noticeTimer.Stop(); noticeText.Visibility = Visibility.Collapsed; };
+        }
+
+        internal static Rect ComputeBounds(Rect targetFrameDip, Rect workAreaDip, double desiredWidthDip)
+        {
+            double maxW = Math.Max(300.0, Math.Min(targetFrameDip.Width - 24.0, workAreaDip.Width - 16.0));
+            double width = Math.Min(desiredWidthDip, maxW);
+            const double topInset = 44.0;
+            const double bottomInset = 12.0;
+            const double rightInset = 10.0;
+            double maxH = Math.Min(targetFrameDip.Height - topInset - bottomInset, workAreaDip.Height - 24.0);
+            double height = Math.Max(360.0, Math.Min(720.0, maxH));
+            double left = targetFrameDip.Right - width - rightInset;
+            double top = targetFrameDip.Top + topInset;
+            if (left + width > workAreaDip.Right - 8.0) left = workAreaDip.Right - width - 8.0;
+            if (left < workAreaDip.Left + 8.0) left = workAreaDip.Left + 8.0;
+            if (top + height > workAreaDip.Bottom - 8.0) top = workAreaDip.Bottom - height - 8.0;
+            if (top < workAreaDip.Top + 8.0) top = workAreaDip.Top + 8.0;
+            return new Rect(Math.Round(left), Math.Round(top), Math.Round(width), Math.Round(height));
+        }
+
+        private Brush Paint(string hex)
+        {
+            Brush b;
+            if (!brushes.TryGetValue(hex, out b))
+            {
+                b = (Brush)new BrushConverter().ConvertFromString(hex);
+                b.Freeze();
+                brushes.Add(hex, b);
+            }
+            return b;
+        }
+
+        private Button MakeFlatButton(object content, string tooltip, double fontSize, Thickness padding)
+        {
+            var btn = new Button {
+                Content = content,
+                ToolTip = tooltip,
+                FontSize = fontSize,
+                Padding = padding,
+                Cursor = Cursors.Hand,
+                Foreground = Paint("#4A5160"),
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(1),
+                FocusVisualStyle = null
+            };
+            btn.Template = BuildButtonTemplate(7);
+            return btn;
+        }
+
+        private Button MakeIconButton(string glyph, string tooltip, string ariaName)
+        {
+            var btn = MakeFlatButton(glyph, tooltip, 13, new Thickness(0));
+            btn.Width = 28;
+            btn.Height = 28;
+            btn.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+            AutomationProperties.SetName(btn, ariaName);
+            return btn;
+        }
+
+        private ControlTemplate BuildButtonTemplate(double radius)
+        {
+            var template = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.Name = "Plate";
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+
+            var grid = new FrameworkElementFactory(typeof(Grid));
+            var over = new FrameworkElementFactory(typeof(Border));
+            over.Name = "Over";
+            over.SetValue(Border.CornerRadiusProperty, new CornerRadius(Math.Max(2, radius - 1)));
+            over.SetValue(Border.BackgroundProperty, Paint("#526189"));
+            over.SetValue(Border.OpacityProperty, 0.0);
+            grid.AppendChild(over);
+
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(ContentPresenter.MarginProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, new TemplateBindingExtension(Button.HorizontalContentAlignmentProperty));
+            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            grid.AppendChild(presenter);
+            border.AppendChild(grid);
+            template.VisualTree = border;
+
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(UIElement.OpacityProperty, 0.08, "Over"));
+            var press = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+            press.Setters.Add(new Setter(UIElement.OpacityProperty, 0.15, "Over"));
+            var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.42, "Plate"));
+            template.Triggers.Add(hover);
+            template.Triggers.Add(press);
+            template.Triggers.Add(disabled);
+            return template;
+        }
+
+        private UIElement BuildUi()
+        {
+            var outer = new Border {
+                Margin = new Thickness(8),
+                CornerRadius = new CornerRadius(14),
+                Background = Paint("#FAFBFD"),
+                BorderBrush = Paint("#D6DBE5"),
+                BorderThickness = new Thickness(1),
+                Effect = new DropShadowEffect {
+                    Color = Color.FromRgb(18, 22, 34),
+                    BlurRadius = 18,
+                    ShadowDepth = 4,
+                    Opacity = 0.22
+                }
+            };
+
+            var root = new Grid { Margin = new Thickness(13, 12, 13, 11) };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            // Row 0: Header
+            var header = new DockPanel { Margin = new Thickness(1, 0, 0, 9) };
+            var headBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            pinBtn = MakeIconButton("\uE718", "固定面板（失焦不自动收起）", "固定面板");
+            pinBtn.Click += (s, e) => { pinned = !pinned; StylePin(); };
+            var fullBtn = MakeIconButton("\uE713", "打开完整窗口与插件设置", "打开完整窗口");
+            fullBtn.Margin = new Thickness(2, 0, 0, 0);
+            fullBtn.Click += (s, e) =>
+            {
+                string currentApp = app;
+                Close(false);
+                shell.OpenFullWindowFor(currentApp);
+            };
+            var closeBtn = MakeIconButton("\uE8BB", "关闭面板 (Esc)", "关闭面板");
+            closeBtn.Margin = new Thickness(2, 0, 0, 0);
+            closeBtn.Click += (s, e) => Close(true);
+            headBtns.Children.Add(pinBtn);
+            headBtns.Children.Add(fullBtn);
+            headBtns.Children.Add(closeBtn);
+            DockPanel.SetDock(headBtns, Dock.Right);
+            header.Children.Add(headBtns);
+
+            appIconHost = new Border { Width = 26, Height = 26, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(appIconHost, Dock.Left);
+            header.Children.Add(appIconHost);
+
+            var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            appTitle = new TextBlock { FontSize = 14.5, FontWeight = FontWeights.SemiBold, Foreground = Paint("#191C24"), TextTrimming = TextTrimming.CharacterEllipsis };
+            statusText = new TextBlock { FontSize = 11.2, Foreground = Paint("#6B7280"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) };
+            titleStack.Children.Add(appTitle);
+            titleStack.Children.Add(statusText);
+            header.Children.Add(titleStack);
+            Grid.SetRow(header, 0);
+            root.Children.Add(header);
+
+            // Row 1: Search & Filters
+            var searchWrap = new StackPanel { Margin = new Thickness(0, 0, 0, 7) };
+            var searchRow = new DockPanel();
+            var refreshBtn = MakeIconButton("\uE72C", "刷新壁纸库 (F5)", "刷新壁纸库");
+            refreshBtn.Margin = new Thickness(5, 0, 0, 0);
+            refreshBtn.Click += (s, e) => shell.DrawerRescan();
+            DockPanel.SetDock(refreshBtn, Dock.Right);
+            searchRow.Children.Add(refreshBtn);
+
+            var searchBorder = new Border {
+                Height = 32, CornerRadius = new CornerRadius(9),
+                Background = Brushes.White, BorderBrush = Paint("#DCE0E8"), BorderThickness = new Thickness(1)
+            };
+            var searchInner = new DockPanel { Margin = new Thickness(9, 0, 4, 0) };
+            var searchGlyph = new TextBlock {
+                Text = "\uE721", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 12.5, Foreground = Paint("#7A8190"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0)
+            };
+            DockPanel.SetDock(searchGlyph, Dock.Left);
+            searchInner.Children.Add(searchGlyph);
+            clearSearchBtn = MakeIconButton("\uE711", "清空搜索", "清空搜索");
+            clearSearchBtn.Width = 22;
+            clearSearchBtn.Height = 22;
+            clearSearchBtn.FontSize = 10.5;
+            clearSearchBtn.Visibility = Visibility.Collapsed;
+            clearSearchBtn.Click += (s, e) => searchBox.Clear();
+            DockPanel.SetDock(clearSearchBtn, Dock.Right);
+            searchInner.Children.Add(clearSearchBtn);
+
+            var searchGrid = new Grid();
+            searchPlaceholder = new TextBlock {
+                Text = "搜索壁纸或工坊 ID", Foreground = Paint("#8B919E"), FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0), IsHitTestVisible = false
+            };
+            searchBox = new TextBox {
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Paint("#191C24"),
+                VerticalContentAlignment = VerticalAlignment.Center, FontSize = 12, MaxLength = 160
+            };
+            searchBox.TextChanged += (s, e) =>
+            {
+                bool empty = searchBox.Text.Length == 0;
+                searchPlaceholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+                clearSearchBtn.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+                searchDelay.Stop();
+                searchDelay.Start();
+            };
+            searchGrid.Children.Add(searchPlaceholder);
+            searchGrid.Children.Add(searchBox);
+            searchInner.Children.Add(searchGrid);
+            searchBorder.Child = searchInner;
+            searchRow.Children.Add(searchBorder);
+            searchWrap.Children.Add(searchRow);
+
+            var chipRow = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
+            string[] ids = { "all", "scene", "video", "web", "preset", "star", "desktop" };
+            string[] names = { "全部", "场景", "视频", "网页", "预设", "收藏", "桌面" };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                string id = ids[i];
+                var chip = MakeFlatButton(names[i], null, 11.5, new Thickness(8, 3, 8, 3));
+                chip.Template = BuildButtonTemplate(11);
+                chip.Margin = new Thickness(0, 0, 3, 2);
+                chip.Click += (s, e) => { filter = id; ApplyFilter(false); };
+                filterButtons.Add(id, chip);
+                chipRow.Children.Add(chip);
+            }
+            searchWrap.Children.Add(chipRow);
+            Grid.SetRow(searchWrap, 1);
+            root.Children.Add(searchWrap);
+
+            // Row 2: Wallpaper Grid
+            var gridContainer = new Grid { MinHeight = 140 };
+            gridScroll = new ScrollViewer {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            cardGrid = new UniformGrid { Columns = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 2, 0) };
+            gridScroll.Content = cardGrid;
+            gridContainer.Children.Add(gridScroll);
+
+            emptyBox = new Border { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(12) };
+            emptyText = new TextBlock { Text = "没有匹配的壁纸", Foreground = Paint("#7C8392"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+            emptyBox.Child = emptyText;
+            gridContainer.Children.Add(emptyBox);
+            Grid.SetRow(gridContainer, 2);
+            root.Children.Add(gridContainer);
+
+            // Row 3: Compact pagination
+            var pager = new DockPanel { Margin = new Thickness(2, 4, 2, 7) };
+            var pageBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            prevBtn = MakeIconButton("\uE76B", "上一页", "上一页");
+            prevBtn.Width = 24; prevBtn.Height = 22; prevBtn.FontSize = 10.5;
+            prevBtn.Click += (s, e) => { if (page > 0) { page--; FillGrid(); } };
+            nextBtn = MakeIconButton("\uE76C", "下一页", "下一页");
+            nextBtn.Width = 24; nextBtn.Height = 22; nextBtn.FontSize = 10.5;
+            nextBtn.Click += (s, e) => { if (page + 1 < TotalPages) { page++; FillGrid(); } };
+            pageBtns.Children.Add(prevBtn);
+            pageBtns.Children.Add(nextBtn);
+            DockPanel.SetDock(pageBtns, Dock.Right);
+            pager.Children.Add(pageBtns);
+            pageInfo = new TextBlock { FontSize = 11.2, Foreground = Paint("#727988"), VerticalAlignment = VerticalAlignment.Center };
+            pager.Children.Add(pageInfo);
+            Grid.SetRow(pager, 3);
+            root.Children.Add(pager);
+
+            // Row 4: Quick controls & actions
+            var footer = new Border {
+                Background = Brushes.White,
+                BorderBrush = Paint("#E4E7EE"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(11, 9, 11, 10)
+            };
+            var fs = new StackPanel();
+            selectedTitle = new TextBlock {
+                FontWeight = FontWeights.SemiBold, FontSize = 12.5, Foreground = Paint("#1C2029"),
+                TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 6)
+            };
+            fs.Children.Add(selectedTitle);
+
+            BuildOverlayPanel();
+            BuildBasePanel();
+            BuildLayerPanel();
+            fs.Children.Add(overlayPanel);
+            fs.Children.Add(basePanel);
+            fs.Children.Add(layerPanel);
+
+            // Fit + Still row
+            var modeRow = new DockPanel { Margin = new Thickness(0, 7, 0, 8) };
+            stillBox = new CheckBox { Content = "静态封面", FontSize = 11.5, Foreground = Paint("#4A5160"), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+            stillBox.Click += (s, e) => UpdateActionButtons();
+            DockPanel.SetDock(stillBox, Dock.Right);
+            modeRow.Children.Add(stillBox);
+
+            var fitWrap = new Border { Background = Paint("#F1F3F7"), CornerRadius = new CornerRadius(7), Padding = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Left };
+            var fitGrid = new UniformGrid { Columns = 3 };
+            string[] fitIds = { "cover", "contain", "stretch" };
+            string[] fitNames = { "填充", "适应", "拉伸" };
+            for (int i = 0; i < 3; i++)
+            {
+                string fit = fitIds[i];
+                var b = MakeFlatButton(fitNames[i], null, 11.2, new Thickness(8, 3, 8, 3));
+                b.Template = BuildButtonTemplate(5);
+                b.Click += (s, e) => { shell.DrawerSetFit(app, fit); UpdateModeControls(); };
+                fitButtons.Add(fit, b);
+                fitGrid.Children.Add(b);
+            }
+            fitWrap.Child = fitGrid;
+            modeRow.Children.Add(fitWrap);
+            fs.Children.Add(modeRow);
+
+            // Action row
+            var actGrid = new Grid();
+            actGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
+            actGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+            actGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star) });
+            actGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+            actGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star) });
+
+            applyBtn = MakeFlatButton("应用壁纸", "应用到当前窗口", 12.5, new Thickness(8, 7, 8, 7));
+            applyBtn.Background = Paint("#1D1F26");
+            applyBtn.Foreground = Brushes.White;
+            applyBtn.FontWeight = FontWeights.SemiBold;
+            applyBtn.Template = BuildButtonTemplate(8);
+            applyBtn.Click += (s, e) => ApplyCurrent();
+            Grid.SetColumn(applyBtn, 0);
+            actGrid.Children.Add(applyBtn);
+
+            pauseBtn = MakeFlatButton("暂停全部", null, 11.8, new Thickness(4, 7, 4, 7));
+            pauseBtn.Background = Paint("#F2F4F8");
+            pauseBtn.Foreground = Paint("#3D4452");
+            pauseBtn.Template = BuildButtonTemplate(8);
+            pauseBtn.Click += (s, e) => { shell.DrawerPauseToggle(); Refresh(); };
+            Grid.SetColumn(pauseBtn, 2);
+            actGrid.Children.Add(pauseBtn);
+
+            clearBtn = MakeFlatButton("清除背景", null, 11.8, new Thickness(4, 7, 4, 7));
+            clearBtn.Background = Paint("#F2F4F8");
+            clearBtn.Foreground = Paint("#3D4452");
+            clearBtn.Template = BuildButtonTemplate(8);
+            clearBtn.Click += (s, e) => { shell.DrawerClear(app); Refresh(); ShowNotice("已清除当前窗口背景。"); };
+            Grid.SetColumn(clearBtn, 4);
+            actGrid.Children.Add(clearBtn);
+            fs.Children.Add(actGrid);
+
+            noticeText = new TextBlock {
+                FontSize = 11.2, Foreground = Paint("#3153C7"), TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed
+            };
+            fs.Children.Add(noticeText);
+
+            footer.Child = fs;
+            Grid.SetRow(footer, 4);
+            root.Children.Add(footer);
+
+            outer.Child = root;
+            return outer;
+        }
+
+        private void BuildOverlayPanel()
+        {
+            overlayPanel = new StackPanel();
+            var head = new DockPanel();
+            opacityValue = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Paint("#3153C7"), FontSize = 12 };
+            DockPanel.SetDock(opacityValue, Dock.Right);
+            head.Children.Add(opacityValue);
+            head.Children.Add(new TextBlock { Text = "壁纸不透明度", FontSize = 11.8, FontWeight = FontWeights.SemiBold, Foreground = Paint("#2F3542") });
+            overlayPanel.Children.Add(head);
+
+            opacitySlider = new Slider { Minimum = 0, Maximum = 85, SmallChange = 1, LargeChange = 5, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 2, 0, 4) };
+            opacitySlider.ValueChanged += (s, e) =>
+            {
+                if (suppress) return;
+                int v = (int)Math.Round(e.NewValue);
+                shell.DrawerSetOpacity(app, v);
+                opacityValue.Text = v + "%";
+                HighlightPresets(overlayPresets, v);
+            };
+            overlayPanel.Children.Add(opacitySlider);
+
+            var presetRow = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 4) };
+            int[] values = { 10, 18, 36, 52 };
+            string[] labels = { "10%", "18%", "36%", "52%" };
+            for (int i = 0; i < values.Length; i++)
+            {
+                int val = values[i];
+                var b = MakeFlatButton(labels[i], null, 11, new Thickness(2, 3, 2, 3));
+                b.Margin = new Thickness(1, 0, 1, 0);
+                b.BorderThickness = new Thickness(1);
+                b.Template = BuildButtonTemplate(6);
+                b.Click += (s, e) => opacitySlider.Value = val;
+                overlayPresets.Add(val, b);
+                presetRow.Children.Add(b);
+            }
+            overlayPanel.Children.Add(presetRow);
+
+            lightBoostBox = new CheckBox { Content = "浅色增强", FontSize = 11.5, Foreground = Paint("#4A5160"), Cursor = Cursors.Hand };
+            lightBoostBox.Click += (s, e) =>
+            {
+                if (suppress) return;
+                shell.DrawerSetLightBoost(app, lightBoostBox.IsChecked == true);
+            };
+            overlayPanel.Children.Add(lightBoostBox);
+        }
+
+        private void BuildBasePanel()
+        {
+            basePanel = new StackPanel { Visibility = Visibility.Collapsed };
+            regionTabRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5), Visibility = Visibility.Collapsed };
+            string[] rIds = { "panelOpacity", "regionSide", "regionTop", "regionBottom" };
+            string[] rNames = { "主区", "侧栏", "顶栏", "输入区" };
+            for (int i = 0; i < rIds.Length; i++)
+            {
+                string id = rIds[i];
+                var b = MakeFlatButton(rNames[i], null, 11, new Thickness(7, 2, 7, 2));
+                b.Margin = new Thickness(0, 0, 4, 0);
+                b.Template = BuildButtonTemplate(6);
+                b.Click += (s, e) => { baseArea = id; UpdateModeControls(); };
+                regionButtons.Add(id, b);
+                regionTabRow.Children.Add(b);
+            }
+            basePanel.Children.Add(regionTabRow);
+
+            var head = new DockPanel();
+            baseValue = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Paint("#3153C7"), FontSize = 12 };
+            DockPanel.SetDock(baseValue, Dock.Right);
+            head.Children.Add(baseValue);
+            head.Children.Add(new TextBlock { Text = "界面底色不透明度", FontSize = 11.8, FontWeight = FontWeights.SemiBold, Foreground = Paint("#2F3542") });
+            basePanel.Children.Add(head);
+
+            baseSlider = new Slider { Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 5, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 2, 0, 4) };
+            baseSlider.ValueChanged += (s, e) =>
+            {
+                if (suppress) return;
+                int v = (int)Math.Round(e.NewValue);
+                var p = shell.Settings.Profiles[app];
+                int main = baseArea == "panelOpacity" ? v : p.PanelOpacity;
+                int side = baseArea == "regionSide" ? v : p.RegionSide;
+                int top = baseArea == "regionTop" ? v : p.RegionTop;
+                int bottom = baseArea == "regionBottom" ? v : p.RegionBottom;
+                shell.DrawerSetBase(app, main, p.DarkBase, side, top, bottom);
+                baseValue.Text = v + "%";
+                HighlightPresets(basePresets, v);
+            };
+            basePanel.Children.Add(baseSlider);
+
+            var presetRow = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 4) };
+            int[] values = { 0, 20, 45, 100 };
+            for (int i = 0; i < values.Length; i++)
+            {
+                int val = values[i];
+                var b = MakeFlatButton(val + "%", null, 11, new Thickness(2, 3, 2, 3));
+                b.Margin = new Thickness(1, 0, 1, 0);
+                b.BorderThickness = new Thickness(1);
+                b.Template = BuildButtonTemplate(6);
+                b.Click += (s, e) => baseSlider.Value = val;
+                basePresets.Add(val, b);
+                presetRow.Children.Add(b);
+            }
+            basePanel.Children.Add(presetRow);
+
+            darkBaseBox = new CheckBox { Content = "深色界面", FontSize = 11.5, Foreground = Paint("#4A5160"), Cursor = Cursors.Hand };
+            darkBaseBox.Click += (s, e) =>
+            {
+                if (suppress) return;
+                var p = shell.Settings.Profiles[app];
+                shell.DrawerSetBase(app, p.PanelOpacity, darkBaseBox.IsChecked == true, p.RegionSide, p.RegionTop, p.RegionBottom);
+            };
+            basePanel.Children.Add(darkBaseBox);
+        }
+
+        private void BuildLayerPanel()
+        {
+            layerPanel = new StackPanel { Visibility = Visibility.Collapsed };
+            AddLayerSlider(layerPanel, "shade", "壁纸遮罩", 100, (p, v) => p.Shade = v);
+            AddLayerSlider(layerPanel, "area", "会话区底色", 100, (p, v) => p.Area = v);
+
+            moreLayersBtn = MakeFlatButton("展开更多分层调节", null, 11, new Thickness(2, 2, 2, 2));
+            moreLayersBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            moreLayersBtn.Foreground = Paint("#3153C7");
+            moreLayersBtn.Click += (s, e) =>
+            {
+                extraLayersOpen = !extraLayersOpen;
+                extraLayersPanel.Visibility = extraLayersOpen ? Visibility.Visible : Visibility.Collapsed;
+                moreLayersBtn.Content = extraLayersOpen ? "收起更多分层调节" : "展开更多分层调节";
+            };
+            layerPanel.Children.Add(moreLayersBtn);
+
+            extraLayersPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 3, 0, 0) };
+            AddLayerSlider(extraLayersPanel, "sidebar", "侧栏底色", 100, (p, v) => p.Sidebar = v);
+            AddLayerSlider(extraLayersPanel, "topbar", "顶部栏底色", 100, (p, v) => p.Topbar = v);
+            AddLayerSlider(extraLayersPanel, "composer", "输入框底色", 100, (p, v) => p.Composer = v);
+            AddLayerSlider(extraLayersPanel, "bubble", "用户气泡底色", 100, (p, v) => p.Bubble = v);
+            AddLayerSlider(extraLayersPanel, "tools", "工具面板底色", 100, (p, v) => p.ToolsOpacity = v);
+            AddLayerSlider(extraLayersPanel, "blur", "壁纸柔化", 16, (p, v) => p.Blur = v);
+            layerPanel.Children.Add(extraLayersPanel);
+        }
+
+        private void AddLayerSlider(StackPanel host, string key, string label, int max, Action<Profile, int> assign)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 1, 0, 0) };
+            var valText = new TextBlock { FontSize = 11.2, Foreground = Paint("#3153C7"), FontWeight = FontWeights.SemiBold };
+            DockPanel.SetDock(valText, Dock.Right);
+            row.Children.Add(valText);
+            row.Children.Add(new TextBlock { Text = label, FontSize = 11.2, Foreground = Paint("#373E4C") });
+            var slider = new Slider { Minimum = 0, Maximum = max, SmallChange = 1, LargeChange = max == 16 ? 2 : 5, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 0, 0, 2) };
+            slider.ValueChanged += (s, e) =>
+            {
+                if (suppress) return;
+                int v = (int)Math.Round(e.NewValue);
+                var p = shell.Settings.Profiles[app];
+                bool wasHidden = p.Hidden;
+                shell.DrawerSetPageLook(app, prof => assign(prof, v), wasHidden);
+                valText.Text = v + (key == "blur" ? " px" : "%");
+            };
+            layerRows[key] = row;
+            layerValues[key] = valText;
+            layerSliders[key] = slider;
+            host.Children.Add(row);
+            host.Children.Add(slider);
+        }
+
+        private void HighlightPresets(Dictionary<int, Button> map, int activeVal)
+        {
+            foreach (var pair in map)
+            {
+                bool on = pair.Key == activeVal;
+                pair.Value.Background = Paint(on ? "#EDF1FF" : "#F6F7FA");
+                pair.Value.BorderBrush = Paint(on ? "#97AEFF" : "#E1E5ED");
+                pair.Value.Foreground = Paint(on ? "#274BBF" : "#4D5362");
+                pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+            }
+        }
+
+        private void StylePin()
+        {
+            pinBtn.Background = Paint(pinned ? "#EDF1FF" : "#00FFFFFF");
+            pinBtn.Foreground = Paint(pinned ? "#3153C7" : "#4A5160");
+            pinBtn.BorderBrush = Paint(pinned ? "#B5C5FF" : "#00FFFFFF");
+        }
+
+        internal void Open(TargetWindow tgt)
+        {
+            if (disposed || tgt == null) return;
+            bool switched = app != tgt.App;
+            target = tgt;
+            app = tgt.App;
+            if (switched)
+            {
+                choice = null;
+                baseArea = "panelOpacity";
+                extraLayersOpen = false;
+                if (extraLayersPanel != null) extraLayersPanel.Visibility = Visibility.Collapsed;
+                if (moreLayersBtn != null) moreLayersBtn.Content = "展开更多分层调节";
+            }
+            UpdateBounds();
+            Refresh();
+            if (!window.IsVisible) window.Show();
+            window.Activate();
+            searchBox.Focus();
+        }
+
+        internal void UpdateBounds()
+        {
+            if (disposed || target == null) return;
+            if (!Targets.Alive(target) || Overlay.HiddenReason(target.Handle, false).Length != 0)
+            {
+                if (window.IsVisible) Close(false);
+                return;
+            }
+            System.Drawing.Rectangle framePx = DockButton.TargetFrame(target.Handle);
+            if (framePx.Width <= 0 || framePx.Height <= 0) return;
+            double scale = 96.0 / Math.Max(96, DockButton.WindowDpi(target.Handle));
+            var frameDip = new Rect(framePx.Left * scale, framePx.Top * scale,
+                                    framePx.Width * scale, framePx.Height * scale);
+            var work = SystemParameters.WorkArea;
+            Rect next = ComputeBounds(frameDip, work, 392.0);
+            if (Math.Abs(window.Left - next.Left) > 0.5) window.Left = next.Left;
+            if (Math.Abs(window.Top - next.Top) > 0.5) window.Top = next.Top;
+            if (Math.Abs(window.Width - next.Width) > 0.5) window.Width = next.Width;
+            if (Math.Abs(window.Height - next.Height) > 0.5) window.Height = next.Height;
+        }
+
+        internal void Close(bool restoreFocus)
+        {
+            if (disposed || hiding || !window.IsVisible) return;
+            hiding = true;
+            try
+            {
+                window.Hide();
+                lastClosedTick = Environment.TickCount;
+                if (restoreFocus && target != null && Targets.Alive(target))
+                    SetForegroundWindow(target.Handle);
+            }
+            finally { hiding = false; }
+        }
+
+        private void OnDeactivated(object sender, EventArgs e)
+        {
+            if (disposed || hiding || pinned || !window.IsVisible) return;
+            Close(false);
+        }
+
+        private void OnKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close(true);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F5)
+            {
+                shell.DrawerRescan();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                searchBox.Focus();
+                searchBox.SelectAll();
+                e.Handled = true;
+            }
+        }
+
+        internal void Refresh()
+        {
+            if (disposed) return;
+            var icon = AppIcons.Get(app, 64);
+            appIconHost.Child = icon != null
+                ? (UIElement)new Image { Source = icon, Width = 24, Height = 24, Stretch = Stretch.Uniform }
+                : new Border {
+                    Width = 24, Height = 24, CornerRadius = new CornerRadius(6), Background = Paint("#232631"),
+                    Child = new TextBlock { Text = shell.AppLabel(app).Substring(0, 1), Foreground = Brushes.White,
+                        FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                };
+            appTitle.Text = shell.AppLabel(app);
+            statusText.Text = shell.AppStatus(app);
+            StylePin();
+            ApplyFilter(true);
+            UpdateModeControls();
+        }
+
+        private int TotalPages { get { return Math.Max(1, (results.Count + PageSize - 1) / PageSize); } }
+
+        private void ApplyFilter(bool preserveChoice)
+        {
+            var lib = shell.CatalogSnapshot;
+            var p = shell.Settings.Profiles[app];
+            var desktopSet = shell.DesktopProjects;
+            foreach (var pair in filterButtons)
+            {
+                bool on = pair.Key == filter;
+                pair.Value.Background = Paint(on ? "#1D1F26" : "#F2F4F8");
+                pair.Value.Foreground = Paint(on ? "#FFFFFF" : "#4E5564");
+                pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+            }
+            string[] terms = searchBox.Text.Split(new[] { ' ', '\t', '\u3000' }, StringSplitOptions.RemoveEmptyEntries);
+            results.Clear();
+            foreach (var item in lib.Items
+                .OrderByDescending(i => p.Enabled && String.Equals(p.Project, i.Project, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(i => desktopSet.Contains(i.Project))
+                .ThenByDescending(i => shell.IsFavorite(i)))
+            {
+                if (filter == "star" && !shell.IsFavorite(item)) continue;
+                if (filter == "desktop" && !desktopSet.Contains(item.Project)) continue;
+                if (filter != "all" && filter != "star" && filter != "desktop" && item.Kind != filter) continue;
+                string hay = item.Title + " " + item.Id + " " + item.Kind + " " + item.Source;
+                if (terms.All(t => hay.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0)) results.Add(item);
+            }
+            if (preserveChoice && choice != null)
+            {
+                choice = results.FirstOrDefault(i => String.Equals(i.Project, choice.Project, StringComparison.OrdinalIgnoreCase));
+            }
+            if (choice == null && p.Enabled)
+            {
+                choice = lib.Items.FirstOrDefault(i => String.Equals(i.Project, p.Project, StringComparison.OrdinalIgnoreCase));
+            }
+            if (choice == null && results.Count > 0) choice = results[0];
+            page = Math.Min(page, TotalPages - 1);
+            FillGrid();
+        }
+
+        private void FillGrid()
+        {
+            generation++;
+            cards.Clear();
+            cardGrid.Children.Clear();
+            gridScroll.ScrollToTop();
+            int start = page * PageSize;
+            bool empty = results.Count == 0;
+            emptyBox.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            if (empty)
+            {
+                emptyText.Text = shell.CatalogSnapshot.Items.Count == 0
+                    ? "尚未找到本机壁纸，请确认 Wallpaper Engine 已安装。"
+                    : "没有匹配的壁纸，试试其他关键词或分类。";
+            }
+            foreach (var item in results.Skip(start).Take(PageSize))
+            {
+                var card = BuildCard(item);
+                cards.Add(card);
+                cardGrid.Children.Add(card.Root);
+                int batch = generation;
+                window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                {
+                    if (!disposed && batch == generation) LoadThumb(card, batch);
+                }));
+            }
+            pageInfo.Text = empty ? "0 张壁纸" : (page + 1) + " / " + TotalPages + " · 共 " + results.Count + " 张";
+            prevBtn.IsEnabled = page > 0;
+            nextBtn.IsEnabled = page + 1 < TotalPages;
+            UpdateCardMarkers();
+            UpdateActionButtons();
+        }
+
+        private sealed class DrawerCard
+        {
+            internal Wallpaper Item;
+            internal Border Root, Art, Frame;
+            internal TextBlock Title, Badge;
+            internal Button Star;
+        }
+
+        private DrawerCard BuildCard(Wallpaper item)
+        {
+            var card = new DrawerCard { Item = item };
+            card.Frame = new Border {
+                BorderThickness = new Thickness(2),
+                BorderBrush = Brushes.Transparent,
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(2),
+                Margin = new Thickness(2, 2, 3, 4),
+                Cursor = Cursors.Hand,
+                Background = Brushes.White
+            };
+            card.Root = card.Frame;
+
+            var stack = new StackPanel();
+            var media = new Grid();
+            card.Art = new Border {
+                Height = 86,
+                CornerRadius = new CornerRadius(7),
+                Background = Paint("#E7EAF0"),
+                Child = new TextBlock {
+                    Text = "\uEB9F", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                    Foreground = Paint("#9CA3B2"), FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            media.Children.Add(card.Art);
+
+            card.Star = MakeFlatButton("\uEB51", "收藏", 11.5, new Thickness(0));
+            card.Star.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+            card.Star.Width = 22;
+            card.Star.Height = 22;
+            card.Star.Background = Paint("#8A0E121A");
+            card.Star.Foreground = Brushes.White;
+            card.Star.HorizontalAlignment = HorizontalAlignment.Right;
+            card.Star.VerticalAlignment = VerticalAlignment.Top;
+            card.Star.Margin = new Thickness(0, 4, 4, 0);
+            card.Star.Template = BuildButtonTemplate(11);
+            card.Star.Click += (s, e) =>
+            {
+                shell.ToggleFavoriteForDrawer(item);
+                if (filter == "star") ApplyFilter(false);
+                else UpdateCardMarkers();
+                e.Handled = true;
+            };
+            media.Children.Add(card.Star);
+            stack.Children.Add(media);
+
+            card.Title = new TextBlock {
+                Text = item.Title, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Paint("#1F2430"),
+                TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(3, 4, 3, 0)
+            };
+            card.Badge = new TextBlock {
+                FontSize = 10.2, Foreground = Paint("#6B7280"), Margin = new Thickness(3, 1, 3, 2)
+            };
+            stack.Children.Add(card.Title);
+            stack.Children.Add(card.Badge);
+            card.Frame.Child = stack;
+            card.Frame.MouseLeftButtonDown += (s, e) =>
+            {
+                choice = item;
+                if (!item.CanPlay) stillBox.IsChecked = true;
+                UpdateCardMarkers();
+                UpdateActionButtons();
+                if (e.ClickCount == 2) ApplyCurrent();
+            };
+            return card;
+        }
+
+        private async void LoadThumb(DrawerCard card, int batch)
+        {
+            if (String.IsNullOrWhiteSpace(card.Item.Preview)) return;
+            BitmapSource img;
+            if (!thumbCache.TryGetValue(card.Item.Preview, out img))
+            {
+                await thumbWorkers.WaitAsync();
+                try
+                {
+                    if (disposed || batch != generation) return;
+                    img = await Task.Run(() => Pictures.Read(card.Item.Preview, 320));
+                    if (disposed || batch != generation) return;
+                    if (thumbCache.Count >= 64) thumbCache.Remove(thumbCache.Keys.First());
+                    thumbCache[card.Item.Preview] = img;
+                }
+                finally { thumbWorkers.Release(); }
+            }
+            if (img == null) return;
+            card.Art.Child = null;
+            card.Art.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+        }
+
+        private void UpdateCardMarkers()
+        {
+            var p = shell.Settings.Profiles[app];
+            var desktopSet = shell.DesktopProjects;
+            foreach (var c in cards)
+            {
+                bool sel = choice == c.Item;
+                bool fav = shell.IsFavorite(c.Item);
+                bool applied = p.Enabled && String.Equals(p.Project, c.Item.Project, StringComparison.OrdinalIgnoreCase);
+                c.Frame.BorderBrush = Paint(sel ? "#345AD9" : "#E5E8F0");
+                c.Frame.Background = Paint(sel ? "#F3F6FF" : "#FFFFFF");
+                c.Star.Content = fav ? "\uEB52" : "\uEB51";
+                c.Star.Foreground = Paint(fav ? "#FBA9BC" : "#F3F6FA");
+                c.Badge.Text = (applied ? "已应用 · " : desktopSet.Contains(c.Item.Project) ? "桌面 · " : "") + KindLabel(c.Item.Kind);
+                c.Badge.Foreground = Paint(applied ? "#3153C7" : "#6B7280");
+            }
+        }
+
+        private static string KindLabel(string kind)
+        {
+            if (kind == "scene") return "场景";
+            if (kind == "video") return "视频";
+            if (kind == "web") return "网页";
+            if (kind == "preset") return "预设";
+            if (kind == "application") return "应用程序";
+            return "其他";
+        }
+
+        private void UpdateModeControls()
+        {
+            bool prior = suppress;
+            suppress = true;
+            try
+            {
+                var p = shell.Settings.Profiles[app];
+                bool pageMode = p.PageLayer;
+                bool baseMode = !pageMode && p.UseBase;
+                overlayPanel.Visibility = !pageMode && !baseMode ? Visibility.Visible : Visibility.Collapsed;
+                basePanel.Visibility = baseMode ? Visibility.Visible : Visibility.Collapsed;
+                layerPanel.Visibility = pageMode ? Visibility.Visible : Visibility.Collapsed;
+
+                if (pageMode)
+                {
+                    SetLayerUi("shade", p.Shade, true, false);
+                    SetLayerUi("area", p.Area, true, false);
+                    SetLayerUi("sidebar", p.Sidebar, true, false);
+                    SetLayerUi("topbar", p.Topbar, true, false);
+                    SetLayerUi("composer", p.Composer, true, false);
+                    SetLayerUi("bubble", p.Bubble, app == "codex", false);
+                    SetLayerUi("tools", p.ToolsOpacity, app == "codex", false);
+                    SetLayerUi("blur", p.Blur, true, true);
+                }
+                else if (baseMode)
+                {
+                    regionTabRow.Visibility = p.BaseRegions ? Visibility.Visible : Visibility.Collapsed;
+                    if (!p.BaseRegions) baseArea = "panelOpacity";
+                    foreach (var pair in regionButtons)
+                    {
+                        bool on = pair.Key == baseArea;
+                        pair.Value.Background = Paint(on ? "#1D1F26" : "#F2F4F8");
+                        pair.Value.Foreground = Paint(on ? "#FFFFFF" : "#4E5564");
+                        pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+                    }
+                    int val = baseArea == "regionSide" ? p.RegionSide :
+                              baseArea == "regionTop" ? p.RegionTop :
+                              baseArea == "regionBottom" ? p.RegionBottom : p.PanelOpacity;
+                    baseSlider.Value = val;
+                    baseValue.Text = val + "%";
+                    darkBaseBox.IsChecked = p.DarkBase;
+                    HighlightPresets(basePresets, val);
+                }
+                else
+                {
+                    opacitySlider.Value = p.Strength;
+                    opacityValue.Text = p.Strength + "%";
+                    lightBoostBox.IsChecked = p.LightBoost;
+                    HighlightPresets(overlayPresets, p.Strength);
+                }
+
+                foreach (var pair in fitButtons)
+                {
+                    bool on = pair.Key == p.Fit;
+                    pair.Value.Background = on ? Brushes.White : Brushes.Transparent;
+                    pair.Value.Foreground = Paint(on ? "#1A1D26" : "#5D6370");
+                    pair.Value.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+                }
+                stillBox.IsChecked = p.Still;
+                pauseBtn.Content = shell.Settings.Paused ? "恢复全部" : "暂停全部";
+                clearBtn.IsEnabled = p.Enabled;
+            }
+            finally { suppress = prior; }
+            UpdateActionButtons();
+        }
+
+        private void SetLayerUi(string key, int val, bool visible, bool pixels)
+        {
+            var vis = visible ? Visibility.Visible : Visibility.Collapsed;
+            layerRows[key].Visibility = vis;
+            layerSliders[key].Visibility = vis;
+            layerSliders[key].Value = val;
+            layerValues[key].Text = val + (pixels ? " px" : "%");
+        }
+
+        private void UpdateActionButtons()
+        {
+            bool still = stillBox.IsChecked == true;
+            selectedTitle.Text = choice == null ? "选择一张壁纸" : choice.Title;
+            bool ok = choice != null && (still ? !String.IsNullOrEmpty(choice.Preview) : choice.CanPlay);
+            applyBtn.IsEnabled = ok;
+            stillBox.IsEnabled = choice != null && choice.CanPlay && !String.IsNullOrEmpty(choice.Preview);
+            clearBtn.IsEnabled = shell.Settings.Profiles[app].Enabled;
+        }
+
+        private void ApplyCurrent()
+        {
+            if (choice == null) return;
+            bool still = stillBox.IsChecked == true;
+            bool prevPinned = pinned;
+            pinned = true; // Keep drawer open across native confirmation dialogs.
+            try
+            {
+                if (shell.DrawerApply(app, choice, still, window))
+                {
+                    ShowNotice("已应用「" + choice.Title + "」。");
+                    Refresh();
+                }
+            }
+            catch (Exception ex) { ShowNotice(ex.Message); }
+            finally
+            {
+                pinned = prevPinned;
+                StylePin();
+            }
+        }
+
+        private void ShowNotice(string text)
+        {
+            noticeTimer.Stop();
+            noticeText.Text = text;
+            noticeText.Visibility = Visibility.Visible;
+            noticeTimer.Start();
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            searchDelay.Stop();
+            noticeTimer.Stop();
+            thumbWorkers.Dispose();
+            window.Close();
+        }
+
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    }
+}

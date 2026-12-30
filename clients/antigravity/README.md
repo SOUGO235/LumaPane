@@ -6,9 +6,15 @@
 
 ## 在 Antigravity 中换壁纸
 
-1. 在 Windows 上打开解压目录中的 `LumaPane.exe`，选择 **客户端插件 → Antigravity → 安装**，然后重启 Antigravity 桌面 App。
-2. 打开 **Plugins → LumaPane** 或侧面板的 **＋** 菜单，点 **浏览本机壁纸**。若该版本没有内嵌面板，可请求调用 `open_lumapane` 打开 Windows 选择器，或直接使用 LumaPane。CLI 和 IDE 的入口可能不同。
+1. 在 Windows 上打开解压目录中的 `LumaPane.exe`，选择 **客户端插件 → Antigravity → 安装**。已有旧版时选择 **更新**。重启 Antigravity 桌面 App，打开新对话。
+2. 通过侧面板的 **＋ → LumaPane** 边聊边选，或从 **Plugins → LumaPane** 打开全页，点 **浏览本机壁纸**。也可在新对话中输入 `/lumapane`，让技能请求调用 `open_lumapane`。
 3. 选择 **Antigravity**，搜索或收藏项目，应用动态壁纸或静态封面。也可选择已手动绑定的终端。暂停和恢复影响桌面伴侣管理的所有背景。客户端可见搜索词、标题和缩略图。
+
+### 只有文字或连接中断
+
+CLI 和 IDE 提供文字提示。缺少内嵌界面支持时，`open_lumapane` 默认不会自动弹出独立选择器。可在桌面 App 检查 **Plugins → Installed → LumaPane** 是否已启用，或手动运行 `LumaPane.exe`。
+
+内嵌面板中断时点 **重新连接**。重连只检查状态，不会重复提交之前的操作。若仍未连接，请关闭面板再打开。松开滑块时，面板会提交尚未发送的最后一个数值。
 
 ### 显示方式与限制
 
@@ -20,7 +26,7 @@
 
 ### 安装内容与移除
 
-[安装器](../../src/NativePlugins.cs)在 `%USERPROFILE%\.gemini\config\plugins\lumapane` 写入[插件清单](plugin.json)、`mcp_config.json`、`bin\LumaPane.exe` 和校验记录 `.lumapane-native.v1.json`。插件的 `picker` 服务通过绝对路径启动该副本，使用 `--mcp antigravity` 和标准输入输出通信。只复制清单无法启动面板。
+[安装器](../../src/NativePlugins.cs)在 `%USERPROFILE%\.gemini\config\plugins\lumapane` 写入[插件清单](plugin.json)、[`/lumapane` 技能](skills/lumapane/SKILL.md)、`mcp_config.json`、`bin\LumaPane.exe` 和校验记录 `.lumapane-native.v1.json`。配置请求预先加载 `open_lumapane` 工具（`eager`）。插件的 `picker` 服务通过绝对路径启动该副本，使用 `--mcp antigravity` 和标准输入输出通信。只复制清单无法启动面板。
 
 更新或卸载时，退出 Antigravity 和托盘里的 LumaPane，再从解压目录打开 **客户端插件**。遇到额外文件或手动修改时，请先检查并备份。卸载插件保留壁纸选择。另行导出的静态主题需单独管理。
 
@@ -28,9 +34,15 @@
 
 ## Change the wallpaper in Antigravity
 
-1. On Windows, open the extracted `LumaPane.exe`, choose **客户端插件 → Antigravity → 安装** (Client plugins → Antigravity → Install), then restart the Antigravity desktop app.
-2. Open **Plugins → LumaPane** or use the side panel's **＋** menu. Select **浏览本机壁纸** (Browse local wallpapers). If your version lacks an embedded panel, ask it to call `open_lumapane` for the Windows picker or open LumaPane directly. CLI and IDE entry points may differ.
+1. On Windows, open the extracted `LumaPane.exe`, choose **客户端插件 → Antigravity → 安装** (Client plugins → Antigravity → Install) or **更新** (Update), then restart the Antigravity desktop app and open a new conversation.
+2. Use **＋ → LumaPane** in the side panel to browse beside a chat, or open **Plugins → LumaPane** for a full page. Select **浏览本机壁纸** (Browse local wallpapers). You can also enter `/lumapane` in the new conversation to request `open_lumapane` through the skill.
 3. Select **Antigravity**, search or favorite projects, then apply a live wallpaper or static cover. You can also select a manually bound terminal. Pause and resume affect all backgrounds managed by the desktop app. The host can see search terms, titles and thumbnails.
+
+### Text replies and connection issues
+
+The CLI and IDE provide text instructions. Without embedded UI support, `open_lumapane` leaves the separate picker closed by default. In the desktop app, check that **Plugins → Installed → LumaPane** is enabled. You can also run `LumaPane.exe` manually.
+
+If the panel disconnects, select **重新连接** (Reconnect). This checks the current state without resubmitting the previous action. If needed, close and reopen the panel. When you release a slider, the panel submits the final value if it is still pending.
 
 ### Display options and limits
 
@@ -42,6 +54,6 @@ Page layers use an anonymous debugging pipe to add temporary styles and send wal
 
 ### Installation and removal
 
-The [installer](../../src/NativePlugins.cs) writes the [plugin manifest](plugin.json), `mcp_config.json`, `bin\LumaPane.exe` and the `.lumapane-native.v1.json` verification record to `%USERPROFILE%\.gemini\config\plugins\lumapane`. The plugin's `picker` service launches that copy by absolute path with `--mcp antigravity` and communicates over standard input and output. The manifest alone cannot start the panel.
+The [installer](../../src/NativePlugins.cs) writes the [plugin manifest](plugin.json), [`/lumapane` skill](skills/lumapane/SKILL.md), `mcp_config.json`, `bin\LumaPane.exe` and the `.lumapane-native.v1.json` verification record to `%USERPROFILE%\.gemini\config\plugins\lumapane`. The configuration requests eager loading for `open_lumapane`. The plugin's `picker` service launches that copy by absolute path with `--mcp antigravity` and communicates over standard input and output. The manifest alone cannot start the panel.
 
 To update or uninstall, quit Antigravity and the LumaPane tray app, then open **客户端插件** in the extracted app. Inspect and back up any extra files or edits first. Uninstalling keeps wallpaper choices. Manage any separately exported static themes independently.

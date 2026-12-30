@@ -54,6 +54,7 @@ svg {width:17px;height:17px;display:block;stroke:currentColor;fill:none;stroke-w
 #entry {text-align:center;padding:32px 17px 24px;background:var(--surface);border:1px solid var(--line);border-radius:17px;margin:20px auto 0;max-width:540px}
 #entry svg {width:34px;height:34px;margin:0 auto 14px;stroke-width:1.35;color:var(--blue)}
 #entry p {max-width:330px;margin:7px auto 18px;line-height:1.75}
+#entry #fallback {margin:14px auto 0}
 #entry button {min-width:min(215px,100%)}
 #wall {display:grid;gap:24px;margin-top:21px}
 .head {margin-bottom:13px;gap:6px}
@@ -244,7 +245,8 @@ footer button {font-size:12px;color:var(--quiet)}
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="m3 15 5-5 5 5 3-3 5 4M8 21h8"/><circle cx="16" cy="8" r="1"/></svg>
     <h2>Wallpaper Engine</h2>
     <p class="sub" id="welcome">打开后，此面板将显示本机壁纸的名称和封面。</p>
-    <button id="browse" class="solid" disabled>浏览本机壁纸</button>
+    <button id="browse" class="solid" disabled>正在连接…</button>
+    <p class="sub" id="fallback">若没有响应，请从 __LUMAPANE_LABEL__ 侧栏的「＋」重新打开 LumaPane。若菜单中没有此项，请在 <strong>LumaPane.exe</strong> 中检查插件状态。</p>
   </section>
   <div id="wall" hidden>
     <section>
@@ -410,7 +412,7 @@ footer button {font-size:12px;color:var(--quiet)}
   const pageSize=6;
   const kindNames={all:"全部",desktop:"桌面同款",star:"收藏",scene:"场景",video:"视频",web:"网页",preset:"预设"};
   const fitNames={cover:"填充",contain:"适应",stretch:"拉伸"};
-  let nextId=0, closed=false, connected=false, initPending=false, origin=null, timer, toast;
+  let nextId=0, closed=false, bridgeReady=false, connected=false, initPending=false, origin=null, timer, toast;
   let target=host, prefs={}, page=0, pages=1, filter="all", fit="cover", lastStill=false;
   let chosen=null, entries=[], generation=0, busy=false, nextQuery=null, querying=false;
   let liveEpoch=0, liveTimer=null, liveFlight=null;
@@ -457,12 +459,19 @@ footer button {font-size:12px;color:var(--quiet)}
       }}
   };
   const pending=new Map();
+  // An unavailable bridge must never cause a write to be retried. A rejected
+  // setting with a valid app reply stays local to the affected control.
+  class LinkError extends Error {}
+  const record=value=>!!value && typeof value==="object" && !Array.isArray(value);
   $("desktop").textContent=label;
   $("name").textContent="LumaPane";
   if(icon){ $("logo").src="data:image/png;base64,"+icon; $("brand").hidden=false; }
   function send(envelope) {
-    if (window.parent===window || closed) return;
-    window.parent.postMessage({jsonrpc:"2.0",...envelope}, origin && origin!=="null"?origin:"*");
+    if (window.parent===window || closed) return false;
+    try {
+      window.parent.postMessage({jsonrpc:"2.0",...envelope}, origin && origin!=="null"?origin:"*");
+      return true;
+    } catch { return false; }
   }
   function rpc(method,params,timeout=24000) {
     return new Promise((resolve,reject)=>{
@@ -470,17 +479,32 @@ footer button {font-size:12px;color:var(--quiet)}
       const id=++nextId;
       const expire=setTimeout(()=>{
         pending.delete(id);
-        reject(new Error("本机响应超时，请检查插件权限并刷新。"));
+        reject(new LinkError(method==="ui/initialize"?"客户端未响应连接请求。":"本机响应超时，请检查插件是否仍在运行。"));
       },timeout);
       pending.set(id,{resolve,reject,expire});
-      send({id,method,params});
+      if(!send({id,method,params})) {
+        pending.delete(id);clearTimeout(expire);
+        reject(new LinkError("请从 "+label+" 的插件入口打开面板。"));
+      }
     });
   }
   async function invoke(action,args={}) {
-    const reply=await rpc("tools/call",{name:"lumapane_view",arguments:{nonce,action,target,...args}});
-    const data=reply?._meta?.lumapane;
-    if(!data?.ok) throw new Error(data?.message || (reply?.isError?"连接已过期或操作未获允许，请重新打开面板。":"客户端没有传递面板数据，请更新客户端后重试。"));
-    return data;
+    if(!bridgeReady || (!connected && action!=="status")) throw new Error("请先重新连接。");
+    try {
+      const reply=await rpc("tools/call",{name:"lumapane_view",arguments:{nonce,action,target,...args}},
+        action==="status"?12000:24000);
+      const data=reply?._meta?.lumapane;
+      if(!record(data) || typeof data.ok!=="boolean")
+        throw new LinkError(reply?.isError?"面板连接已过期或操作未获允许。":"客户端没有传递面板数据，请更新客户端。");
+      if(!data.ok) throw new Error(data.message || "未能完成操作，请稍后重试。");
+      if(reply.isError || (action==="status" && (typeof data.engine!=="boolean" ||
+         typeof data.enabled!=="boolean" || !Number.isInteger(data.total) || data.total<0)))
+        throw new LinkError("未收到完整的插件状态，请检查插件版本。");
+      return data;
+    } catch(e) {
+      if(connected && e instanceof LinkError) disconnected(e.message);
+      throw e;
+    }
   }
   function message(text,error=false) {
     clearTimeout(toast);
@@ -505,6 +529,24 @@ footer button {font-size:12px;color:var(--quiet)}
     $("page-wait").hidden=true;
     filter="all"; page=0; $("inspector").hidden=true;
   }
+  function cancelRequests(){
+    for(const r of pending.values()){clearTimeout(r.expire);r.reject(new Error("本次连接已结束。"));}
+    pending.clear();
+  }
+  function disconnected(reason){
+    if(closed) return;
+    connected=false;
+    clearGallery();
+    cancelRequests();
+    prefs={};
+    lock(false);
+    $("status").className="sub warn";
+    $("status").textContent="连接中断";
+    $("browse").textContent="重新连接";
+    $("welcome").textContent="重连仅检查状态，不会重复提交之前的操作。若仍未连接，请关闭这个面板后重新打开。";
+    $("fallback").hidden=false;
+    message(reason,true);
+  }
   window.addEventListener("message",event=>{
     const d=event.data;
     if(closed || window.parent===window || event.source!==window.parent || !d || d.jsonrpc!=="2.0" ||
@@ -513,7 +555,9 @@ footer button {font-size:12px;color:var(--quiet)}
       const req=pending.get(d.id);
       if(origin===null) origin=event.origin;
       pending.delete(d.id);clearTimeout(req.expire);
-      if(d.error) req.reject(new Error("客户端未允许这项操作，请检查插件连接和授权。"));
+      if(d.error?.code===-32601 || d.error?.code===-32002)
+        req.reject(new LinkError("客户端未提供此插件接口，请检查插件是否已启用。"));
+      else if(d.error) req.reject(new Error("客户端未允许这项操作，请检查插件连接和授权。"));
       else req.resolve(d.result);
       return;
     }
@@ -522,21 +566,26 @@ footer button {font-size:12px;color:var(--quiet)}
     if(d.method==="ui/resource-teardown"){
       clearGallery();
       if(d.id!=null) send({id:d.id,result:{}});
-      closed=true;
-      for(const r of pending.values()){clearTimeout(r.expire);r.reject(new Error("面板已关闭。"));}
-      pending.clear();
+      closed=true;connected=false;bridgeReady=false;
+      cancelRequests();lock(true);
+      $("status").textContent="面板已关闭";
+      $("status").className="sub";
+      $("browse").textContent="面板已关闭";
+      $("welcome").textContent="请从 "+label+" 的插件入口重新打开面板。";
+      $("fallback").hidden=false;
     }
   });
   let lastSize="";
   function measure(){
-    if(!connected || closed) return;
+    if(!bridgeReady || closed) return;
     const height=Math.ceil(document.querySelector("main").getBoundingClientRect().height);
     const width=document.documentElement.clientWidth;
     if(width+"x"+height===lastSize) return;
     lastSize=width+"x"+height;
     send({method:"ui/notifications/size-changed",params:{height}});
   }
-  new ResizeObserver(measure).observe(document.querySelector("main"));
+  if(typeof ResizeObserver==="function") new ResizeObserver(measure).observe(document.querySelector("main"));
+  else window.addEventListener("resize",measure);
   function group(id,labels,onselect){
     for(const [key,label] of Object.entries(labels)){
       const b=document.createElement("button");
@@ -686,12 +735,14 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   function lock(state) {
     busy=state;
-    for(const key of ["pause","mode","open","browse","reset","apply"]) $(key).disabled=state;
-    $("reset").disabled=state||!prefs.enabled;
-    $("apply").disabled=state||!chosen||(!chosen.canPlay&&!chosen.png);
+    const blocked=state || !connected || closed;
+    $("browse").disabled=state || closed;
+    for(const key of ["pause","mode","open"]) $(key).disabled=blocked;
+    $("reset").disabled=blocked||!prefs.enabled;
+    $("apply").disabled=blocked||!chosen||(!chosen.canPlay&&!chosen.png);
     $("apply").textContent=state?"正在处理…":prefs.paused||pagePending()?"保存选择":"应用到 "+(target==="terminal"?"终端":label);
     for(const key of ["cards","filters","surface-controls","base-settings","base-controls","opacity-controls","lighting-controls",
-      "fits","pager","focus","still","search","refresh","hide"]) $(key).inert=state;
+      "fits","pager","focus","still","search","refresh","hide"]) $(key).inert=blocked;
   }
   function detail(){
     const level=Number($("level").value);
@@ -833,7 +884,7 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   // Single-flight, latest-only catalog calls. Do not retain old page thumbnails.
   async function load(number=0,reset=false) {
-    if(busy || closed) return;
+    if(busy || closed || !connected) return;
     if(reset) cancelLive();
     const snapshot={};
     for(const [action,s] of Object.entries(settings)) snapshot[action]=s.edits;
@@ -857,17 +908,17 @@ footer button {font-size:12px;color:var(--quiet)}
           if($("notice").classList.contains("error")) message("");
         } catch(e) { if(q.serial===generation) message(e.message,true); }
       }
-    } finally {querying=false;$("cards").setAttribute("aria-busy","false");$("browse").disabled=busy;}
+    } finally {querying=false;$("cards").setAttribute("aria-busy","false");$("browse").disabled=busy||closed;}
   }
   async function mutate(action,args={}){
-    if(busy||closed) return;
+    if(busy||closed||!connected) return;
     cancelLive();
     ++generation; nextQuery=null; clearTimeout(timer);lock(true);
     try{
       if(liveFlight) await liveFlight.promise.catch(()=>{});
-      if(closed) return;
+      if(closed || !connected) return;
       const data=await invoke(action,args);
-      if(closed) return;
+      if(closed || !connected) return;
       configure(data,action==="apply");
       if(isActive()) restoreLive();
       message(data.message||"");
@@ -877,6 +928,7 @@ footer button {font-size:12px;color:var(--quiet)}
         await load(action==="apply" && data.active===args.id?0:page);
       else detail();
     } catch(e){
+      if(closed || !connected) return;
       if(isActive()) restoreLive();
       detail();message(e.message,true);
     }
@@ -884,22 +936,31 @@ footer button {font-size:12px;color:var(--quiet)}
   }
   group("filters",kindNames,key=>{filter=key;press("filters",key);load();});
   group("fits",fitNames,key=>{fit=key;press("fits",key);detail();});
-  group("presets",{10:"轻柔 10%",18:"标准 18%",36:"醒目 36%",52:"浓郁 52%"},key=>{$("level").value=key;changeLive("opacity");});
-  group("panel-presets",{0:"0%",20:"20%",45:"45%",100:"100%"},key=>{$("panelOpacity").value=key;changeLive("base");});
+  group("presets",{10:"轻柔 10%",18:"标准 18%",36:"醒目 36%",52:"浓郁 52%"},key=>{$("level").value=key;changeLive("opacity",true);});
+  group("panel-presets",{0:"0%",20:"20%",45:"45%",100:"100%"},key=>{$("panelOpacity").value=key;changeLive("base",true);});
+  // Keep drag traffic bounded. On release, flush only an unsent value so
+  // keyboard or pointer commits never duplicate an acknowledged update.
+  function slider(key,action) {
+    $(key).oninput=()=>{
+      if(regionSliders.includes(key) && (!canAdjustRegions() || !$("baseMode").checked)) return;
+      changeLive(action);
+    };
+    $(key).onchange=()=>{
+      const job=queued.get(action);
+      if(job && currentLive(job)) {job.due=performance.now();scheduleLive();}
+    };
+  }
   $("baseMode").onchange=()=>changeLive("base",true);
-  $("panelOpacity").oninput=()=>changeLive("base");
-  for(const key of regionSliders) $(key).oninput=()=>{
-    if(canAdjustRegions() && $("baseMode").checked) changeLive("base");
-  };
+  for(const key of ["panelOpacity",...regionSliders]) slider(key,"base");
   $("darkBase").onchange=()=>changeLive("base",true);
   $("base-open").onclick=()=>$("open").click();
-  for(const key of surfaceSliders) $(key).oninput=()=>changeLive("surface");
+  for(const key of surfaceSliders) slider(key,"surface");
   $("fps").onchange=()=>changeLive("surface",true);
   $("surface-reset").onclick=()=>{
     settings.surface.write({});
     changeLive("surface",true);
   };
-  $("level").oninput=()=>changeLive("opacity");
+  slider("level","opacity");
   $("lightBoost").onchange=()=>changeLive("lighting");
   $("still").onchange=()=>{lastStill=$("still").checked;detail();};
   $("search").oninput=()=>{++generation;clearTimeout(timer);timer=setTimeout(()=>load(),260);};
@@ -907,12 +968,12 @@ footer button {font-size:12px;color:var(--quiet)}
   $("prev").onclick=()=>load(page-1);
   $("next").onclick=()=>load(page+1);
   $("refresh").onclick=()=>load(page,true);
-  $("hide").onclick=()=>{clearGallery();message("");status();};
+  $("hide").onclick=()=>{clearGallery();init();};
   $("mode").onchange=async()=>{
     const wasOpen=!$("wall").hidden;
     target=$("mode").value==="terminal"?"terminal":host;
     clearGallery(); message("");
-    if(wasOpen) await load(0,true);else await status();
+    if(wasOpen) await load(0,true);else await init();
   };
   $("browse").onclick=()=>connected?load(0,true):init();
   $("pause").onclick=()=>mutate(prefs.paused?"resume":"pause");
@@ -924,24 +985,42 @@ footer button {font-size:12px;color:var(--quiet)}
       ...settings.opacity.read(),...settings.lighting.read(),...(canBase()?settings.base.read():{})};
     mutate("apply",{id:chosen.id,fit,still:$("still").checked,focusOnly:$("focus").checked,...appearance});
   };
-  async function status() {
-    try{lock(true);const data=await invoke("status");configure(data,true);}
-    catch(e) {message(e.message,true);$("status").textContent="连接异常";$("browse").disabled=false;busy=false;}
-  }
   async function init(){
     if(initPending || closed) return;
     initPending=true;
+    connected=false;
+    lock(true);message("");
+    $("status").textContent="正在连接本机";
+    $("status").className="sub";
+    $("browse").textContent="正在连接…";
     try {
-      const hello=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
-        appInfo:{name:"LumaPane",version:"0.2.0"},appCapabilities:{}},6500);
-      context(hello?.hostContext);
+      if(!bridgeReady) {
+        const hello=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
+          appInfo:{name:"LumaPane",version:"0.2.1"},
+          appCapabilities:{availableDisplayModes:["inline","fullscreen"]}},6500);
+        if(closed) return;
+        // Some hosts omit optional context or echo another compatible version.
+        // Do not use a version string or client name as evidence of readiness.
+        if(!record(hello) || (![hello.hostInfo,hello.hostContext,hello.hostCapabilities].some(record) &&
+           !(typeof hello.protocolVersion==="string" && hello.protocolVersion.trim())))
+          throw new LinkError("客户端未返回有效的面板握手，请检查插件连接。");
+        context(hello.hostContext);
+        if(!send({method:"ui/notifications/initialized",params:{}})) throw new LinkError("无法完成面板连接。");
+        bridgeReady=true;
+        measure();
+      }
+      // Once the bridge is up, retry only the read-only status check. The
+      // gallery stays private until the user explicitly chooses to browse.
+      $("status").textContent="正在检查插件";
+      const data=await invoke("status");
+      if(closed) return;
       connected=true;
-      send({method:"ui/notifications/initialized",params:{}});
-      message("");measure();
-      await status();
+      $("fallback").hidden=true;
+      $("welcome").textContent="打开后，此面板将显示本机壁纸的名称和封面。";
+      configure(data,true);
+      measure();
     } catch(e){
-      $("status").textContent="等待客户端连接";$("browse").disabled=false;$("browse").textContent="重新连接";
-      message("请在 "+label+" 内重新打开 LumaPane，或使用桌面版。",true);
+      disconnected(e.message);
     } finally{initPending=false;}
   }
   init();

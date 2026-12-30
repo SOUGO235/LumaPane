@@ -30,12 +30,20 @@ namespace LumaPane
         internal sealed class Installation
         {
             private const string Binary = @"bin\LumaPane.exe";
+            private const string AgSkill = @"skills\lumapane\SKILL.md";
+            // The v1 receipt records file hashes in inventory order. Version 0.2.0
+            // had only these three Antigravity assets and no skills directory.
+            private static readonly string[] Ag020Assets = { "plugin.json", "mcp_config.json", Binary };
+            private static readonly string[] Ag020Directories = { "bin" };
             // Claude exposes everything in bin/ as a command. Keep metadata out of it.
             private const string Receipt = ".lumapane-native.v1.json";
             private const string Conflict = "插件目录包含未受管理的内容，或文件已被修改。已保留原文件。";
             private const int BinaryLimit = 128 * 1024 * 1024;
             private const int AssetLimit = 1024 * 1024;
             private readonly string home, source, claudeHome;
+#if LUMAPANE_TESTS
+            internal bool FailPromotion { get; set; }
+#endif
 
             internal Installation(string profile, string executable, string claudeOverride = null)
             {
@@ -76,8 +84,8 @@ namespace LumaPane
                 {
                     layout.Root = Path.Combine(Root(home), @".gemini\config");
                     layout.Parent = Path.Combine(layout.Root, "plugins");
-                    layout.Assets = new[] { "plugin.json", "mcp_config.json", Binary };
-                    layout.Directories = new[] { "bin" };
+                    layout.Assets = Ag020Assets.Concat(new[] { AgSkill }).ToArray();
+                    layout.Directories = new[] { "bin", "skills", @"skills\lumapane" };
                 }
                 else throw new ArgumentException("不支持的插件目标。", "app");
                 layout.Folder = Path.Combine(layout.Parent, "lumapane");
@@ -156,12 +164,34 @@ namespace LumaPane
 
             // The location digest prevents treating a copied tree as a managed installation.
             // Reconstruct the entire receipt instead of parsing potentially modified paths.
-            private static byte[] Encode(Layout layout, Dictionary<string, byte[]> files)
+            private static byte[] Encode(Layout layout, Dictionary<string, byte[]> files, string[] assets)
             {
                 return Json(new {
                     format = "lumapane-native-v1", app = layout.App, location = FolderId(layout),
-                    files = layout.Assets.Select(name => new { path = name, sha256 = Hash(files[name]) }).ToArray()
+                    files = assets.Select(name => new { path = name, sha256 = Hash(files[name]) }).ToArray()
                 });
+            }
+
+            private static byte[] PickerConfig(Layout layout, bool legacy)
+            {
+                string command = Path.Combine(layout.Folder, Binary);
+                var args = new[] { "--mcp", "antigravity" };
+                if (legacy) return Json(new { mcpServers = new { picker = new { command, args } } });
+                // Only the public, no-argument opener is pre-registered. The
+                // private view tool remains available to the MCP App alone.
+                return Json(new { mcpServers = new { picker = new {
+                    command, args, tools = new { open_lumapane = new { eager = true } }
+                } } });
+            }
+
+            private static bool IsAg020(Layout layout, Dictionary<string, byte[]> files)
+            {
+                // Only accept the released 0.2.0 manifest (LF or CRLF) and the
+                // exact location-bound picker command, in addition to its receipt.
+                string digest = Hash(files["plugin.json"]);
+                return (digest == "43FC04A914B199E146E4CDCAF422B7793A42C8E391AD3045EB3DE29E0AA8D075" ||
+                        digest == "FCA5EE1A849BD9DAEACB36D57408DCE31D16CA5A13EDDB674C501C6A63D2B884") &&
+                    files["mcp_config.json"].SequenceEqual(PickerConfig(layout, true));
             }
 
             private Dictionary<string, byte[]> Desired(Layout layout)
@@ -170,15 +200,10 @@ namespace LumaPane
                 foreach (string name in layout.Assets)
                 {
                     if (name == Binary) files.Add(name, Read(source, BinaryLimit, false, true));
-                    else if (name == "mcp_config.json")
-                    {
-                        files.Add(name, Json(new { mcpServers = new { picker = new {
-                            command = Path.Combine(layout.Folder, Binary), args = new[] { "--mcp", "antigravity" }
-                        } } }));
-                    }
+                    else if (name == "mcp_config.json") files.Add(name, PickerConfig(layout, false));
                     else files.Add(name, Resource("LumaPane." + layout.App + "." + name.Replace('\\', '.')));
                 }
-                files.Add(Receipt, Encode(layout, files));
+                files.Add(Receipt, Encode(layout, files, layout.Assets));
                 return files;
             }
 
@@ -188,20 +213,27 @@ namespace LumaPane
             {
                 ValidateDirectory(folder);
                 if (Kind(folder) == 0) return null;
-                var names = layout.Assets.Concat(new[] { Receipt }).ToArray();
-                foreach (string dir in layout.Directories.Concat(new[] { "" }))
+                bool legacy = layout.App == "antigravity" && Kind(Path.Combine(folder, "skills")) == 0;
+                var assets = legacy ? Ag020Assets : layout.Assets;
+                var directories = legacy ? Ag020Directories : layout.Directories;
+                var names = assets.Concat(new[] { Receipt }).ToArray();
+                // Visit parents before children. Match only the immediate, exact
+                // names at each level, including the intermediate skills folder.
+                foreach (string dir in new[] { "" }.Concat(directories))
                 {
                     string path = Path.Combine(folder, dir);
                     if (Kind(path) != 2) throw new IOException(Conflict);
-                    int count = names.Count(n => Path.GetDirectoryName(n) == dir);
-                    if (dir.Length == 0) count += layout.Directories.Length;
-                    if (Directory.EnumerateFileSystemEntries(path).Take(count + 1).Count() != count)
-                        throw new IOException(Conflict);
+                    var expected = new HashSet<string>(names.Concat(directories)
+                        .Where(n => Path.GetDirectoryName(n) == dir).Select(Path.GetFileName), StringComparer.Ordinal);
+                    foreach (string child in Directory.EnumerateFileSystemEntries(path))
+                        if (!expected.Remove(Path.GetFileName(child))) throw new IOException(Conflict);
+                    if (expected.Count != 0) throw new IOException(Conflict);
                 }
                 var files = new Dictionary<string, byte[]>();
                 foreach (string name in names)
                     files.Add(name, Read(Path.Combine(folder, name), name == Binary ? BinaryLimit : AssetLimit, exclusive));
-                if (!files[Receipt].SequenceEqual(Encode(layout, files))) throw new IOException(Conflict);
+                if (!files[Receipt].SequenceEqual(Encode(layout, files, assets)) ||
+                    (legacy && !IsAg020(layout, files))) throw new IOException(Conflict);
                 return files;
             }
 
@@ -249,7 +281,7 @@ namespace LumaPane
                 return Path.Combine(layout.Root, ".lp-" + Guid.NewGuid().ToString("N").Substring(0, 24));
             }
 
-            private static void ChangeFolder(Layout layout, Dictionary<string, byte[]> current,
+            private void ChangeFolder(Layout layout, Dictionary<string, byte[]> current,
                 Dictionary<string, byte[]> next)
             {
                 string staged = null, retired = null;
@@ -266,8 +298,9 @@ namespace LumaPane
                         staged = path;
                         foreach (string child in layout.Directories)
                         {
-                            ValidateDirectory(staged);
-                            Directory.CreateDirectory(Path.Combine(staged, child));
+                            string target = Path.Combine(staged, child);
+                            ValidateDirectory(Path.GetDirectoryName(target));
+                            Directory.CreateDirectory(target);
                         }
                         foreach (var file in next)
                         {
@@ -294,6 +327,9 @@ namespace LumaPane
                     if (staged != null)
                     {
                         ValidateDirectory(layout.Parent);
+#if LUMAPANE_TESTS
+                        if (FailPromotion) throw new IOException("Simulated plugin promotion failure.");
+#endif
                         Directory.Move(staged, layout.Folder);
                         staged = null;
                     }
@@ -326,9 +362,12 @@ namespace LumaPane
                     if (!Read(path, file.Value.Length, true).SequenceEqual(file.Value)) throw new IOException(Conflict);
                     File.Delete(path);
                 }
-                foreach (var name in layout.Directories)
+                var directories = layout.App == "antigravity" && !snapshot.ContainsKey(AgSkill)
+                    ? Ag020Directories : layout.Directories;
+                foreach (var name in directories.Reverse())
                 {
                     string path = Path.Combine(folder, name);
+                    ValidateDirectory(Path.GetDirectoryName(path));
                     if (Kind(path) == 2) Directory.Delete(path, false);
                 }
                 Directory.Delete(folder, false);

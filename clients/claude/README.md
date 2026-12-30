@@ -4,7 +4,9 @@
 
 ## 中文
 
-在 Windows 本机 Claude Code 终端或 Claude 桌面端的 **Code** 标签页中输入 `/lumapane`，即可打开原生面板。请先通过 LumaPane 的插件管理安装 Claude Code 客户端，再新建本地会话。远程 SSH、WSL 和无界面会话不在支持范围内。
+在 Windows 上打开解压目录中的 `LumaPane.exe`，选择 **客户端插件 → Claude Code → 安装** 或 **更新**。回到 Claude 桌面端的 **Code** 标签页或本机 Claude Code 终端，先执行 `/reload-plugins`，再输入 `/lumapane`。当其他插件未占用命令名时，也可使用兼容别名 `/open_lumapane`。如果还看不到命令，请新建本地会话。远程 SSH、WSL 和无界面会话不在支持范围内。
+
+**没有封面时，点标题就能选图。** Claude 桌面端内置的部分旧版 Code 引擎（包括 2.1.335）无法显示图片卡片。LumaPane 0.2.1 会改用可点击的文字列表，支持图片的新版仍显示封面。桌面面板的显示能力取决于应用内置的引擎，单独升级终端 CLI 无法改变它。如果面板因空间不足而未显示，请加宽窗口，打开 **LumaPane** 标签并点 **刷新**。
 
 | 模式 | 支持范围 | 可调内容 |
 | --- | --- | --- |
@@ -14,7 +16,7 @@
 
 ### 选择和播放壁纸
 
-1. 启动 Wallpaper Engine。在面板顶部选择“Claude 桌面”或“终端窗口”。默认目标与当前客户端一致。输入关键词并回车，可按类型、收藏或桌面在用状态筛选。每页最多六项。桌面端点选封面，终端用数字键选择，终端浏览会跳过图标和封面传输。
+1. 启动 Wallpaper Engine。在面板顶部选择“Claude 桌面”或“终端窗口”。默认目标与当前客户端一致。输入关键词并回车，可按类型、收藏或桌面在用状态筛选。每页最多六项。桌面端点标题或封面，终端用数字键选择。终端浏览会跳过图标和封面传输。
 2. 用加减按钮微调“壁纸不透明度”，或输入 0 至 85 的整数并回车。快捷档为轻柔 10%、标准 18%、醒目 36%、浓郁 52%。Claude 桌面首次默认 36%，终端首次默认 18%。0% 会隐藏壁纸并释放渲染资源，超过 40% 可能让小字变淡。
 3. 白色界面可以开启“浅色增强”以保持深色文字清晰。此项默认关闭，可独立调节。开启后可能增加 GPU 占用，设备不支持时会回到普通叠加。调整当前已启用项目的不透明度或浅色增强会立即更新该目标，并保留全局暂停状态。其他项目先在面板预调。
 4. 选择填满、完整或拉伸布局，按需切换仅聚焦时显示，然后点“应用动态壁纸”。不支持动态播放的项目会显示原因。“已选择”表示已保存选择，实际播放还取决于 Wallpaper Engine 和窗口状态。
@@ -52,7 +54,9 @@ LumaPane 将 `.claude-plugin/plugin.json`、`hooks/hooks.json`、`hooks/register
 
 ## English
 
-Open `/lumapane` in a local Claude Code terminal or the **Code** tab in Claude Desktop on Windows. Install the Claude Code client through LumaPane’s plugin manager and start a new local session. SSH, WSL and headless sessions are unsupported.
+On Windows, open the extracted `LumaPane.exe` and choose **客户端插件 → Claude Code → 安装** (Client plugins → Claude Code → Install) or **更新** (Update). In the **Code** tab in Claude Desktop or a local Claude Code terminal, run `/reload-plugins`, then `/lumapane`. The compatibility alias `/open_lumapane` is available when no other plugin has claimed it. If the command is still missing, start a new local session. SSH, WSL and headless sessions are unsupported.
+
+**No covers? Select a title.** Some older Code engines bundled with Claude Desktop, including 2.1.335, cannot display image cards. LumaPane 0.2.1 uses a clickable text list on those engines and retains cover previews where supported. The bundled engine determines what the desktop panel can display. Updating the standalone CLI alone leaves it unchanged. If there is too little room for the panel, widen the window, open the **LumaPane** tab and select **刷新** (Refresh).
 
 | Mode | Where it works | Controls |
 | --- | --- | --- |
@@ -62,7 +66,7 @@ Open `/lumapane` in a local Claude Code terminal or the **Code** tab in Claude D
 
 ### Choose and play a wallpaper
 
-1. Start Wallpaper Engine. The target initially matches your client. Select Claude Desktop or a terminal, enter search terms and press Enter. Filter by type, favorites or the current desktop selection. Each page contains up to six items. Click a cover on desktop or use a number key in the terminal. Terminal browsing skips icons and thumbnails.
+1. Start Wallpaper Engine. The target initially matches your client. Select Claude Desktop or a terminal, enter search terms and press Enter. Filter by type, favorites or the current desktop selection. Each page contains up to six items. Click a title or cover on desktop or use a number key in the terminal. Terminal browsing skips icons and thumbnails.
 2. Use the step buttons or enter an integer from 0 to 85 for wallpaper opacity. Presets are 10%, 18%, 36% and 52%. New Claude Desktop profiles start at 36% and terminal profiles at 18%. Zero hides the wallpaper and releases rendering resources. Values over 40% can make small text harder to read.
 3. Light boost is off by default. It helps dark text remain readable on white interfaces. It can increase GPU use and falls back to ordinary compositing on unsupported systems. Changes to opacity and light boost take effect immediately on the enabled wallpaper without changing the global pause state. Edits to other projects are staged until you apply them.
 4. Choose cover, contain or stretch, adjust the focus-only option and select **应用动态壁纸** to apply. The panel explains why an unsupported project cannot play. A saved selection still needs Wallpaper Engine and a matching window for playback.
@@ -94,15 +98,15 @@ The local companion uses the GPU to process the target window’s background. It
 
 LumaPane installs `.claude-plugin/plugin.json`, `hooks/hooks.json`, `hooks/register.js` and the matching `bin/LumaPane.exe` in `%CLAUDE_CONFIG_DIR%\skills\lumapane`, normally `%USERPROFILE%\.claude\skills\lumapane`. Manage or remove the client through LumaPane. The scripts need the matching local companion to read the wallpaper library.
 
-At session startup the mod only registers its command. The panel calls the fixed local executable `bin/LumaPane.exe --native claude` and exchanges UTF-8 JSON over standard input and output. This includes search terms, project IDs, display settings, titles, thumbnails, color values and status. The mod does not read chats, request a model or use the network. Other clients in the same session and authorized third-party mods may observe the panel. Wallpaper Engine and web projects have their own network behavior.
+At session startup the mod only registers its commands. The panel calls the fixed local executable `bin/LumaPane.exe --native claude` and exchanges UTF-8 JSON over standard input and output. This includes search terms, project IDs, display settings, titles, thumbnails, color values and status. The mod does not read chats, request a model or use the network. Other clients in the same session and authorized third-party mods may observe the panel. Wallpaper Engine and web projects have their own network behavior.
 
 Claude or the terminal controls the panel font. The [native text API](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts#L19934-L19972) cannot select Google Sans for this panel. Use a current local version supporting [Mods](https://code.claude.com/docs/en/plugins/mods/overview). Native glow requires [message styles and backdrops](https://code.claude.com/docs/en/plugins/mods/interface#combine-a-style-with-colors-or-a-backdrop) in the embedded Code engine, preferably 2.1.329 or newer.
 
 ## 开发验证 / Development checks
 
-在本目录运行以下命令。测试使用合成数据和模拟宿主，验证插件交互和主题参数。桌面实际绘制效果需单独核对。
+在本目录运行以下命令。测试使用合成数据和模拟宿主，验证插件交互和主题参数。桌面实际绘制效果需单独核对。测试覆盖 Claude Code 2.1.335 和 2.1.356。
 
-Run these commands in this directory. The [official test kit](https://code.claude.com/docs/en/plugins/mods/test) uses synthetic fixtures and stubbed host calls to check the controls and theme arguments. Actual desktop rendering requires a separate visual check. Tested with Claude Code CLI 2.1.356.
+Run these commands in this directory. The [official test kit](https://code.claude.com/docs/en/plugins/mods/test) uses synthetic fixtures and stubbed host calls to check the controls and theme arguments. Actual desktop rendering requires a separate visual check. Tested with Claude Code 2.1.335 and 2.1.356.
 
 ```powershell
 claude plugin validate --strict .

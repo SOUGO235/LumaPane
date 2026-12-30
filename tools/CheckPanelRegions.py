@@ -1,4 +1,4 @@
-"""Exercise the embedded region controls in an isolated, offline MCP host.
+"""Exercise the panel handshake and region controls in an isolated, offline MCP host.
 
 Run python tools/CheckPanelRegions.py [--chromium PATH] with Python 3,
 Playwright and a locally installed Chromium-family browser. The fake host
@@ -29,16 +29,16 @@ READ_ONLY = {
 
 # This page emulates the host side of the iframe's postMessage protocol.
 # A one-pixel blue PNG supplies every synthetic cover. The fixtures include
-# two pages, a rejected edit and a delayed acknowledgement for race tests.
+# two pages, a dropped handshake and delayed acknowledgements for race tests.
 HOST = r"""
-doc => {
+({doc, scenario}) => {
     const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQW3oPAAKeAaow63h1AAAAAElFTkSuQmCC";
     const items = Array.from({length: 12}, (_, i) => ({
         id: (i + 1).toString(16).repeat(64), title: "Item" + (i + 1),
         kind: "scene", png: pixel, canPlay: true
     }));
     const regions = ["regionSide", "regionTop", "regionBottom"];
-    const fields = [...regions, "baseMode", "panelOpacity", "darkBase", "fps", "sidebar"];
+    const fields = [...regions, "baseMode", "panelOpacity", "darkBase", "strength", "fps", "sidebar"];
     const profile = window.profile = {
         ok: true, enabled: true, total: items.length, paused: false, still: false,
         engine: true, active: items[0].id, fit: "cover", strength: 52, lightBoost: true,
@@ -48,17 +48,48 @@ doc => {
     };
     const frame = document.createElement("iframe");
     window.calls = [];
+    window.events = [];
+    window.commits = [];
+    window.dropMetadata = false;
     window.rejectNext = false;
     window.delayNext = false;
     addEventListener("message", event => {
         const d = event.data;
-        if (event.source !== frame.contentWindow || !d.id) return;
+        if (event.source !== frame.contentWindow) return;
+        if (d.commitMarker) return commits.push(calls.length);
+        if (d.method === "ui/notifications/initialized") return events.push(d.method);
+        if (!d.method && d.id === 300) {
+            window.tornDown = !!d.result;
+            return;
+        }
+        if (!d.id) return;
         const send = result => event.source.postMessage({jsonrpc: "2.0", id: d.id, result}, "*");
-        if (d.method === "ui/initialize") return send({hostContext: {theme: "light"}});
+        if (d.method === "ui/initialize") {
+            window.hello = d.params;
+            events.push(d.method);
+            const result = {
+                protocolVersion: scenario === "alternate" ? "other-version" : d.params.protocolVersion,
+                hostInfo: {name: "fixture", version: "1"}, hostCapabilities: {serverTools: {}},
+                hostContext: {theme: "light"}
+            };
+            if (events.length === 1 && scenario === "delay") {
+                window.replyLate = () => send(result);
+                return;
+            }
+            if (events.length === 1 && scenario === "empty") return send({});
+            return send(result);
+        }
         if (d.method !== "tools/call" || d.params.name !== "lumapane_view")
             throw new Error("Unexpected panel request");
         const arg = d.params.arguments;
         calls.push(arg);
+        events.push(arg.action);
+        if (window.dropMetadata) {
+            window.dropMetadata = false;
+            return send({content: []});
+        }
+        if (calls.length === 1 && scenario === "incomplete")
+            return send({_meta: {lumapane: {ok: true}}});
         if (window.rejectNext) {
             window.rejectNext = false;
             return send({_meta: {lumapane: {ok: false, message: "TEST-DECLINED"}}});
@@ -83,6 +114,10 @@ doc => {
             data.items = sorted.slice(arg.page * arg.count, (arg.page + 1) * arg.count);
         }
         const reply = () => send({_meta: {lumapane: data}});
+        if (calls.length === 1 && scenario === "hold") {
+            window.releaseStatus = reply;
+            return;
+        }
         if (window.delayNext && arg.action === "base") {
             window.delayNext = false;
             window.flush = reply;
@@ -90,7 +125,8 @@ doc => {
     });
     frame.style = "width:100vw;height:1120px;border:0";
     frame.sandbox = "allow-scripts";
-    frame.srcdoc = doc;
+    frame.srcdoc = scenario === "blocked" ? doc.replace("<head>",
+        '<head><meta http-equiv="Content-Security-Policy" content="script-src \'none\'">') : doc;
     document.body.style.margin = "0";
     document.body.append(frame);
 }
@@ -126,15 +162,16 @@ def panel_html(host):
 
 
 class Picker:
-    def __init__(self, page, host):
+    def __init__(self, page, host, scenario="normal"):
         self.host = host
         self.page = page
         page.set_default_timeout(5000)
         page.goto("data:text/html,<!doctype html><body></body>")
-        page.evaluate(HOST, panel_html(host))
+        page.evaluate(HOST, {"doc": panel_html(host), "scenario": scenario})
         self.frame = page.locator("iframe").element_handle().content_frame()
-        self.element("browse").click()
-        expect(self.element("region-sliders")).to_be_visible()
+        if scenario == "normal":
+            self.element("browse").click()
+            expect(self.element("region-sliders")).to_be_visible()
 
     def element(self, name):
         return self.frame.locator("#" + name)
@@ -181,6 +218,27 @@ class Picker:
         check(self.count() == previous + 1, "Slider edits were not coalesced")
         return self.page.evaluate("calls.at(-1)")
 
+    def release(self, key, value, action):
+        # Both messages are posted to the same parent in one event loop turn.
+        # The edit must arrive before the marker, without relying on timing.
+        before = self.count()
+        marker = self.page.evaluate("commits.length")
+        self.element(key).evaluate("""
+            (slider, value) => {
+                slider.value = value;
+                for (const type of ["input", "change", "change"])
+                    slider.dispatchEvent(new Event(type, {bubbles: true}));
+                parent.postMessage({commitMarker: true}, "*");
+            }
+        """, value)
+        self.page.wait_for_function("n => commits.length > n", arg=marker)
+        check(self.page.evaluate("commits.at(-1)") == before + 1, "Release did not flush exactly once")
+        request = self.page.evaluate("calls.at(-1)")
+        check(request["action"] == action, f"Wrong release action for {key}")
+        self.page.wait_for_timeout(250)
+        check(self.count() == before + 1, "Debounce resent a committed edit")
+        return request
+
     def check_fields(self, request, expected=None):
         if expected is None:
             check(not set(request).intersection(REGIONS), "Inapplicable region fields were sent")
@@ -189,6 +247,84 @@ class Picker:
         check(request["action"] in ("base", "apply"), "Region fields attached to another action")
         actual = tuple(request.get(key) for key in REGIONS)
         check(actual == expected, f"Region values expected {expected}, received {actual}")
+
+
+def check_connection(context, host, scenario):
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        if scenario == "delay" and hasattr(page, "clock"):
+            page.clock.install()
+        panel = Picker(page, host, scenario)
+        browse = panel.element("browse")
+        status = panel.element("status")
+        fallback = panel.element("fallback")
+        if scenario == "blocked":
+            expect(fallback).to_be_visible()
+            expect(fallback).to_contain_text("LumaPane.exe")
+            expect(browse).to_be_disabled()
+            check(not page.evaluate("events"), "Blocked script contacted the host")
+            return
+        if scenario == "hold":
+            page.wait_for_function("!!window.releaseStatus")
+            # A response sent by the iframe itself must not unlock the panel.
+            panel.frame.evaluate("""window.postMessage({
+                jsonrpc: "2.0", id: 2, result: {_meta: {lumapane: {
+                    ok: true, enabled: false, total: 0, engine: true
+                }}}
+            }, "*")""")
+            expect(status).to_have_text("正在检查插件")
+            expect(browse).to_be_disabled()
+            expect(panel.element("open")).to_be_disabled()
+            page.evaluate("releaseStatus()")
+        if scenario == "delay":
+            page.wait_for_function("!!window.replyLate")
+            if hasattr(page, "clock"):
+                page.clock.fast_forward(7000)
+            expect(browse).to_have_text("重新连接", timeout=9000)
+            page.evaluate("replyLate()")
+        if scenario in ("delay", "empty", "incomplete"):
+            expect(browse).to_have_text("重新连接")
+            expect(fallback).to_be_visible()
+            expect(panel.element("pause")).to_be_disabled()
+            check(panel.count() == int(scenario == "incomplete"), "Premature panel request")
+            browse.click()
+        expect(status).to_have_text("引擎已连接")
+        expect(fallback).to_be_hidden()
+        expect(panel.element("open")).to_be_enabled()
+        init = page.evaluate("hello")
+        check(init["appCapabilities"]["availableDisplayModes"] == ["inline", "fullscreen"],
+              "The panel must support both advertised display modes")
+        expected = ["ui/initialize"] * (2 if scenario in ("delay", "empty") else 1)
+        expected += ["ui/notifications/initialized", "status"]
+        if scenario == "incomplete":
+            expected.append("status")
+        check(page.evaluate("events") == expected, "Unexpected handshake or premature gallery request")
+
+        if scenario == "alternate":
+            browse.click()
+            expect(panel.element("region-sliders")).to_be_visible()
+            page.evaluate("window.dropMetadata = true")
+            panel.element("apply").click()
+            expect(browse).to_have_text("重新连接")
+            expect(panel.element("wall")).to_be_hidden()
+            expect(panel.element("cards").locator(".tile")).to_have_count(0)
+            expect(panel.element("pause")).to_be_disabled()
+            browse.click()
+            expect(status).to_have_text("引擎已连接")
+            check(page.evaluate("events") == expected + ["library", "apply", "status"],
+                  "Reconnect replayed a write or reopened the gallery")
+            page.evaluate("""document.querySelector("iframe").contentWindow.postMessage({
+                jsonrpc: "2.0", id: 300, method: "ui/resource-teardown", params: {}
+            }, "*")""")
+            expect(status).to_have_text("面板已关闭")
+            page.wait_for_function("!!window.tornDown")
+            expect(browse).to_be_disabled()
+            expect(panel.element("open")).to_be_disabled()
+        check(not errors, f"Bridge errors: {errors}")
+    finally:
+        page.close()
 
 
 def check_layout(panel):
@@ -210,6 +346,8 @@ def check_layout(panel):
 
 
 def check_live(panel):
+    panel.check_fields(panel.release("regionSide", 67, "base"), (67, 24, 90))
+    check(panel.release("panelOpacity", 33, "base")["panelOpacity"] == 33, "Main area not committed")
     first = panel.commit(regionSide=0, regionTop=31, regionBottom=100, panelOpacity=68)
     panel.check_fields(first, (0, 31, 100))
     check(first["panelOpacity"] == 68, "Main area did not retain its own opacity")
@@ -242,6 +380,8 @@ def check_live(panel):
         request = panel.page.evaluate("calls.at(-1)")
         check(request["baseMode"] is enabled, "Unexpected base toggle")
         panel.check_fields(request, (47, 5, 88) if enabled else None)
+        if not enabled:
+            check(panel.release("level", 51, "opacity")["strength"] == 51, "Opacity not committed")
 
 
 def check_draft(panel):
@@ -299,6 +439,8 @@ def check_page_mode(panel):
     request = panel.page.evaluate("calls.at(-1)")
     panel.check_fields(request)
     check(request["fps"] == 60 and request["id"] == "7" * 64, "FPS update changed the wrong item")
+    expect(panel.element("surface-state")).not_to_contain_text("同步")
+    check(panel.release("sidebar", 78, "surface")["sidebar"] == 78, "Page slider not committed")
 
 
 def exercise(context, host):
@@ -342,6 +484,9 @@ def main():
             context.route("**/*", reject)
             print("Chromium", browser.version)
             for host in ("codex", "antigravity"):
+                for scenario in ("blocked", "delay", "empty", "hold", "incomplete", "alternate"):
+                    check_connection(context, host, scenario)
+                print(f"PASS {host} handshake, fallback, timeout and reconnect")
                 exercise(context, host)
                 check(not requests, "The panel attempted a network request")
             context.close()

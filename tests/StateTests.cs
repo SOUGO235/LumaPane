@@ -26,6 +26,7 @@ namespace LumaPane.Tests
             {
                 RoundTrip(Path.Combine(root, "壁纸 1.json"));
                 OpacitySettings(Path.Combine(root, "opacity.json"));
+                DockSettings(Path.Combine(root, "dock.json"));
                 BaseSettings(Path.Combine(root, "base.json"));
                 BaseRecovery(Path.Combine(root, "base-recovery.json"));
                 PageSettings(Path.Combine(root, "layers.json"));
@@ -163,6 +164,30 @@ namespace LumaPane.Tests
                 "per-target opacity after reload, pause, resume and clear");
             File.WriteAllText(path, "{");
             Require(Load(path, true).Profiles["claude"].Strength == 18, "backup changed legacy Claude opacity");
+        }
+
+        private static void DockSettings(string path)
+        {
+            var fresh = Load(path, false);
+            Require(fresh.DockButton, "dock button default enabled");
+            Require(fresh.Profiles["antigravity"].DockOffset == 206 &&
+                fresh.Profiles["codex"].DockOffset == 156 &&
+                fresh.Profiles["claude"].DockOffset == 156 &&
+                fresh.Profiles["terminal"].DockOffset == 156, "default dock offsets");
+
+            // Legacy JSON omitting DockButton and DockOffset keeps defaults.
+            File.WriteAllText(path, @"{""SelectedApp"":""antigravity"",""Profiles"":{""codex"":{""Strength"":18},""antigravity"":{""DockOffset"":999},""claude"":{""DockOffset"":10}}}");
+            var legacy = Load(path, false);
+            Require(legacy.DockButton, "legacy missing DockButton defaults true");
+            Require(legacy.Profiles["codex"].DockOffset == 156 &&
+                legacy.Profiles["antigravity"].DockOffset == 640 &&
+                legacy.Profiles["claude"].DockOffset == 48, "dock offset clamping");
+
+            legacy.DockButton = false;
+            legacy.Profiles["codex"].DockOffset = 240;
+            legacy.Save(path);
+            var reloaded = Load(path, false);
+            Require(!reloaded.DockButton && reloaded.Profiles["codex"].DockOffset == 240, "dock settings persistence");
         }
 
         private static bool BaseDefaults(Profile p)

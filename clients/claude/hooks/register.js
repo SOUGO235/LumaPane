@@ -1,5 +1,6 @@
 // A local Claude Code mod. No project scripts, external URLs or chat data.
 const PANE = 'lumapane'
+const ALIAS = 'open_lumapane'
 const GLOW = 'lumapane-soft-glow'
 const GLOW_LABEL = '原生柔光 · 封面配色'
 const GLOW_AREAS = { user: '用户消息', reply: 'Claude 回复', glass: '玻璃底色' }
@@ -147,6 +148,8 @@ async function send($, request) {
 }
 
 let state = initial('claude')
+let aliasRegistered = false
+let desktopImages = null
 // The session has a single shared theme, with no owner lookup or restore stack.
 // Keep this separate from the target's form so reopening the pane cannot lose it.
 const glow = { art: null, owner: 'unknown', revision: 0, levels: { user: '45', reply: '45', glass: '42' } }
@@ -275,7 +278,7 @@ function library(surface) {
     page: state.page, count: 6, kind: state.kind
   }
   // The view receiving the response is independent of the window being decorated.
-  if (surface === 'terminal') request.thumbnails = false
+  if (surface === 'terminal' || desktopImages === false) request.thumbnails = false
   return request
 }
 
@@ -340,6 +343,25 @@ async function browse($, surface, changes, loadSettings = false) {
   await run($, surface, library(surface), loadSettings)
 }
 
+async function openPane($) {
+  try {
+    const surfaces = await $.session.surfaces()
+    const surface = surfaces.find(s => s === 'terminal' || s === 'desktop')
+    if (!surface) return { text: '请在本机 Claude Code 终端或桌面端 Code 标签页中使用 /lumapane。' }
+    if (!state.busy) state = initial(surface === 'terminal' ? 'terminal' : 'claude')
+    const opened = await $.ui.open({
+      id: PANE, title: 'LumaPane', focus: true, closeOnEscape: true, rows: 24, columns: 64
+    })
+    if (!opened.isPlaced) {
+      return { text: 'LumaPane 面板暂未显示。请加宽窗口，打开 LumaPane 标签并点“刷新”，或重新输入 /lumapane。' }
+    }
+    await run($, surface, library(surface), true)
+    return {}
+  } catch {
+    return { text: 'LumaPane 面板未能打开。请在本机 Code 会话运行 /reload-plugins，再输入 /lumapane，或新建本地会话重试。' }
+  }
+}
+
 export function register(on) {
   // Observe later changes, but never block or rewrite a different mod's theme.
   on('theme.set', ($, e, next) => {
@@ -365,19 +387,31 @@ export function register(on) {
     await $.command.register({
       name: PANE, description: '选择并应用 Wallpaper Engine 动态壁纸', immediate: true
     })
+    // An optional alias must not shadow a command that already belongs to another mod.
+    try {
+      await $.command.register({ name: ALIAS, description: '打开 LumaPane 壁纸面板', immediate: true })
+      aliasRegistered = true
+    } catch {
+      aliasRegistered = false
+    }
     return next(e)
   })
 
-  on('command.run', { command: PANE }, async $ => {
-    const surfaces = await $.session.surfaces()
-    const surface = surfaces.find(s => s === 'terminal' || s === 'desktop')
-    if (!surface) return { text: '请在本机 Claude Code 终端或桌面端 Code 标签页中使用 /lumapane。' }
-    if (!state.busy) state = initial(surface === 'terminal' ? 'terminal' : 'claude')
-    const opened = await $.ui.open({
-      id: PANE, title: 'LumaPane', focus: true, closeOnEscape: true, rows: 24, columns: 64
+  on('command.run', { command: PANE }, $ => openPane($))
+  on('command.run', { command: ALIAS }, ($, e, next) => aliasRegistered ? openPane($) : next(e))
+
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    const existing = next(e)
+    if (e.surface !== 'desktop' && e.surface !== 'terminal') return existing
+    const { Box, Button } = $.ui.resolve(e)
+    const label = state.paused ? 'LumaPane · 已暂停' : state.enabled ? 'LumaPane · 已开启' : 'LumaPane 壁纸'
+    const quick = Button({
+      key: 'lumapane-open', label, plain: true, dimColor: !state.enabled,
+      onPress: () => openPane($)
     })
-    if (opened.isPlaced) await run($, surface, library(surface), true)
-    return {}
+    return existing
+      ? Box({ flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: [existing, quick] })
+      : quick
   })
 
   on('ui.render', { component: 'Pane' }, ($, e, next) => {
@@ -416,11 +450,29 @@ export function register(on) {
     const selection = !state.enabled ? '未选择' : hidden ? '已隐藏' : state.still ? '已选静态封面' : '已选择'
     const name = state.paused ? '全部已暂停' : selection
     if (e.props.placement === 'widget') return row([accent('LumaPane'), muted(TARGETS[state.target] + ' · ' + name)])
+    // In Desktop's older embedded Code engines, Image resolves to a placeholder
+    // Box. Detect that capability from a real icon or cover, independent of the
+    // installed standalone CLI, and skip thumbnail transfers on subsequent pages.
+    const picture = (png, columns, rows, alt) => {
+      if (!desktop || !png || desktopImages === false) return null
+      try {
+        const image = Image({ columns, rows, alt, source: { png } })
+        if (image.type === 'Image') {
+          desktopImages = true
+          return image
+        }
+        if (image.type === 'Box' && desktopImages === null) desktopImages = false
+      } catch {
+        // An individual cover must never prevent the rest of the list from opening.
+      }
+      return null
+    }
+    const icon = picture(state.icon, 4, 2, 'Claude')
     const brand = Text({ size: 'title', weight: 'semibold', color: 'claude', children: ['LumaPane'] })
     const nameplate = [brand, muted('Wallpaper Engine  ·  本机壁纸库')]
-    const heading = desktop ? state.icon ? Box({
+    const heading = desktop ? icon ? Box({
       flexDirection: 'row', alignItems: 'center', columnGap: 1,
-      children: [Image({ columns: 4, rows: 2, alt: 'Claude', source: { png: state.icon } }), column(nameplate)]
+      children: [icon, column(nameplate)]
     }) : column(nameplate) : brand
     const head = Box({
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
@@ -461,11 +513,16 @@ export function register(on) {
       const cards = []
       const count = width >= 64 ? 3 : tight ? 1 : 2
       const columns = Math.max(10, Math.min(34, Math.floor((width - 2) / count) - 3))
+      const photos = state.items.map(item => picture(item.png, columns, Math.round(columns * 0.29), item.title))
+      const grid = desktop && photos.some(Boolean)
+      if (desktop && desktopImages === false) {
+        content.push(muted('文字列表 · 点标题选择壁纸。封面预览需要桌面内置的 Claude Code 2.1.337 或更新版本。'))
+      }
       state.items.forEach((item, index) => {
         const picked = state.selected === item.id
         const current = state.enabled && state.active === item.id
         const mark = (picked ? '● ' : '') + (item.favorite ? '★ ' : '')
-        const label = mark + shorten(item.title, Math.max(6, Math.floor((desktop ? columns : width - 16) / 2)))
+        const label = mark + shorten(item.title, Math.max(6, Math.floor((grid ? columns : width - 16) / 2)))
         const meta = [item.category, current ? '已选择' : '', item.desktop ? '桌面' : '', item.canPlay ? '' : '不可用'].filter(Boolean).join(' · ')
         const pick = () => {
           if (state.selected !== item.id || current) state.base = state.savedBase
@@ -486,18 +543,25 @@ export function register(on) {
         if (!desktop) {
           cards.push(button(key, label + (tight ? '' : '  ·  ' + meta), pick,
             { plain: true, hotkey: String(index + 1), dimColor: !item.canPlay }))
+        } else if (!grid) {
+          cards.push(button(key, label + (tight ? '' : '  ·  ' + meta), pick, { dimColor: !item.canPlay }))
         } else {
-          const photo = item.png ? Image({
-            columns, rows: Math.round(columns * 0.29), alt: item.title, source: { png: item.png }
-          }) : Box({ height: Math.round(columns * 0.29), alignItems: 'center', justifyContent: 'center', children: [muted('暂无封面')] })
+          const photo = photos[index] || Box({
+            height: Math.round(columns * 0.29), alignItems: 'center', justifyContent: 'center', children: [muted('暂无封面')]
+          })
           const card = Box({
             width: columns, flexDirection: 'column',
             children: [photo, picked ? accent(label) : Text({ children: [label], weight: 'medium' }), muted(meta)]
           })
-          cards.push(button(key, item.title, pick, { plain: true, children: [card] }))
+          try {
+            cards.push(button(key, item.title, pick, { plain: true, children: [card] }))
+          } catch {
+            // Some engines draw images, but only accept text inside a Button.
+            cards.push(Box({ width: columns, flexDirection: 'column', children: [photo, button(key, label, pick), muted(meta)] }))
+          }
         }
       })
-      content.push(desktop ? Box({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1, children: cards }) : column(cards))
+      content.push(grid ? Box({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1, children: cards }) : column(cards))
     } else if (!state.error) {
       content.push(muted(state.query || state.kind !== 'all' ? '没有匹配的壁纸。' : '尚未找到本机壁纸，请检查 Wallpaper Engine 壁纸库。'))
     }

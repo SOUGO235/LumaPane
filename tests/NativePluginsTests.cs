@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 using Installer = LumaPane.NativePlugins.Installation;
@@ -13,11 +14,12 @@ namespace LumaPane.Tests
     internal static class NativePluginsTests
     {
         private const string Exe = @"bin\LumaPane.exe";
+        private const string AgSkill = @"skills\lumapane\SKILL.md";
         private const string Receipt = ".lumapane-native.v1.json";
         private static readonly string[] Claude = {
             @".claude-plugin\plugin.json", @"hooks\hooks.json", @"hooks\register.js", Exe, Receipt
         };
-        private static readonly string[] Ag = { "plugin.json", "mcp_config.json", Exe, Receipt };
+        private static readonly string[] Ag = { "plugin.json", "mcp_config.json", Exe, AgSkill, Receipt };
 
         private static void Check(bool condition, string reason)
         {
@@ -69,6 +71,8 @@ namespace LumaPane.Tests
                 Locks(new Fixture(Path.Combine(root, "c")));
                 Override(new Fixture(Path.Combine(root, "d")));
                 Links(new Fixture(Path.Combine(root, "e")));
+                UpgradeAg020(new Fixture(Path.Combine(root, "f")));
+                NestedSkills(new Fixture(Path.Combine(root, "g")));
                 Check(!Directory.EnumerateDirectories(root, ".lp-*", SearchOption.AllDirectories).Any(),
                       "transaction directories left behind");
             }
@@ -112,6 +116,16 @@ namespace LumaPane.Tests
                 foreach (string file in Claude.Take(3))
                     Resource(Path.Combine(f.ClaudePath, file), "LumaPane.claude." + file.Replace('\\', '.'));
                 Resource(Path.Combine(f.AgPath, "plugin.json"), "LumaPane.antigravity.plugin.json");
+                Resource(Path.Combine(f.AgPath, AgSkill), "LumaPane.antigravity.skills.lumapane.SKILL.md");
+                var manifest = new JavaScriptSerializer().DeserializeObject(
+                    File.ReadAllText(Path.Combine(f.AgPath, "plugin.json"))) as Dictionary<string, object>;
+                Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == "0.2.1" &&
+                    ((object[])manifest["suggestedPrompts"]).Contains("/lumapane"), "picker entry prompt and version");
+                string skill = File.ReadAllText(Path.Combine(f.AgPath, AgSkill)).Replace("\r\n", "\n");
+                Check(skill.StartsWith("---\nname: lumapane\ndescription: ", StringComparison.Ordinal) &&
+                    skill.Contains("\ndisable-slash-command: false\n---\n") && skill.Contains("open_lumapane") &&
+                    skill.Contains("mcp_lumapane_picker_open_lumapane") && skill.Contains("{}") && !skill.Contains("lumapane_view"),
+                    "visible picker skill must open only the public tool");
                 Check(!File.Exists(Path.Combine(f.ClaudePath, "SKILL.md")), "unexpected legacy skill");
                 foreach (string folder in new[] { f.ClaudePath, f.AgPath })
                 {
@@ -121,14 +135,7 @@ namespace LumaPane.Tests
                     string receipt = File.ReadAllText(Path.Combine(folder, Receipt));
                     Check(receipt.Contains("lumapane-native-v1") && !receipt.Contains("新 用户"), "receipt contents");
                 }
-                var doc = new JavaScriptSerializer().DeserializeObject(
-                    File.ReadAllText(Path.Combine(f.AgPath, "mcp_config.json"))) as Dictionary<string, object>;
-                var servers = (Dictionary<string, object>)doc["mcpServers"];
-                var picker = (Dictionary<string, object>)servers["picker"];
-                Check(doc.Count == 1 && servers.Count == 1 && picker.Count == 2 &&
-                    (string)picker["command"] == Path.Combine(f.AgPath, Exe) &&
-                    ((object[])picker["args"]).SequenceEqual(new object[] { "--mcp", "antigravity" }),
-                    "unexpected MCP configuration");
+                CheckPicker(f);
 
                 Write(f.Source, "fixture 2");
                 Check(f.Setup.State("claude") == "outdated" && f.Setup.State("antigravity") == "outdated",
@@ -155,6 +162,139 @@ namespace LumaPane.Tests
             Check(setup.State(app) == "conflict", "failed to report conflict");
             Refused(() => setup.Install(app));
             Refused(() => setup.Remove(app));
+        }
+
+        private static string Digest(byte[] data)
+        {
+            using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
+        }
+
+        private static void CheckPicker(Fixture f)
+        {
+            var doc = new JavaScriptSerializer().DeserializeObject(
+                File.ReadAllText(Path.Combine(f.AgPath, "mcp_config.json"))) as Dictionary<string, object>;
+            var servers = (Dictionary<string, object>)doc["mcpServers"];
+            var picker = (Dictionary<string, object>)servers["picker"];
+            var tools = (Dictionary<string, object>)picker["tools"];
+            var open = (Dictionary<string, object>)tools["open_lumapane"];
+            Check(doc.Count == 1 && servers.Count == 1 && picker.Count == 3 &&
+                (string)picker["command"] == Path.Combine(f.AgPath, Exe) &&
+                ((object[])picker["args"]).SequenceEqual(new object[] { "--mcp", "antigravity" }) &&
+                tools.Count == 1 && open.Count == 1 && (bool)open["eager"],
+                "only the public opener is eager in the picker configuration");
+        }
+
+        // Reproduce the released three-asset v1 receipt independently of the new installer.
+        private static void OldReceipt(Fixture f)
+        {
+            string[] priorAssets = { "plugin.json", "mcp_config.json", Exe };
+            var record = new {
+                format = "lumapane-native-v1", app = "antigravity",
+                location = Digest(Encoding.UTF8.GetBytes(f.AgPath.ToUpperInvariant())),
+                files = priorAssets.Select(name => new {
+                    path = name, sha256 = Digest(File.ReadAllBytes(Path.Combine(f.AgPath, name)))
+                }).ToArray()
+            };
+            Write(Path.Combine(f.AgPath, Receipt), new JavaScriptSerializer().Serialize(record));
+        }
+
+        private static void UpgradeAg020(Fixture f)
+        {
+            const string app = "antigravity";
+            string sibling = Write(Path.Combine(f.Home, @".gemini\config\plugins\other\plugin.json"), "other");
+            string old = String.Join("\n", new[] {
+                "{",
+                @"  ""$schema"": ""https://antigravity.google/schemas/v1/plugin.json"",",
+                @"  ""name"": ""lumapane"",",
+                @"  ""displayName"": ""LumaPane"",",
+                @"  ""version"": ""0.2.0"",",
+                @"  ""description"": ""在插件面板浏览本机 Wallpaper Engine 壁纸，为 Antigravity 设置动态背景、调整壁纸不透明度或恢复默认。仅适用于 Windows。"",",
+                @"  ""author"": { ""name"": ""LumaPane"" },",
+                @"  ""keywords"": [""wallpaper-engine"", ""wallpaper"", ""windows"", ""appearance""],",
+                @"  ""suggestedPrompts"": [""打开 LumaPane 壁纸选择器""]",
+                "}", ""
+            });
+            string binary = Write(Path.Combine(f.AgPath, Exe), "old fixture");
+            string picker = new JavaScriptSerializer().Serialize(new { mcpServers = new { picker = new {
+                command = binary, args = new[] { "--mcp", "antigravity" }
+            } } });
+            string config = Write(Path.Combine(f.AgPath, "mcp_config.json"), picker);
+            string manifest = Write(Path.Combine(f.AgPath, "plugin.json"), old);
+            string receipt = Path.Combine(f.AgPath, Receipt);
+            OldReceipt(f);
+            Check(f.Setup.State(app) == "outdated", "0.2.0 must be eligible for upgrade");
+            var previous = Directory.GetFiles(f.AgPath, "*", SearchOption.AllDirectories)
+                .ToDictionary(path => path, File.ReadAllBytes);
+            File.AppendAllText(binary, "changed");
+            Conflict(f.Setup, app);
+            File.WriteAllBytes(binary, previous[binary]);
+            Write(manifest, old.Replace("0.2.0", "0.9.0"));
+            OldReceipt(f);
+            Conflict(f.Setup, app);
+            Write(manifest, old);
+            Write(config, picker.Replace("antigravity", "other"));
+            OldReceipt(f);
+            Conflict(f.Setup, app);
+            Write(config, picker);
+            File.WriteAllBytes(receipt, previous[receipt]);
+            string skills = Path.Combine(f.AgPath, "skills");
+            Directory.CreateDirectory(skills);
+            Conflict(f.Setup, app);
+            Directory.Delete(skills, false);
+            using (File.Open(binary, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Refused(() => f.Setup.Install(app));
+#if LUMAPANE_TESTS
+            f.Setup.FailPromotion = true;
+            try { Refused(() => f.Setup.Install(app)); }
+            finally { f.Setup.FailPromotion = false; }
+#endif
+            Check(f.Setup.State(app) == "outdated" && !Directory.Exists(skills) &&
+                previous.All(pair => File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value)),
+                "rollback must return the complete original installation");
+            f.Setup.Install(app);
+            Check(f.Setup.State(app) == "installed" && File.ReadAllText(binary) == "fixture 1" &&
+                File.ReadAllText(config) != picker && !File.ReadAllBytes(receipt).SequenceEqual(previous[receipt]),
+                "0.2.0 upgrade failed to publish the new inventory");
+            CheckPicker(f);
+            Resource(Path.Combine(f.AgPath, AgSkill), "LumaPane.antigravity.skills.lumapane.SKILL.md");
+            f.Setup.Remove(app);
+            Write(binary, "old fixture");
+            Write(config, picker);
+            Write(manifest, old.Replace("\n", "\r\n"));
+            OldReceipt(f);
+            Check(f.Setup.State(app) == "outdated", "recognized 0.2.0 CRLF inventory");
+            f.Setup.Remove(app);
+            Check(!Directory.Exists(f.AgPath) && File.ReadAllText(sibling) == "other", "legacy removal scope");
+        }
+
+        private static void NestedSkills(Fixture f)
+        {
+            f.Setup.Install("antigravity");
+            string skill = Path.Combine(f.AgPath, AgSkill);
+            string folder = Path.GetDirectoryName(skill);
+            string skills = Path.GetDirectoryName(folder);
+            foreach (string extra in new[] { Path.Combine(skills, "extra"), Path.Combine(folder, "private.md") })
+            {
+                Write(extra, "mine");
+                Conflict(f.Setup, "antigravity");
+                Check(File.ReadAllText(extra) == "mine", "unmanaged skill asset overwritten");
+                File.Delete(extra);
+            }
+            string moved = Path.Combine(folder, "other.md");
+            File.Move(skill, moved);
+            Conflict(f.Setup, "antigravity");
+            File.Move(moved, skill);
+            string outside = Path.Combine(f.Home, "saved-skills");
+            Directory.Move(skills, outside);
+            Conflict(f.Setup, "antigravity"); // A damaged new tree cannot pass as an old installation.
+            if (CreateSymbolicLink(skills, outside, 3))
+            {
+                try { Conflict(f.Setup, "antigravity"); }
+                finally { Directory.Delete(skills, false); }
+            }
+            Directory.Move(outside, skills);
+            Check(f.Setup.State("antigravity") == "installed", "nested files not preserved");
+            f.Setup.Remove("antigravity");
         }
 
         private static void Conflicts(Fixture f)

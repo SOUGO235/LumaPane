@@ -33,7 +33,7 @@ function Resolve-LumaPackagePath([string] $Path) {
 }
 $executable = Resolve-LumaPackagePath $ExecutablePath
 $output = Resolve-LumaPackagePath $OutputDirectory
-$zipName = 'LumaPane-0.2.0-win-x64.zip'
+$zipName = 'LumaPane-0.2.1-win-x64.zip'
 $zipPath = [IO.Path]::Combine($output, $zipName)
 $checksumPath = $zipPath + '.sha256'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)

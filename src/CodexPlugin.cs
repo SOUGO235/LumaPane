@@ -20,7 +20,8 @@ namespace LumaPane
     // marketplace, and use the supported CLI to register and remove it.
     internal static class CodexPlugin
     {
-        internal const string Version = "0.2.0";
+        internal const string Version = "0.2.1";
+        private const string LegacyVersion = "0.2.0";
         internal const string Market = "lumapane-local", Id = "lumapane@lumapane-local";
         private const string Family = "OpenAI.Codex_2p2nqsd0c76g0";
         private const string Conflict = "Codex 插件目录、注册记录或缓存与原安装不符。为保护现有文件，已停止操作。";
@@ -56,7 +57,17 @@ namespace LumaPane
             return Utf8.GetBytes(new JavaScriptSerializer().Serialize(value) + "\n");
         }
 
-        // Versioned templates are also shown under clients/codex for review.
+        private static byte[] Resource(string name)
+        {
+            using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("LumaPane.codex." + name))
+            {
+                if (input == null || input.Length < 1 || input.Length > 65536)
+                    throw new InvalidDataException("缺少 Codex 插件资源 " + name);
+                using (var reader = new BinaryReader(input)) return reader.ReadBytes((int)input.Length);
+            }
+        }
+
+        // Ship the checked-in plugin manifest and skill verbatim.
         // Serialize the machine-specific EXE path directly, without a shell.
         internal static byte[][] Files(string exe, string command)
         {
@@ -66,15 +77,10 @@ namespace LumaPane
                     policy = new { installation = "AVAILABLE", authentication = "ON_INSTALL" },
                     category = "Productivity"
                 } } }),
-                Json(new { name = "lumapane", version = Version,
-                    description = "Open the local LumaPane wallpaper picker with open_lumapane only when explicitly requested.",
-                    author = new { name = "LumaPane contributors" },
-                    mcpServers = "./.mcp.json",
-                    @interface = new { displayName = "LumaPane", category = "Productivity", brandColor = "#3159DA",
-                        shortDescription = "在 Codex 中打开 Wallpaper Engine 壁纸面板",
-                        defaultPrompt = new[] { "请调用 open_lumapane 打开本机壁纸面板。" } } }),
+                Resource("plugin.json"),
                 Json(new { mcpServers = new { lumapane = new { command = command, args = new[] { "--mcp", "codex" } } } }),
-                ReadFile(exe, 128 * 1024 * 1024, false, true)
+                ReadFile(exe, 128 * 1024 * 1024, false, true),
+                Resource("SKILL.md")
             };
         }
 
@@ -82,14 +88,19 @@ namespace LumaPane
         internal sealed class Installation
         {
             private const string Receipt = "managed.v1";
-            private static readonly string[] Relative = {
+            private const string Skill = @"skills\lumapane\SKILL.md";
+            private static readonly string[] LegacyAssets = {
                 @".agents\plugins\marketplace.json", @"plugins\lumapane\.codex-plugin\plugin.json",
-                @"plugins\lumapane\.mcp.json", @"bin\LumaPane.exe", Receipt
+                @"plugins\lumapane\.mcp.json", @"bin\LumaPane.exe"
             };
-            private static readonly string[] Folders = {
+            private static readonly string[] Assets = LegacyAssets.Concat(new[] { @"plugins\lumapane\" + Skill }).ToArray();
+            private static readonly string[] LegacyFolders = {
                 ".agents", @".agents\plugins", "plugins", @"plugins\lumapane",
                 @"plugins\lumapane\.codex-plugin", "bin"
             };
+            private static readonly string[] Folders = LegacyFolders.Concat(new[] {
+                @"plugins\lumapane\skills", @"plugins\lumapane\skills\lumapane"
+            }).ToArray();
             private readonly string root, parent, home, source, cache, binary;
             private readonly Func<string[], string> cli;
             private sealed class Owned
@@ -97,6 +108,10 @@ namespace LumaPane
                 internal string Release;
                 internal byte[][] Content;
                 internal bool Cached;
+                internal bool Legacy { get { return Release == LegacyVersion; } }
+                internal string[] Relative { get { return (Legacy ? LegacyAssets : Assets).Concat(new[] { Receipt }).ToArray(); } }
+                internal string[] Directories { get { return Legacy ? LegacyFolders : Folders; } }
+                internal byte[] Proof { get { return Content[Content.Length - 1]; } }
             }
 
             internal Installation(string appData, string codexHome, string exe, Func<string[],string> command)
@@ -106,7 +121,7 @@ namespace LumaPane
                 root = Path.Combine(parent, "codex-market");
                 source = Root(exe);
                 cache = Path.Combine(home, @"plugins\cache", Market);
-                binary = Path.Combine(root, Relative[3]);
+                binary = Path.Combine(root, Assets[3]);
                 cli = command;
             }
 
@@ -150,7 +165,7 @@ namespace LumaPane
             {
                 string prefix = "LumaPane Codex v1\n" + version + "\n" +
                     Hash(Utf8.GetBytes((root + "\n" + home).ToUpperInvariant())) + "\n" +
-                    String.Join("\n", files.Take(4).Select(Hash)) + "\n";
+                    String.Join("\n", files.Take(version == LegacyVersion ? LegacyAssets.Length : Assets.Length).Select(Hash)) + "\n";
                 return Utf8.GetBytes(prefix + Hash(Utf8.GetBytes(prefix)));
             }
 
@@ -174,21 +189,39 @@ namespace LumaPane
                     Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))) throw new IOException(Conflict);
             }
 
+            private static void CheckPackage(string package, bool legacy)
+            {
+                if (legacy) Only(package, ".codex-plugin", ".mcp.json");
+                else
+                {
+                    Only(package, ".codex-plugin", ".mcp.json", "skills");
+                    Only(Path.Combine(package, "skills"), "lumapane");
+                    Only(Path.Combine(package, @"skills\lumapane"), "SKILL.md");
+                }
+                Only(Path.Combine(package, ".codex-plugin"), "plugin.json");
+            }
+
             private static Owned ReadTree(string dir, bool exclusive)
             {
                 Only(dir, ".agents", "plugins", "bin", Receipt);
                 Only(Path.Combine(dir, ".agents"), "plugins");
                 Only(Path.Combine(dir, @".agents\plugins"), "marketplace.json");
                 Only(Path.Combine(dir, "plugins"), "lumapane");
-                Only(Path.Combine(dir, @"plugins\lumapane"), ".codex-plugin", ".mcp.json");
-                Only(Path.Combine(dir, @"plugins\lumapane\.codex-plugin"), "plugin.json");
                 Only(Path.Combine(dir, "bin"), "LumaPane.exe");
-                var bytes = Relative.Select((rel,i) => ReadFile(Path.Combine(dir, rel),
-                    i == 3 ? 128 * 1024 * 1024 : 65536, exclusive)).ToArray();
-                var lines = Utf8.GetString(bytes[4]).Split('\n');
-                if (lines.Length != 8 || !Regex.IsMatch(lines[1], @"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"))
+
+                // Only 0.2.0 used the original four-asset receipt. Never interpret
+                // a missing skill, an unknown version or a future layout as legacy.
+                byte[] proof = ReadFile(Path.Combine(dir, Receipt), 65536, exclusive);
+                var lines = Utf8.GetString(proof).Split('\n');
+                if (lines.Length < 2 || (lines[1] != Version && lines[1] != LegacyVersion))
                     throw new IOException(Conflict);
-                return new Owned { Release = lines[1], Content = bytes };
+                var state = new Owned { Release = lines[1] };
+                var assets = state.Legacy ? LegacyAssets : Assets;
+                if (lines.Length != assets.Length + 4) throw new IOException(Conflict);
+                CheckPackage(Path.Combine(dir, @"plugins\lumapane"), state.Legacy);
+                state.Content = assets.Select((rel,i) => ReadFile(Path.Combine(dir, rel),
+                    i == 3 ? 128 * 1024 * 1024 : 65536, exclusive)).Concat(new[] { proof }).ToArray();
+                return state;
             }
 
             private Owned Inspect(bool exclusive)
@@ -199,7 +232,7 @@ namespace LumaPane
                     return null;
                 }
                 var current = ReadTree(root, exclusive);
-                if (!ReceiptFor(current.Release, current.Content).SequenceEqual(current.Content[4])) throw new IOException(Conflict);
+                if (!ReceiptFor(current.Release, current.Content).SequenceEqual(current.Proof)) throw new IOException(Conflict);
                 current.Cached = CachePresent(current, exclusive);
                 return current;
             }
@@ -213,11 +246,11 @@ namespace LumaPane
                 if (DirectorySafe(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) return false;
                 Only(folder, state.Release);
                 string version = Path.Combine(folder, state.Release);
-                Only(version, ".codex-plugin", ".mcp.json");
-                Only(Path.Combine(version, ".codex-plugin"), "plugin.json");
+                CheckPackage(version, state.Legacy);
                 if (!ReadFile(Path.Combine(version, @".codex-plugin\plugin.json"), 65536, exclusive)
                     .SequenceEqual(state.Content[1]) ||
-                    !ReadFile(Path.Combine(version, ".mcp.json"), 65536, exclusive).SequenceEqual(state.Content[2]))
+                    !ReadFile(Path.Combine(version, ".mcp.json"), 65536, exclusive).SequenceEqual(state.Content[2]) ||
+                    (!state.Legacy && !ReadFile(Path.Combine(version, Skill), 65536, exclusive).SequenceEqual(state.Content[4])))
                     throw new IOException(Conflict);
                 return true;
             }
@@ -299,7 +332,7 @@ namespace LumaPane
                     var status = PluginRegistration(Registered());
                     if (status == Registration.Disabled) return "disabled";
                     if (!current.Cached || status != Registration.Active) return "outdated";
-                    return Plan().Content[4].SequenceEqual(current.Content[4]) ? "installed" : "outdated";
+                    return Plan().Proof.SequenceEqual(current.Proof) ? "installed" : "outdated";
                 }
                 catch (Exception) { return "conflict"; }
             }
@@ -322,13 +355,13 @@ namespace LumaPane
                     if (status == Registration.Disabled) throw new IOException(DisabledHint);
                     var next = remove ? null : Plan();
                     if (status == Registration.Active && old.Cached &&
-                        old.Content[4].SequenceEqual(next.Content[4])) return;
+                        old.Proof.SequenceEqual(next.Proof)) return;
 
                     if (old != null)
                     {
                         if (Same(source, binary)) throw new IOException(Busy);
                         var locked = Inspect(true);
-                        if (locked == null || !locked.Content[4].SequenceEqual(old.Content[4]) || locked.Cached != old.Cached)
+                        if (locked == null || !locked.Proof.SequenceEqual(old.Proof) || locked.Cached != old.Cached)
                             throw new IOException(Conflict);
                     }
                     if (remove)
@@ -452,15 +485,16 @@ namespace LumaPane
             {
                 if (DirectorySafe(path)) throw new IOException(Conflict);
                 Directory.CreateDirectory(path);
-                foreach (var folder in Folders)
+                foreach (var folder in state.Directories)
                 {
                     string d = Path.Combine(path, folder);
                     Directory.CreateDirectory(d);
                     if (!DirectorySafe(d)) throw new IOException(Conflict);
                 }
-                for (int i=0; i<Relative.Length; i++)
+                var files = state.Relative;
+                for (int i=0; i<files.Length; i++)
                 {
-                    string file = Path.Combine(path, Relative[i]);
+                    string file = Path.Combine(path, files[i]);
                     using (var stream = new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                     {
                         stream.Write(state.Content[i],0,state.Content[i].Length);
@@ -472,22 +506,24 @@ namespace LumaPane
             private static void CheckBeforeMove(string dir, Owned state)
             {
                 var actual = ReadTree(dir, true);
-                for (int i=0;i<Relative.Length;i++)
+                if (actual.Release != state.Release) throw new IOException(Conflict);
+                for (int i=0;i<state.Content.Length;i++)
                     if (!actual.Content[i].SequenceEqual(state.Content[i])) throw new IOException(Conflict);
             }
 
             private static void Erase(string dir, Owned state)
             {
                 CheckBeforeMove(dir, state);
-                for (int i=0;i<Relative.Length;i++)
+                var files = state.Relative;
+                for (int i=0;i<files.Length;i++)
                 {
-                    string file = Path.Combine(dir,Relative[i]);
+                    string file = Path.Combine(dir,files[i]);
                     if (!DirectorySafe(Path.GetDirectoryName(file)) ||
                         !ReadFile(file,state.Content[i].Length,true).SequenceEqual(state.Content[i]))
                         throw new IOException(Conflict);
                     File.Delete(file);
                 }
-                foreach (var folder in Folders.Reverse()) Directory.Delete(Path.Combine(dir,folder),false);
+                foreach (var folder in state.Directories.Reverse()) Directory.Delete(Path.Combine(dir,folder),false);
                 Directory.Delete(dir,false);
             }
         }

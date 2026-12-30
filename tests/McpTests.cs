@@ -74,7 +74,8 @@ namespace LumaPane.Tests
                     Check(McpServer.Serve(unsupported, input, output, null) == 2 && output.Length == 0,
                         "unsupported desktop hosts cannot initialize this MCP server");
             }
-            Modern();
+            Modern("codex");
+            Modern("antigravity");
             Framing();
         }
 
@@ -109,6 +110,46 @@ namespace LumaPane.Tests
                 html.Contains("img-src data:"), "embedded resources need no remote domains");
         }
 
+        private static void PublicTool(Map descriptor)
+        {
+            var schema = (Map)descriptor["inputSchema"];
+            Check((string)descriptor["name"] == "open_lumapane" &&
+                (bool)((Map)descriptor["annotations"])["readOnlyHint"] &&
+                !(bool)schema["additionalProperties"] && ((Map)schema["properties"]).Count == 0,
+                "the public entrypoint has no side effects and accepts only empty arguments");
+        }
+
+        private static void PanelTools(object[] tools)
+        {
+            Check(tools.Length == 2, "embedded panel tool count");
+            PublicTool((Map)tools[0]);
+            var meta = (Map)((Map)tools[0])["_meta"];
+            Check((string)((Map)meta["ui"])["resourceUri"] == McpServer.Uri &&
+                (string)meta["openai/outputTemplate"] == McpServer.Uri, "resource linked from public tool");
+            foreach (var provider in new[] { "openai/ui", "com.google.antigravity/ui" })
+            {
+                var entries = (object[])((Map)meta[provider])["entrypoints"];
+                var surfaces = entries.Cast<Map>().Select(entry => (string)entry["type"]).ToArray();
+                Check(surfaces.Contains("global") && surfaces.Contains(provider == "openai/ui" ? "thread" : "aux_pane"),
+                    "global and secondary entrypoints");
+            }
+            var helper = (Map)((Map)tools[1])["_meta"];
+            var visibility = (object[])((Map)helper["ui"])["visibility"];
+            Check((string)((Map)tools[1])["name"] == "lumapane_view" && visibility.Length == 1 &&
+                (string)visibility[0] == "app", "app-only tool");
+        }
+
+        private static void TextGuidance(string host, Map result)
+        {
+            var blocks = (object[])result["content"];
+            string label = host == "codex" ? "Codex" : "Antigravity";
+            string text = String.Join(" ", blocks.Cast<Map>().Select(b => (string)b["text"]));
+            Check(!(bool)result["isError"] && text.Contains("LumaPane") && text.Contains(label) &&
+                !result.ContainsKey("structuredContent") &&
+                (!result.ContainsKey("_meta") || !((Map)result["_meta"]).ContainsKey("lumapane")),
+                "text-only clients receive host-specific entrypoint guidance without private data");
+        }
+
         private static string Interactive(string host, string previousToken)
         {
             using (var output = new MemoryStream())
@@ -127,19 +168,7 @@ namespace LumaPane.Tests
                     Check(answers.Length == 5 && calls.Count == 0, "no side effects when opening a panel");
                     Check((string)Result(answers[0])["protocolVersion"] == "2025-06-18", "negotiated version");
                     var tools = (object[])Result(answers[1])["tools"];
-                    var meta = (Map)((Map)tools[0])["_meta"];
-                    Check((string)((Map)meta["ui"])["resourceUri"] == McpServer.Uri &&
-                        (string)meta["openai/outputTemplate"] == McpServer.Uri, "resource linked from public tool");
-                    foreach (var provider in new[] { "openai/ui", "com.google.antigravity/ui" })
-                    {
-                        var entries = (object[])((Map)meta[provider])["entrypoints"];
-                        Check(entries.Length == 2 && (string)((Map)entries[1])["type"] == "global" &&
-                            (string)((Map)entries[0])["type"] == (provider == "openai/ui" ? "thread" : "aux_pane"),
-                            "global and secondary entrypoints");
-                    }
-                    var helper = (Map)((Map)tools[1])["_meta"];
-                    var visibility = (object[])((Map)helper["ui"])["visibility"];
-                    Check(visibility.Length == 1 && (string)visibility[0] == "app", "app-only tool");
+                    PanelTools(tools);
                     var fields = (Map)((Map)((Map)tools[1])["inputSchema"])["properties"];
                     var range = (Map)fields["strength"];
                     Check(((object[])((Map)fields["action"])["enum"]).Contains("opacity") &&
@@ -187,6 +216,16 @@ namespace LumaPane.Tests
                     Check((string)page["mimeType"] == "text/html;profile=mcp-app" &&
                         html.Contains(host) && !html.Contains("__LUMAPANE_"), "rendered host, icon and token");
                     PanelFont(page, html);
+                    if (host == "codex")
+                    {
+                        var ui = (Map)((Map)page["_meta"])["openai/ui"];
+                        var modes = (object[])ui["availableDisplayModes"];
+                        Check((string)ui["preferredDisplayMode"] == "fullscreen" &&
+                            modes.Contains("inline") && modes.Contains("fullscreen"),
+                            "prefer the expanded Codex tab and allow inline clients");
+                        Check(Program.CodexPanelLink == "codex://plugins/lumapane@lumapane-local/app/open_lumapane",
+                            "fixed global Codex plugin link");
+                    }
                     Check(html.Contains("壁纸不透明度") && html.Contains("min=\"0\" max=\"85\" step=\"1\"") &&
                         html.Contains("轻柔 10%") && html.Contains("标准 18%") &&
                         html.Contains("醒目 36%") && html.Contains("浓郁 52%"), "opacity slider and four presets");
@@ -761,33 +800,110 @@ namespace LumaPane.Tests
                 var r = Replies(output);
                 Check(((object[])Result(r[1])["tools"]).Length == 1 &&
                       ((object[])Result(r[2])["resources"]).Length == 0, "no helper on text-only client");
+                PublicTool((Map)((object[])Result(r[1])["tools"])[0]);
                 Check(Error(r[3]) == -32002 && Error(r[4]) == -32602 && Error(r[6]) == -32602,
                     "no panel access or arguments to public tool");
-                Check(calls.Count == 1 && (string)calls[0]["action"] == "open" &&
-                      (string)calls[0]["target"] == host && !Json.Serialize(r).Contains("HIDDEN"), "plain picker only");
+                TextGuidance(host, Result(r[5]));
+                Check(calls.Count == 0 && !Json.Serialize(r).Contains("HIDDEN"),
+                    "a missing iframe capability must never launch the desktop picker");
             }
         }
 
-        private static void Modern()
+        private static void Modern(string host)
         {
-            var meta = new Map { { "io.modelcontextprotocol/protocolVersion", "2026-07-28" },
-                { "io.modelcontextprotocol/clientCapabilities", new {
-                    extensions = new Map { { "io.modelcontextprotocol/ui", new { } } } } } };
-            string wire = Request(1, "server/discover", new { _meta = meta }) +
-                Request(2, "tools/list", new { _meta = meta });
-            meta["io.modelcontextprotocol/clientCapabilities"] = new Map();
-            wire += Request(3, "tools/list", new { _meta = meta });
-            meta["io.modelcontextprotocol/protocolVersion"] = "2099-01-01";
-            wire += Request(4, "tools/list", new { _meta = meta });
-            using (var input = new MemoryStream(Utf8.GetBytes(wire)))
+            const string version = "io.modelcontextprotocol/protocolVersion";
+            const string info = "io.modelcontextprotocol/clientInfo";
+            const string caps = "io.modelcontextprotocol/clientCapabilities";
+            const string protocol = "2026-07-28";
+            const string mime = "text/html;profile=mcp-app";
+            Func<string, Map> standard = type => new Map { { version, protocol }, { caps, new {
+                extensions = new Map { { "io.modelcontextprotocol/ui", new { mimeTypes = new[] { "text/plain", type } } } }
+            } } };
+            // The Codex desktop bridge may omit the extension map. Only the
+            // exact two-field bridge identity qualifies for that exception.
+            var bridge = new { name = "codex-mcp-client", title = "Codex", version = "1" };
+            var desktop = new Map { { version, protocol } };
+            if (host == "codex") desktop[info] = bridge;
+            else desktop[caps] = new {
+                extensions = new Map {
+                    { "io.modelcontextprotocol/ui", new { mimeTypes = new[] { mime } } },
+                    { "com.google.antigravity/ui", new { entrypoints = new[] { "aux_pane", "global", "file" },
+                        tabKeys = new[] { "resourceUri" } } }
+                }
+            };
+            var plain = new Map { { version, protocol }, { caps, new Map() } };
+            var missing = new Map { { version, protocol } };
+            var nameOnly = new Map(missing) { { info, new { name = bridge.name, version = "1" } } };
+            var titleOnly = new Map(missing) { { info, new { name = "plain", title = bridge.title, version = "1" } } };
+            var unsupported = standard("text/html;profile=other");
+            unsupported[info] = bridge;
+            var calls = new List<Map>();
+            string token = null;
             using (var output = new MemoryStream())
+            using (var input = new Script(step =>
             {
-                McpServer.Serve("antigravity", input, output, null);
-                var r = Replies(output);
-                Check((string)Result(r[0])["resultType"] == "complete" &&
-                    ((object[])Result(r[1])["tools"]).Length == 2 &&
-                    ((object[])Result(r[2])["tools"]).Length == 1 &&
-                    Error(r[3]) == -32022, "modern request-scoped capability negotiation");
+                if (step == 0)
+                    return Request(1, "server/discover", new { _meta = desktop }) +
+                        Request(2, "tools/list", new { _meta = desktop }) +
+                        Request(3, "resources/list", new { _meta = desktop }) +
+                        Request(4, "tools/call", new { _meta = desktop, name = "open_lumapane", arguments = new { } }) +
+                        Request(5, "resources/read", new { _meta = desktop, uri = McpServer.Uri });
+                if (step != 1) return null;
+                var replies = Replies(output);
+                Check(replies.Length == 5 && calls.Count == 0 &&
+                    replies.All(r => (string)Result(r)["resultType"] == "complete") &&
+                    ((object[])Result(replies[0])["supportedVersions"]).Contains(protocol),
+                    "discovery through resource read is side-effect free");
+                PanelTools((object[])Result(replies[1])["tools"]);
+                var resource = (Map)((object[])Result(replies[2])["resources"]).Single();
+                var page = (Map)((object[])Result(replies[4])["contents"]).Single();
+                Check(!(bool)Result(replies[3])["isError"] && (string)resource["uri"] == McpServer.Uri &&
+                    (string)page["uri"] == McpServer.Uri && (string)resource["mimeType"] == mime &&
+                    (string)page["mimeType"] == mime, "tool, catalog and page agree on the MCP Apps resource");
+                token = Regex.Match((string)page["text"], @"\b[0-9a-f]{64}\b").Value;
+                Check(token.Length == 64 && !Json.Serialize(replies.Take(4).ToArray()).Contains(token),
+                    "modern panel token is confined to the HTML resource");
+                Func<int, Map, string, string> query = (id, meta, nonce) => Request(id, "tools/call", new {
+                    _meta = meta, name = "lumapane_view", arguments = new { nonce, action = "status", target = host }
+                });
+                return query(6, desktop, token) +
+                    query(7, desktop, new string('0', 64)) +
+                    Request(8, "tools/list", new { _meta = plain }) +
+                    Request(9, "resources/list", new { _meta = plain }) +
+                    Request(10, "resources/read", new { _meta = missing, uri = McpServer.Uri }) +
+                    query(11, missing, token) + query(12, plain, token) +
+                    query(13, nameOnly, token) + query(14, titleOnly, token) + query(15, unsupported, token) +
+                    Request(16, "tools/call", new { _meta = plain, name = "open_lumapane", arguments = new { } }) +
+                    Request(17, "tools/list", new { _meta = standard("text/html; profile=mcp-app") }) +
+                    Request(18, "tools/list", new { _meta = standard("text/html; profile=\"mcp-app\"") }) +
+                    query(19, standard("text/html; profile=\"mcp-app\""), token) +
+                    Request(20, "tools/list", new { _meta = new Map { { version, "2099-01-01" } } });
+            }))
+            {
+                int exit = McpServer.Serve(host, input, output, (app, request) =>
+                {
+                    calls.Add(request);
+                    return new Map { { "ok", true }, { "message", "PRIVATE_MARKER" } };
+                });
+                var frames = Replies(output);
+                Check(exit == 0 && frames.Length == 20 && calls.Count == 2 &&
+                    calls.All(c => c.Count == 2 && (string)c["action"] == "status" && (string)c["target"] == host),
+                    "only app calls with a current capability and token reach the resident");
+                Check((bool)Result(frames[6])["isError"] && ((object[])Result(frames[7])["tools"]).Length == 1 &&
+                    ((object[])Result(frames[8])["resources"]).Length == 0 && Error(frames[9]) == -32002 &&
+                    frames.Skip(10).Take(5).All(r => Error(r) == -32602) && Error(frames[19]) == -32022,
+                    "missing, mismatched or unsupported capabilities cannot inherit a prior desktop session");
+                TextGuidance(host, Result(frames[15]));
+                PanelTools((object[])Result(frames[16])["tools"]);
+                PanelTools((object[])Result(frames[17])["tools"]);
+                foreach (int index in new[] { 5, 18 })
+                {
+                    var result = Result(frames[index]);
+                    Check((string)result["resultType"] == "complete" && !(bool)result["isError"] &&
+                        !result.ContainsKey("structuredContent") && !Json.Serialize(result["content"]).Contains("PRIVATE_MARKER") &&
+                        !Json.Serialize(result).Contains(token) && ((Map)result["_meta"]).ContainsKey("lumapane"),
+                        "modern tool results keep local data private");
+                }
             }
         }
 

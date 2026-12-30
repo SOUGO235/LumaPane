@@ -129,6 +129,23 @@ namespace LumaPane
                 return serializer.Serialize(new { jsonrpc = "2.0", id, error = new { code, message } });
             }
 
+            private static bool PanelMime(object item)
+            {
+                // MCP Apps uses a MIME profile. Hosts may quote the value or
+                // add optional whitespace when serializing the parameter.
+                string text = item as string;
+                if (text == Mime) return true;
+                if (text == null || text.Length > 256 || text.Contains("\r") || text.Contains("\n")) return false;
+                string[] parts = text.Split(';');
+                if (parts.Length != 2 || !String.Equals(parts[0].Trim(), "text/html", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                int sep = parts[1].IndexOf('=');
+                if (sep < 0 || !String.Equals(parts[1].Substring(0, sep).Trim(), "profile", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                string profile = parts[1].Substring(sep + 1).Trim();
+                return profile == "mcp-app" || profile == "\"mcp-app\"";
+            }
+
             private bool HasUi(Map capabilities, Map client)
             {
                 var extensions = Get(capabilities, "extensions") as Map;
@@ -138,7 +155,7 @@ namespace LumaPane
                     // Respect an explicit list even when the bridge would otherwise
                     // qualify for the backwards-compatible checks below.
                     var types = app["mimeTypes"] as object[];
-                    return types != null && Array.IndexOf(types, Mime) >= 0;
+                    return types != null && Array.Exists(types, PanelMime);
                 }
                 // Current Codex app-server omits MCP Apps capabilities from
                 // global and thread connections. Restrict this compatibility
@@ -152,7 +169,7 @@ namespace LumaPane
 
             private Map Dispatch(string method, Map args)
             {
-                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.0" };
+                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.1" };
                 var capabilities = new { tools = new { listChanged = false },
                     resources = new { listChanged = false, subscribe = false } };
                 if (method == "initialize")
@@ -222,10 +239,10 @@ namespace LumaPane
             {
                 var definition = new Map {
                     { "name", Open }, { "title", "LumaPane" },
-                    { "description", ui ? "Open the local wallpaper panel. The user chooses and applies changes in the panel."
-                        : "Open the LumaPane desktop picker on this Windows device when the user requests it." },
+                    { "description", ui ? "Open LumaPane inside this client for Wallpaper Engine. The user selects and applies the wallpaper in the panel. Call once with {}."
+                        : "Explain how to open the embedded LumaPane wallpaper panel in the desktop client. This text-only connection cannot display it." },
                     { "inputSchema", new { type = "object", properties = new Map(), additionalProperties = false } },
-                    { "annotations", new { readOnlyHint = ui, destructiveHint = false, idempotentHint = true, openWorldHint = false } }
+                    { "annotations", new { readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false } }
                 };
                 if (ui) definition["_meta"] = new Map {
                     { "ui", new { resourceUri = Uri } },
@@ -309,15 +326,21 @@ namespace LumaPane
             {
                 if (panelHtml == null) panelHtml = RenderPanel();
                 var empty = new string[0];
+                var metadata = new Map {
+                    { "ui", new { prefersBorder = false, csp = new { connectDomains = empty, resourceDomains = empty } } },
+                    { "openai/widgetPrefersBorder", false },
+                    { "openai/widgetDescription", "Choose and control a local Wallpaper Engine background." },
+                    { "openai/widgetCSP", new { connect_domains = empty, resource_domains = empty } }
+                };
+                // Request Codex's expanded app tab for model calls as well as
+                // direct launches. The host determines the final placement.
+                if (host == "codex") metadata["openai/ui"] = new {
+                    availableDisplayModes = new[] { "inline", "fullscreen" }, preferredDisplayMode = "fullscreen"
+                };
                 return new {
                     uri = Uri, mimeType = Mime,
                     text = panelHtml,
-                    _meta = new Map {
-                        { "ui", new { prefersBorder = false, csp = new { connectDomains = empty, resourceDomains = empty } } },
-                        { "openai/widgetPrefersBorder", false },
-                        { "openai/widgetDescription", "Choose and control a local Wallpaper Engine background." },
-                        { "openai/widgetCSP", new { connect_domains = empty, resource_domains = empty } }
-                    }
+                    _meta = metadata
                 };
             }
 
@@ -429,15 +452,16 @@ namespace LumaPane
             {
                 string name = Str(args, "name");
                 var request = ObjectOrEmpty(args, "arguments");
-                bool privateCall = name == View;
                 if (name == Open)
                 {
                     if (request.Count != 0) throw Invalid();
-                    if (ui) return ToolResult(true, "请在 LumaPane 面板中选择壁纸。", null);
-                    // The only public action on a non-UI client is to open the picker.
-                    request = new Map { { "action", "open" }, { "target", host } };
+                    string entry = host == "codex" ?
+                        "在 Codex 本地对话的右侧面板点「＋」→ LumaPane。若没有这个选项，请在安装插件后新建本地对话。" :
+                        "在 Antigravity 桌面 App 的侧面板点「＋」→ LumaPane，或在左栏打开 LumaPane。";
+                    return ToolResult(true, (ui ? "请在 LumaPane 中点「浏览本机壁纸」。若面板没出现，" :
+                        "当前连接只支持文字，未打开窗口。请") + entry, null);
                 }
-                else if (privateCall && ui)
+                else if (name == View && ui)
                 {
                     // A per-process guard against accidental calls from outside the
                     // panel. The local MCP host itself is trusted and can read the HTML.
@@ -472,20 +496,19 @@ namespace LumaPane
                 bool ok = Object.Equals(Get(reply, "ok"), true);
                 // An older resident rejects unknown fields before dispatch. Never
                 // retry an apply or silently drop settings to make it succeed.
-                if (!ok && privateCall && Str(reply, "message") == "无效的插件指令。")
+                if (!ok && Str(reply, "message") == "无效的插件指令。")
                 {
                     if (Array.Exists(RegionKeys, request.ContainsKey))
                         reply = PluginApi.Failure("桌面版未接受新的分区设置。请更新并重启 LumaPane，再重新打开面板。");
                     else if (Array.Exists(SurfaceKeys, key => PluginCatalog.OptionalSurfaceField(key) && request.ContainsKey(key)))
                         reply = PluginApi.Failure("桌面版未接受新的分层设置。请更新并重启 LumaPane，再重新打开面板。");
                 }
-                if (ok && privateCall) ObserveSurface(request, reply);
-                if (privateCall) ObserveBase(request, reply, ok);
-                string text = ok ? (privateCall ? "LumaPane 面板已更新。" : "已请求打开本机壁纸选择器。") :
-                                   "无法完成操作，请在 LumaPane 中查看。";
+                if (ok) ObserveSurface(request, reply);
+                ObserveBase(request, reply, ok);
+                string text = ok ? "LumaPane 面板已更新。" : "无法完成操作，请在 LumaPane 中查看。";
                 // Never place wallpaper names, thumbnails, IDs or error details
                 // in model-visible content or structuredContent.
-                return ToolResult(ok, text, privateCall ? reply : null);
+                return ToolResult(ok, text, reply);
             }
 
             private static Map ToolResult(bool ok, string text, Map panel)

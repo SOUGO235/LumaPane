@@ -4,6 +4,20 @@
 
 <a id="zh-cn"></a>
 
+## 0.2.1 · Windows 私有预览
+
+### 在客户端里打开壁纸库
+
+- 新增 **窗口右上角快捷按钮与贴边滑出面板**：在 **Codex、Antigravity 和 Claude 桌面版** 右上角贴靠原生 Win32 图标按钮（零 DOM 注入、不抢占焦点、支持按住水平拖动并按客户端记忆偏移），点击即在当前窗口右侧弹出快捷壁纸面板，支持搜索、筛选、收藏、双击应用及实时调节不透明度/打底分区/页面分层。可在设置与托盘菜单随时开关。
+- **Codex** 可在桌面伴侣点 **打开全页**，或运行 `LumaPane.exe --open-codex-panel`。想边聊边选壁纸，可在本机新对话中打开右侧 **＋ → LumaPane**，部分版本将它放在 **Plugins** 下。也可输入 `$`，搜索 `lumapane` 并选择 `$lumapane:lumapane` 技能。安装前已打开的对话可能没有新工具。
+- **Antigravity** 新增 `/lumapane` 技能，并将 `open_lumapane` 配置为预先加载。桌面 App 可用侧面板的 **＋** 菜单或 **Plugins → LumaPane** 全页入口。CLI 和 IDE 提供文字提示。
+- **Claude Code** 在输入框上方新增官方 `AbovePrompt` 快捷按钮（点一下直接打开面板，无需输入命令，渲染期间不调用外部进程），并修复了部分旧版桌面内置引擎（包括 2.1.335）无法显示壁纸卡片的问题。旧版可点文字标题选择壁纸，支持图片的版本保留封面。更新后先执行 `/reload-plugins`，再输入 `/lumapane`。新增兼容别名 `/open_lumapane`。
+
+### 连接与调节
+
+- Codex 和 Antigravity 在缺少内嵌界面支持时，调用 `open_lumapane` 默认只返回文字，不再自动弹出独立选择器。仍可手动运行 `LumaPane.exe`。
+- 内嵌面板显示连接状态和 **重新连接** 入口。重连只检查状态，不会重复提交上一次操作。改进拖动滑块后松手时的数值提交。
+
 ## 0.2.0 · Windows 私有预览
 
 ### 三个内置插件
@@ -78,6 +92,20 @@
 页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
 
 <a id="en"></a>
+
+## 0.2.1 · Windows private preview
+
+### Open the library in your client
+
+- Added a **Win32 window-docked quick button and edge-docked slide-out panel** on the top-right titlebar of **Codex, Antigravity and Claude Desktop** (no DOM injection, no focus stealing, horizontally draggable with per-client saved offset). Click once to open the quick picker beside the active window with search, filters, favorites, double-click apply, and live opacity/underlay/layer controls. Toggleable from Settings and the tray menu.
+- **Codex** adds **打开全页** (Open full page) in the companion and the shortcut `LumaPane.exe --open-codex-panel`. To browse beside a chat, start a new local conversation and choose **＋ → LumaPane** in the right panel. Some versions list it under **Plugins**. You can also type `$`, search for `lumapane` and select the `$lumapane:lumapane` skill. Older conversations may lack newly installed tools.
+- **Antigravity** adds the `/lumapane` skill and requests eager loading for `open_lumapane`. In the desktop app, use the side panel’s **＋** menu or open **Plugins → LumaPane** for a full page. The CLI and IDE provide text instructions.
+- **Claude Code** adds an official `AbovePrompt` quick-launch button (opens the panel directly without spawning the binary during render) and fixes missing wallpaper cards in older embedded desktop engines, including 2.1.335. Select a title from the text list on older versions. Engines with image support retain cover previews. After the update, run `/reload-plugins`, then `/lumapane`. The new compatibility alias is `/open_lumapane`.
+
+### Connections and controls
+
+- Without embedded UI support, `open_lumapane` in Codex and Antigravity now returns text by default without launching a separate picker. You can still run `LumaPane.exe` manually.
+- Embedded panels now show connection status and a **重新连接** (Reconnect) option. Reconnecting checks status without resubmitting the previous action. Slider handling now accounts for the final value when you release the control.
 
 ## 0.2.0 · Windows private preview
 

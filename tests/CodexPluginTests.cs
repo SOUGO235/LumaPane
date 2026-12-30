@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -11,6 +12,8 @@ namespace LumaPane.Tests
     internal static class CodexPluginTests
     {
         private const string DisabledEntry = "[plugins.\"lumapane@lumapane-local\"]\nenabled = false\n";
+        private const string Skill = @"skills\lumapane\SKILL.md";
+        private const string Manifest = @".codex-plugin\plugin.json";
 
         private static void Check(bool ok, string label)
         {
@@ -28,6 +31,7 @@ namespace LumaPane.Tests
         private sealed class Fixture
         {
             internal readonly string Home, AppData, Source, Root, Cache, Exe, Package;
+            internal string LegacyCache { get { return Path.Combine(Path.GetDirectoryName(Cache), "0.2.0"); } }
             internal readonly CodexPlugin.Installation Setup;
             internal string MarketRoot, NextFailure;
             internal int Writes;
@@ -49,6 +53,44 @@ namespace LumaPane.Tests
                 Setup = new CodexPlugin.Installation(AppData, Home, Source, Execute);
             }
 
+            internal static void DeleteSkill(string folder)
+            {
+                if (!File.Exists(Path.Combine(folder, Skill))) return;
+                File.Delete(Path.Combine(folder, Skill));
+                Directory.Delete(Path.Combine(folder, @"skills\lumapane"));
+                Directory.Delete(Path.Combine(folder, "skills"));
+            }
+
+            private static void ClearVersion(string folder)
+            {
+                if (!Directory.Exists(folder)) return;
+                DeleteSkill(folder);
+                File.Delete(Path.Combine(folder, ".mcp.json"));
+                File.Delete(Path.Combine(folder, Manifest));
+                Directory.Delete(Path.Combine(folder, ".codex-plugin"));
+                Directory.Delete(folder);
+            }
+
+            internal string RefreshCache()
+            {
+                var manifest = json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(Package,Manifest)));
+                string version = (string)manifest["version"];
+                bool legacy = version == "0.2.0";
+                Check(legacy || version == CodexPlugin.Version, "unexpected cache version");
+                ClearVersion(legacy ? Cache : LegacyCache);
+                string dest = legacy ? LegacyCache : Cache;
+                Directory.CreateDirectory(Path.Combine(dest, ".codex-plugin"));
+                foreach (string name in new[] { Manifest, ".mcp.json" })
+                    File.Copy(Path.Combine(Package, name), Path.Combine(dest, name), true);
+                if (!legacy)
+                {
+                    Check((string)manifest["skills"] == "./skills/", "missing skills declaration");
+                    Directory.CreateDirectory(Path.Combine(dest, @"skills\lumapane"));
+                    File.Copy(Path.Combine(Package, Skill), Path.Combine(dest, Skill), true);
+                }
+                return version;
+            }
+
             internal string Execute(string[] args)
             {
                 Check(args.Length >= 4 && args[0] == "plugin" && args.Last() == "--json", "unexpected CLI command");
@@ -66,7 +108,7 @@ namespace LumaPane.Tests
                     Check(args.SequenceEqual(new[] { "plugin", "list", "--marketplace", CodexPlugin.Market,
                         "--available", "--json" }) && MarketRoot == Root, "unscoped plugin query");
                     // Real CLI state is independent of stale cache contents.
-                    bool installed = Registered && Directory.Exists(Cache);
+                    bool installed = Registered && (Directory.Exists(Cache) || Directory.Exists(LegacyCache));
                     bool enabled = !Disabled && Registered;
                     var entry = new object[] { new { pluginId = CodexPlugin.Id, installed, enabled } };
                     if (DisableDuringUpdate) { Disabled = true; DisableDuringUpdate = false; }
@@ -81,29 +123,23 @@ namespace LumaPane.Tests
                         MarketRoot = Root;
                         return json.Serialize(new { marketplaceName = CodexPlugin.Market, installedRoot = Root });
                     case "marketplace remove":
-                        Check(args[3] == CodexPlugin.Market && !Directory.Exists(Cache), "market removal order");
+                        Check(args[3] == CodexPlugin.Market && !Directory.Exists(Cache) && !Directory.Exists(LegacyCache),
+                            "market removal order");
                         MarketRoot = null;
                         return "{}";
                     case "add":
                         Check(args.Length == 4 && args[2] == CodexPlugin.Id && MarketRoot == Root, "plugin selector");
                         Check(!Disabled, "re-enabled a disabled plugin");
-                        Directory.CreateDirectory(Path.Combine(Cache, ".codex-plugin"));
-                        foreach (string name in new[] { @".codex-plugin\plugin.json", ".mcp.json" })
-                            File.Copy(Path.Combine(Package, name), Path.Combine(Cache, name), true);
+                        string version = RefreshCache();
                         Registered = !SkipRegistration;
                         if (DropMarket) MarketRoot = null;
                         if (ForeignMarketOnAdd) MarketRoot = AppData;
                         if (DisableOnAdd) Disabled = true;
-                        return json.Serialize(new { pluginId = CodexPlugin.Id, version = CodexPlugin.Version });
+                        return json.Serialize(new { pluginId = CodexPlugin.Id, version });
                     case "remove":
                         Check(args[2] == CodexPlugin.Id, "plugin removal");
-                        if (Directory.Exists(Cache))
-                        {
-                            File.Delete(Path.Combine(Cache, ".mcp.json"));
-                            File.Delete(Path.Combine(Cache, @".codex-plugin\plugin.json"));
-                            Directory.Delete(Path.Combine(Cache, ".codex-plugin"));
-                            Directory.Delete(Cache);
-                        }
+                        ClearVersion(Cache);
+                        ClearVersion(LegacyCache);
                         // The CLI also prunes an empty parent after a user
                         // has deleted just the version directory.
                         if (Directory.Exists(Path.GetDirectoryName(Cache))) Directory.Delete(Path.GetDirectoryName(Cache));
@@ -144,6 +180,8 @@ namespace LumaPane.Tests
                 DisabledDuringUpdate(new Fixture(Path.Combine(directory,"g")));
                 CacheOnly(new Fixture(Path.Combine(directory,"h")));
                 VerifyRegistration(new Fixture(Path.Combine(directory,"i")));
+                LegacyMigration(new Fixture(Path.Combine(directory,"j")));
+                LegacyRemoval(new Fixture(Path.Combine(directory,"k")));
             }
             finally
             {
@@ -160,6 +198,7 @@ namespace LumaPane.Tests
             f.Setup.Install();
             Check(f.Setup.State() == "installed", "fresh install");
             Check(File.ReadAllBytes(f.Source).SequenceEqual(File.ReadAllBytes(f.Exe)), "binary copy");
+            CheckSkill(f);
             string conf = File.ReadAllText(Path.Combine(f.Package, ".mcp.json"));
             var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(conf);
             var servers = (Dictionary<string,object>)parsed["mcpServers"];
@@ -186,6 +225,85 @@ namespace LumaPane.Tests
             f.Setup.Remove();
             Check(f.Setup.State() == "missing" && !Directory.Exists(f.Root) && f.MarketRoot == null &&
                 File.Exists(f.Source), "clean uninstall");
+        }
+
+        private static void CheckSkill(Fixture f)
+        {
+            var manifest = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(
+                File.ReadAllText(Path.Combine(f.Package, Manifest)));
+            Check((string)manifest["name"] == "lumapane" && (string)manifest["version"] == CodexPlugin.Version &&
+                (string)manifest["skills"] == "./skills/" && (string)manifest["mcpServers"] == "./.mcp.json",
+                "manifest must register both the bundled skill and the server");
+            foreach (var asset in new[] { Manifest, Skill })
+            {
+                var bytes = File.ReadAllBytes(Path.Combine(f.Package, asset));
+                Check(bytes.SequenceEqual(File.ReadAllBytes(Path.Combine(f.Cache, asset))), "source/cache mismatch");
+                using (var stream = typeof(CodexPlugin).Assembly.GetManifestResourceStream("LumaPane.codex." + Path.GetFileName(asset)))
+                using (var copy = new MemoryStream())
+                {
+                    Check(stream != null, "missing embedded plugin resource");
+                    stream.CopyTo(copy);
+                    Check(copy.ToArray().SequenceEqual(bytes), "installed skill or manifest differs from build");
+                }
+            }
+            string prompt = File.ReadAllText(Path.Combine(f.Package, Skill)).Replace("\r\n", "\n");
+            Check(prompt.StartsWith("---\nname: lumapane\ndescription: ", StringComparison.Ordinal) &&
+                prompt.Contains("$lumapane:lumapane") && prompt.Contains("open_lumapane({})") &&
+                !prompt.Contains("lumapane_view("), "skill must open the public panel without calling private actions");
+        }
+
+        private static string Sha(byte[] bytes)
+        {
+            using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+        }
+
+        // Recreate the original four-file receipt independently of the production serializer.
+        private static void LegacyInstall(Fixture f)
+        {
+            f.Setup.Install();
+            Fixture.DeleteSkill(f.Package);
+            File.WriteAllText(Path.Combine(f.Package, Manifest),
+                "{\"name\":\"lumapane\",\"version\":\"0.2.0\",\"mcpServers\":\"./.mcp.json\"}\n");
+            f.RefreshCache();
+            var paths = new[] { Path.Combine(f.Root, @".agents\plugins\marketplace.json"), Path.Combine(f.Package, Manifest),
+                Path.Combine(f.Package, ".mcp.json"), f.Exe };
+            string prefix = "LumaPane Codex v1\n0.2.0\n" +
+                Sha(Encoding.UTF8.GetBytes((f.Root + "\n" + f.Home).ToUpperInvariant())) + "\n" +
+                String.Join("\n", paths.Select(path => Sha(File.ReadAllBytes(path)))) + "\n";
+            File.WriteAllText(Path.Combine(f.Root, "managed.v1"), prefix + Sha(Encoding.UTF8.GetBytes(prefix)));
+            Check(f.Setup.State() == "outdated" && Directory.Exists(f.LegacyCache), "0.2.0 receipt not recognized");
+        }
+
+        private static void LegacyMigration(Fixture f)
+        {
+            LegacyInstall(f);
+            var old = File.ReadAllBytes(Path.Combine(f.Root, "managed.v1"));
+            f.Disabled = true;
+            Check(f.Setup.State() == "disabled", "disabled 0.2.0 plugin");
+            Refused(f.Setup.Install, "disabled plugin migration");
+            f.Disabled = false;
+            var extra = Path.Combine(f.Package, "skills");
+            Directory.CreateDirectory(extra);
+            f.Conflict("0.2.0 plugin with personal skills");
+            Directory.Delete(extra);
+            f.NextFailure = "add";
+            Refused(f.Setup.Install, "failed migration");
+            Check(f.Setup.State() == "outdated" && Directory.Exists(f.LegacyCache) && !Directory.Exists(f.Cache) &&
+                !Directory.Exists(extra) && File.ReadAllBytes(Path.Combine(f.Root,"managed.v1")).SequenceEqual(old),
+                "migration rollback lost legacy source or cache");
+            f.Setup.Install();
+            Check(f.Setup.State() == "installed" && !Directory.Exists(f.LegacyCache), "upgrade to bundled skill");
+            CheckSkill(f);
+            f.Setup.Remove();
+            Check(f.Setup.State() == "missing", "uninstall after migration");
+        }
+
+        private static void LegacyRemoval(Fixture f)
+        {
+            LegacyInstall(f);
+            f.Setup.Remove();
+            Check(f.Setup.State() == "missing" && !Directory.Exists(f.LegacyCache) && !Directory.Exists(f.Root),
+                "uninstall 0.2.0 without upgrading");
         }
 
         private static void Failure(Fixture f)
@@ -227,7 +345,8 @@ namespace LumaPane.Tests
             foreach (var p in new[] { f.Exe, Path.Combine(f.Root,"managed.v1"),
                 Path.Combine(f.Root,@".agents\plugins\marketplace.json"),
                 Path.Combine(f.Package,@".codex-plugin\plugin.json"),
-                Path.Combine(f.Package,".mcp.json"), Path.Combine(f.Cache,".mcp.json") })
+                Path.Combine(f.Package,".mcp.json"), Path.Combine(f.Cache,".mcp.json"),
+                Path.Combine(f.Package, Skill), Path.Combine(f.Cache, Skill) })
             {
                 byte[] saved = File.ReadAllBytes(p);
                 File.AppendAllText(p,"changed");
@@ -235,7 +354,8 @@ namespace LumaPane.Tests
                 Check(File.ReadAllText(p).EndsWith("changed"),"manual edit removed");
                 File.WriteAllBytes(p,saved);
             }
-            foreach (string folder in new[] {f.Package, f.Root, f.Cache, Path.Combine(f.Cache,".codex-plugin")})
+            foreach (string folder in new[] {f.Package, f.Root, f.Cache, Path.Combine(f.Cache,".codex-plugin"),
+                Path.Combine(f.Package, @"skills\lumapane"), Path.Combine(f.Cache, @"skills\lumapane") })
             {
                 string path = Path.Combine(folder,"keep.txt");
                 File.WriteAllText(path,"personal");

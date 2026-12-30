@@ -40,7 +40,10 @@ try {
         '/resource:clients\claude\.claude-plugin\plugin.json,LumaPane.claude..claude-plugin.plugin.json',
         '/resource:clients\claude\hooks\hooks.json,LumaPane.claude.hooks.hooks.json',
         '/resource:clients\claude\hooks\register.js,LumaPane.claude.hooks.register.js',
-        '/resource:clients\antigravity\plugin.json,LumaPane.antigravity.plugin.json')
+        '/resource:clients\antigravity\plugin.json,LumaPane.antigravity.plugin.json',
+        '/resource:clients\antigravity\skills\lumapane\SKILL.md,LumaPane.antigravity.skills.lumapane.SKILL.md',
+        '/resource:clients\codex\plugins\lumapane\.codex-plugin\plugin.json,LumaPane.codex.plugin.json',
+        '/resource:clients\codex\plugins\lumapane\skills\lumapane\SKILL.md,LumaPane.codex.SKILL.md')
     & $compiler @refs @res "/resource:$out\LumaPane.g.resources,LumaPane.g.resources" /target:winexe /main:LumaPane.Program "/out:$out\LumaPane.exe" 'src\*.cs'
     if ($LASTEXITCODE) { throw 'Application build failed.' }
     Write-Host "Built build\$Platform\LumaPane.exe"

@@ -21,6 +21,7 @@ namespace LumaPane.Tests
                         Check("desktop selection", UiTests.Selection);
                         Check("process identity", TargetTests.Run);
                         Check("overlay geometry", OverlayTests.RunLayout);
+                        Check("dock button and drawer geometry", DockTests.Run);
                         Check("image decoding", PictureTests.Run);
                         Check("Antigravity themes", ThemeTests.Run);
                         Check("engine controls", EngineTests.Run);

@@ -19,6 +19,19 @@ namespace LumaPane
         private static HwndSource receiver;
         private static Shell shell;
         private static bool closing;
+        // This link is fixed. File paths, user prompts and bridge requests
+        // cannot select an application, a command or a different plugin.
+        internal const string CodexPanelLink = "codex://plugins/" + CodexPlugin.Id + "/app/open_lumapane";
+        internal static bool OpenCodexPanel()
+        {
+            try
+            {
+                using (Process.Start(new ProcessStartInfo(CodexPanelLink) { UseShellExecute = true })) { }
+                return true;
+            }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
         internal static bool HasReceiver
         {
             get { return FindWindowEx(new IntPtr(-3), IntPtr.Zero, null, Channel) != IntPtr.Zero; }
@@ -31,6 +44,8 @@ namespace LumaPane
                 return PluginApi.Run(args[1]);
             if (args.Length == 2 && args[0] == "--mcp" && (args[1] == "codex" || args[1] == "antigravity"))
                 return McpServer.Run(args[1]);
+            if (args.Length == 1 && args[0] == "--open-codex-panel")
+                return OpenCodexPanel() ? 0 : 5;
             bool resident = args.Length == 1 && args[0] == "--resident";
             int code = resident ? 0 : Commands.Parse(args);
             if (code < 0) return 2;

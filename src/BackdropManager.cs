@@ -20,6 +20,12 @@ namespace LumaPane
 #endif
         internal int BaseCount { get { return bindings.Values.Count(b => b.Mode == 2 && b.Window.Presented); } }
         internal bool HasBase { get { return bindings.Values.Any(b => b.Mode == 2); } }
+        internal IntPtr OverlayHandle(IntPtr target)
+        {
+            Binding b;
+            return bindings.TryGetValue(target, out b) && b.Window != null && b.Window.Visible
+                ? b.Window.Handle : IntPtr.Zero;
+        }
         internal int BaseFrames { get { return bindings.Values.Sum(b => b.Window.BaseFrames); } }
         internal int EnhancedCount { get { return bindings.Values.Count(b => b.Mode == 1 && b.Window.Presented); } }
         private readonly Dictionary<string, Source> pool = new Dictionary<string, Source>(StringComparer.OrdinalIgnoreCase);

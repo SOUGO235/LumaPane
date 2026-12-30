@@ -1,18 +1,20 @@
 {
   "name": "lumapane",
-  "version": "0.2.0",
-  "description": "Open the local LumaPane wallpaper picker with open_lumapane only when explicitly requested.",
+  "version": "0.2.1",
+  "description": "Type $lumapane in a new Codex conversation and select the skill to open the embedded Wallpaper Engine picker.",
   "author": {
     "name": "LumaPane contributors"
   },
+  "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "LumaPane",
     "category": "Productivity",
     "brandColor": "#3159DA",
-    "shortDescription": "在 Codex 中打开 Wallpaper Engine 壁纸面板",
+    "shortDescription": "输入 $lumapane 并选择技能，打开内置壁纸面板",
     "defaultPrompt": [
-      "请调用 open_lumapane 打开本机壁纸面板。"
+      "$lumapane:lumapane 请调用 open_lumapane 打开内置壁纸面板。",
+      "$lumapane:lumapane Use open_lumapane to open the wallpaper panel in Codex."
     ]
   }
 }

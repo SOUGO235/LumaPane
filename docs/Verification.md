@@ -6,7 +6,10 @@
 
 用一张已下载、能正常播放的内置动态壁纸和一个空白工作区测试。看实际客户端窗口，封面预览只能模拟效果。**想避开已登录会话的调试权限，三端都用原图标正常启动，跳过「分层启动」。** 普通模式无需捕获客户端画面。
 
-- [ ] **接入。** 启动 Wallpaper Engine 和 `LumaPane.exe`，在 **客户端插件** 中安装需要的插件，重启对应客户端。Claude 桌面版的 Code 新会话输入 `/lumapane`，Antigravity 打开 **Plugins → LumaPane**，Codex 新会话请求调用 `open_lumapane`。若弹出本机选择器，说明可在桌面选壁纸，内嵌面板仍待验证。
+- [ ] **接入。** 启动 Wallpaper Engine 和 `LumaPane.exe`，在 **客户端插件** 中安装或更新插件。保存工作，重启对应客户端。升级后核对之前选择的壁纸和不透明度。
+- [ ] **Codex 右栏。** 在本地新会话中从对话右侧的 **＋** 找到 **LumaPane**，确认对话仍然可见。点 **浏览本机壁纸**，翻页、收起，再打开。在新会话里选中 `$lumapane:lumapane` 也能请求打开。另测 **打开全页**，将两种入口分开验收。
+- [ ] **Claude Code。** 在桌面版的本地 **Code** 标签页输入 `/reload-plugins`，再试 `/lumapane` 和 `/open_lumapane`。选择一个标题，确认显示应用按钮。内置引擎 2.1.335 显示文字列表。
+- [ ] **Antigravity。** 在桌面 App 的侧面板点 **＋ → LumaPane**，确认能打开图库。另在新对话试 `/lumapane`。CLI 和 IDE 只显示文字指引。仅有文字回复、桌面伴侣窗口或“已安装”标记均不足以确认内嵌面板可用。
 - [ ] **实际播放。** 在桌面伴侣选一个客户端，取消 **改用静态封面**，选壁纸并点 **应用到…**。普通模式下把 **壁纸不透明度** 从 18% 调到 52%，壁纸应更明显，0% 时隐藏。调回 18%，检查滚动、输入和点击，确认其他客户端与桌面背景未变。
 - [ ] **打底授权（选测，三端）。** 在桌面伴侣点 **壁纸打底**，首次选 **否** 应保持关闭。如同意再开启。授权覆盖该客户端当前及未来的匹配主窗口，整个窗口画面在本机显卡处理，可能出现系统捕获边框。深色主题勾选 **深色界面**。
 - [ ] **分区打底（选测）。** 勾选 **分区调节**，点 **恢复分区预设**。主区、侧栏、顶部栏、输入区应依次为 **20%、56%、38%、54%**。只把主区调到 100%，主区应恢复原底色，侧栏仍可透出壁纸。降至 0% 检查空白处。若边缘错位，展开 **区域边界** 手动对齐。默认左栏宽 24%，右侧顶部高 8%、底部高 18%。
@@ -21,7 +24,10 @@
 
 Test with a downloaded, working animated Wallpaper Engine scene in an empty workspace. Check the actual client window. Cover previews are simulations. **To avoid debugger access to signed-in sessions, launch all three clients from their usual shortcuts and skip 分层启动.** Normal mode requires no client capture.
 
-- [ ] **Connect.** Start Wallpaper Engine and `LumaPane.exe`. Install the plugins you need under **客户端插件** and restart those clients. Enter `/lumapane` in a new Claude Desktop Code session, open **Plugins → LumaPane** in Antigravity, or ask Codex to call `open_lumapane` in a new session. If the desktop picker opens, desktop selection is available. The embedded panel remains unverified.
+- [ ] **Connect.** Start Wallpaper Engine and `LumaPane.exe`. Under **客户端插件**, install or update the plugins you need. Save work and restart those clients. After upgrading, check the existing wallpaper and opacity settings.
+- [ ] **Codex side panel.** In a new local conversation, open **+** on the right and choose **LumaPane**. Verify the conversation stays visible. Select **浏览本机壁纸**, page through the library, collapse it and reopen it. Also try the `$lumapane:lumapane` skill in a new conversation. Test **打开全页** (Open full page) separately.
+- [ ] **Claude Code.** In a local Desktop **Code** tab run `/reload-plugins`. Try both `/lumapane` and `/open_lumapane`. Select a title and check for an Apply button. The bundled 2.1.335 engine shows a text list.
+- [ ] **Antigravity.** In the desktop app's side panel, select **+ → LumaPane** and browse the library. Also try `/lumapane` in a new conversation. The CLI and IDE give text guidance only. A text reply, a companion window or an installation badge alone does not verify the embedded UI.
 - [ ] **Play.** In the companion, choose one client, clear **改用静态封面**, choose a wallpaper and click **应用到…**. In normal mode, raise **壁纸不透明度** from 18% to 52%. The wallpaper should become stronger and disappear at 0%. Return to 18%. Check scrolling, typing and clicking. Other clients and the desktop should be unchanged.
 - [ ] **Grant capture access (optional, all three).** Select **壁纸打底** in the companion. Decline with **否** first and confirm the option stays off. Enable it again only if you consent. Permission covers current and future matching main windows of that app. The local GPU processes the entire window. Windows may show a capture border. For a dark theme, check **深色界面**.
 - [ ] **Test regions (optional).** Check **分区调节**, then click **恢复分区预设**. Expect **20%, 56%, 38% and 54%** for the main area, sidebar, top bar and input area respectively. Set only the main area to 100%. Its original background should return while the sidebar can still show the wallpaper. Try 0% over empty space. Adjust **区域边界** if edges are misaligned. Defaults are a 24% wide left column and top and bottom bands of 8% and 18% on the right.

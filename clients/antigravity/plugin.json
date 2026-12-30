@@ -2,9 +2,9 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lumapane",
   "displayName": "LumaPane",
-  "version": "0.2.0",
-  "description": "在插件面板浏览本机 Wallpaper Engine 壁纸，为 Antigravity 设置动态背景、调整壁纸不透明度或恢复默认。仅适用于 Windows。",
+  "version": "0.2.1",
+  "description": "输入 /lumapane 打开本机 Wallpaper Engine 壁纸面板，手动选择背景和调节不透明度。Open the local wallpaper picker with /lumapane on Windows.",
   "author": { "name": "LumaPane" },
   "keywords": ["wallpaper-engine", "wallpaper", "windows", "appearance"],
-  "suggestedPrompts": ["打开 LumaPane 壁纸选择器"]
+  "suggestedPrompts": ["/lumapane", "打开 LumaPane 壁纸选择器", "Open the LumaPane wallpaper picker"]
 }

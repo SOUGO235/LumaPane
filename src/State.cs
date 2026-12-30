@@ -16,6 +16,9 @@ namespace LumaPane
         private int? strength;
         public int Strength { get { return strength ?? 18; } set { strength = value; } }
         internal void SetDefaultStrength(int fallback) { if (!strength.HasValue) strength = fallback; }
+        private int? dockOffset;
+        public int DockOffset { get { return dockOffset ?? 156; } set { dockOffset = value; } }
+        internal void SetDefaultDockOffset(int fallback) { if (!dockOffset.HasValue) dockOffset = fallback; }
         public string Fit = "cover";
         public bool FocusOnly;
         public bool LightBoost;
@@ -66,6 +69,7 @@ namespace LumaPane
             ToolsOpacity = Math.Min(100, Math.Max(0, ToolsOpacity));
             if (String.IsNullOrWhiteSpace(Project)) Enabled = false;
             Strength = Math.Min(85, Math.Max(0, Strength));
+            DockOffset = Math.Min(640, Math.Max(48, DockOffset));
             PanelOpacity = Math.Min(100, Math.Max(0, PanelOpacity));
             RegionSide = Math.Min(100, Math.Max(0, RegionSide));
             RegionTop = Math.Min(100, Math.Max(0, RegionTop));
@@ -106,9 +110,14 @@ namespace LumaPane
         public bool Paused;
         public bool SleepWhenHidden = true;
         public bool CloseToTray = true;
+        public bool DockButton = true;
 
         private static int DefaultStrength(string id) { return id == "claude" ? 36 : 18; }
-        private static Profile DefaultProfile(string id) { return new Profile { Strength = DefaultStrength(id) }; }
+        private static int DefaultDockOffset(string id) { return id == "antigravity" ? 206 : 156; }
+        private static Profile DefaultProfile(string id)
+        {
+            return new Profile { Strength = DefaultStrength(id), DockOffset = DefaultDockOffset(id) };
+        }
 
         public Preferences()
         {
@@ -122,6 +131,7 @@ namespace LumaPane
             {
                 if (!Profiles.ContainsKey(id) || Profiles[id] == null) Profiles[id] = DefaultProfile(id);
                 Profiles[id].SetDefaultStrength(DefaultStrength(id));
+                Profiles[id].SetDefaultDockOffset(DefaultDockOffset(id));
                 if (id == "terminal") Profiles[id].BaseAllowed = Profiles[id].BaseMode = Profiles[id].FastBase = false;
                 if (id != "antigravity" && id != "codex") Profiles[id].PageOnly = Profiles[id].PageLayer = false;
                 Profiles[id].Normalize();

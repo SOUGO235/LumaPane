@@ -6,9 +6,15 @@
 
 ## 在 Codex 中换壁纸
 
-1. 使用带插件命令的 Windows 版 Codex。打开解压目录中的 `LumaPane.exe`，选择 **客户端插件 → Codex → 安装**，然后重启 Codex。
-2. 在新会话输入“请调用 `open_lumapane` 打开本机壁纸面板。”支持 MCP Apps 的版本可以显示内嵌面板。若只收到文字回复，请查看 Windows 选择器，或直接打开 LumaPane。
-3. 搜索或收藏项目，选择 **Codex** 并应用壁纸。插件也可用于已手动绑定的终端。暂停和恢复会影响桌面伴侣管理的全部背景。客户端可见面板中的搜索词、标题和缩略图。
+1. 使用带插件命令的 Windows 版 Codex。打开解压目录中的 `LumaPane.exe`，选择 **客户端插件 → Codex → 安装**。已有旧版时选择 **更新**。重启 Codex 后新建本地对话，安装前的对话可能没有新工具。
+2. 想边聊边选壁纸，先找右侧面板的 **＋ → LumaPane**。部分版本在 **＋ → Plugins** 下列出插件。也可在新对话输入 `$`，搜索 `lumapane` 并选择 `$lumapane:lumapane` 技能，或直接说“请调用 `open_lumapane` 打开壁纸面板”。具体显示位置由 Codex 决定。
+3. 点 **浏览本机壁纸**，搜索或收藏项目，选择 **Codex** 并应用壁纸。插件也可用于已手动绑定的终端。暂停和恢复会影响桌面伴侣管理的全部背景。客户端可见面板中的搜索词、标题和缩略图。
+
+### 打开全页或恢复连接
+
+要在 Codex 全页浏览，安装并启用插件后，在桌面伴侣的 **客户端插件 → Codex** 一栏点 **打开全页**。也可在解压目录中运行 `.\LumaPane.exe --open-codex-panel`，或按 **Win + R**，粘贴 `codex://plugins/lumapane@lumapane-local/app/open_lumapane` 并回车。这些入口都会请求 Codex 打开插件全页。显示壁纸库无需开启页面分层。
+
+如果只收到文字，请先检查插件是否已启用，再试全页入口。缺少内嵌界面支持时，`open_lumapane` 默认不会自动弹出 Windows 选择器，可手动运行 `LumaPane.exe`。面板中断时点 **重新连接**，它只检查状态，不会重做上一项操作。仍未连接时关闭面板再打开。松开滑块时，面板会提交尚未发送的最后一个数值。
 
 ### 两种显示方式
 
@@ -20,7 +26,7 @@
 
 ### 安装内容与移除
 
-[安装器](../../src/CodexPlugin.cs)验证桌面版自带的 `codex.exe` 签名，通过它注册 `lumapane@lumapane-local`。本机市场位于 `%LOCALAPPDATA%\LumaPane\codex-market`。本目录的[市场清单](.agents/plugins/marketplace.json)、[插件清单](plugins/lumapane/.codex-plugin/plugin.json)和 [MCP 模板](plugins/lumapane/.mcp.json.in)供审阅。安装时另写 `bin\LumaPane.exe` 独立副本、指向该副本的配置和 `managed.v1` 校验记录。插件以 `--mcp codex` 通过标准输入输出通信。请保留本机市场目录。
+[安装器](../../src/CodexPlugin.cs)验证桌面版自带的 `codex.exe` 签名，通过它注册 `lumapane@lumapane-local`。本机市场位于 `%LOCALAPPDATA%\LumaPane\codex-market`。本目录提供[市场清单](.agents/plugins/marketplace.json)、[插件清单](plugins/lumapane/.codex-plugin/plugin.json)、[`$lumapane:lumapane` 技能](plugins/lumapane/skills/lumapane/SKILL.md)和 [MCP 模板](plugins/lumapane/.mcp.json.in)。安装时另写 `bin\LumaPane.exe` 独立副本、指向该副本的配置和 `managed.v1` 校验记录。插件以 `--mcp codex` 通过标准输入输出通信。请保留本机市场目录。
 
 Codex CLI 管理 `CODEX_HOME` 下的配置和缓存，默认目录为 `%USERPROFILE%\.codex`。安装器会检查 `config.toml` 中的同名记录。更新或卸载时，请沿用相同的 `CODEX_HOME`，退出 Codex 和托盘里的 LumaPane，再从解压目录打开 **客户端插件**。卸载时 CLI 移除插件和本机市场，LumaPane 清理核对过的受管文件，保留壁纸选择。若文件被占用或改动，先关闭相关进程并备份修改。
 
@@ -30,9 +36,15 @@ Codex CLI 管理 `CODEX_HOME` 下的配置和缓存，默认目录为 `%USERPROF
 
 ## Change the wallpaper in Codex
 
-1. Use Codex for Windows with a bundled CLI that supports plugin commands. Open the extracted `LumaPane.exe`, select **客户端插件 → Codex → 安装** (Client plugins → Codex → Install), then restart Codex.
-2. In a new session, ask “Call `open_lumapane` to open the local wallpaper picker.” Versions with MCP Apps support can display an embedded panel. If you only get a text reply, look for the Windows picker or open LumaPane directly.
-3. Search or favorite a project, select **Codex** and apply the wallpaper. The panel also supports a manually bound terminal. Pause and resume affect every background managed by the desktop app. The host can see panel searches, titles and thumbnails.
+1. Use Codex for Windows with a bundled CLI that supports plugin commands. Open the extracted `LumaPane.exe` and select **客户端插件 → Codex → 安装** (Client plugins → Codex → Install) or **更新** (Update). Restart Codex and start a new local conversation. Earlier conversations may lack newly installed tools.
+2. To browse beside a chat, look for **＋ → LumaPane** in the right panel. Some versions list plugins under **＋ → Plugins**. You can also type `$` in the new conversation, search for `lumapane` and select the `$lumapane:lumapane` skill. Alternatively, ask “Call `open_lumapane` to open the wallpaper panel.” Codex controls where the panel appears.
+3. Select **浏览本机壁纸** (Browse local wallpapers), search or favorite a project, select **Codex** and apply the wallpaper. The panel also supports a manually bound terminal. Pause and resume affect every background managed by the desktop app. The host can see panel searches, titles and thumbnails.
+
+### Open the full page or reconnect
+
+With the plugin installed and enabled, choose **客户端插件 → Codex → 打开全页** (Client plugins → Codex → Open full page) in the companion. You can also run `.\LumaPane.exe --open-codex-panel` from the extracted folder. Alternatively, press **Win + R**, paste `codex://plugins/lumapane@lumapane-local/app/open_lumapane` and press Enter. All three methods ask Codex to open the plugin’s full page. Browsing the library works independently of page layers.
+
+If you only get a text reply, check that the plugin is enabled and try the full page. Without embedded UI support, `open_lumapane` leaves the Windows picker closed by default. You can open `LumaPane.exe` manually. If the panel disconnects, select **重新连接** (Reconnect). This checks the current state without repeating the previous action. If needed, close and reopen the panel. When you release a slider, the panel submits the final value if it is still pending.
 
 ### Display options
 
@@ -44,7 +56,7 @@ Page layers use an anonymous debugging pipe to add temporary styles and send wal
 
 ### Installation and removal
 
-The [installer](../../src/CodexPlugin.cs) verifies the signature of the bundled `codex.exe` and uses it to register `lumapane@lumapane-local`. The local marketplace lives in `%LOCALAPPDATA%\LumaPane\codex-market`. This source folder contains a [marketplace manifest](.agents/plugins/marketplace.json), [plugin manifest](plugins/lumapane/.codex-plugin/plugin.json) and [MCP template](plugins/lumapane/.mcp.json.in) for review. Installation adds a separate `bin\LumaPane.exe`, configuration pointing to that copy and a `managed.v1` verification record. The plugin runs with `--mcp codex` over standard input and output. Keep the local marketplace directory in place.
+The [installer](../../src/CodexPlugin.cs) verifies the signature of the bundled `codex.exe` and uses it to register `lumapane@lumapane-local`. The local marketplace lives in `%LOCALAPPDATA%\LumaPane\codex-market`. This source folder contains a [marketplace manifest](.agents/plugins/marketplace.json), [plugin manifest](plugins/lumapane/.codex-plugin/plugin.json), [`$lumapane:lumapane` skill](plugins/lumapane/skills/lumapane/SKILL.md) and [MCP template](plugins/lumapane/.mcp.json.in). Installation adds a separate `bin\LumaPane.exe`, configuration pointing to that copy and a `managed.v1` verification record. The plugin runs with `--mcp codex` over standard input and output. Keep the local marketplace directory in place.
 
 The Codex CLI manages settings and cache in `CODEX_HOME`, which defaults to `%USERPROFILE%\.codex`. The installer checks `config.toml` for conflicting registrations. To update or remove the plugin, keep the same `CODEX_HOME`, quit Codex and the LumaPane tray app, then open **客户端插件** in the extracted app. On removal the CLI unregisters the plugin and marketplace. LumaPane removes verified managed files and keeps wallpaper choices. If files are busy or modified, close the relevant processes and back up your edits.
 

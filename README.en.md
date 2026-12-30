@@ -1,6 +1,6 @@
 # LumaPane
 
-**0.2.0 private preview · Windows 10 / 11 x64**
+**0.2.1 private preview · Windows 10 / 11 x64**
 
 [简体中文](README.md) · [English guide](docs/Guide.en.md) · [中文指南](docs/使用指南.md) · [First-run checklist](docs/Verification.md#english) · [Security and privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
@@ -8,22 +8,30 @@ Choose a wallpaper from your local Wallpaper Engine library inside **Claude Code
 
 The Windows companion includes three plugins. [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html) plays live projects in separate windows. **Codex and Antigravity** can use experimental **page layers** to place wallpaper below text inside the main page. **Claude Desktop** and both other clients support three compatibility modes. Mouse and keyboard input still goes to the client. Client binaries and your Windows desktop wallpaper stay unchanged.
 
+## Open the panel in your client
+
+| Client | Start here | Other options |
+| --- | --- | --- |
+| **Codex** | In a new local chat, open the new tab menu on the right and select **+ → LumaPane**. Some versions show **+ → Plugins → LumaPane**. | In a new chat, type `$`, search for `lumapane`, select `$lumapane:lumapane` and send. You can also ask Codex to call `open_lumapane`. For a full page, choose **Open plugin** on the plugin details page. |
+| **Antigravity** | In the desktop app, select **+ → LumaPane** in the side panel or **Plugins → LumaPane** in the left sidebar for a full page. | Enter `/lumapane` to invoke the skill in a desktop chat. The CLI and IDE return text and cannot display the [interactive panel](https://antigravity.google/docs/mcp-apps/). |
+| **Claude Code** | Enter `/lumapane` in the **Code** tab of Claude Desktop or a local Claude Code terminal, or click the **`LumaPane 壁纸`** button above the prompt (`AbovePrompt`). In an existing session, run `/reload-plugins` first. The alias `/open_lumapane` also works. | Embedded Claude Code 2.1.335 uses a text list. Image-capable builds from 2.1.337 can show covers. Use number keys in the terminal. See [Claude Code Mods](https://code.claude.com/docs/en/plugins/mods/overview). |
+
+**Window quick button (enabled by default).** While the desktop companion is running, a lightweight Win32 icon button docks to the top-right titlebar of **Codex, Antigravity and Claude Desktop** (no DOM injection, no focus stealing, no debugging interface). Click once to open the edge-docked slide-out wallpaper panel for that window. Drag horizontally to reposition (saved per client). Toggle it from the button's context menu, the tray menu, or **播放与窗口** in settings.
+
+**To keep your Codex chat in view, use the + on the right.** A [thread tab](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#thread-entrypoint) and a full page are separate entry points. If an older chat lacks the tool, LumaPane cannot add it to that chat. Start a new local chat.
+
+For a full page, select **客户端插件 → Codex → 打开全页** in the companion or press **Win + R**, paste `codex://plugins/lumapane@lumapane-local/app/open_lumapane` and press Enter. You can also run `.\LumaPane.exe --open-codex-panel` from the extracted folder.
+
+If Codex or Antigravity returns only text, no separate picker opens automatically. Check that the plugin is enabled. In Antigravity, try restarting the plugin's MCP server. Follow the [client-specific steps](docs/Guide.en.md) or open `LumaPane.exe` manually. The companion also works without plugins.
+
 ## Get started
 
-> **This preview is unsigned.** Download the ZIP and its `.sha256` file. In the download folder, run `Get-FileHash .\LumaPane-0.2.0-win-x64.zip -Algorithm SHA256`. Check the hash against the digest and confirm that you trust the source.
+> **This preview is unsigned.** Download the ZIP and its `.sha256` file. In the download folder, run `Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256`. Check the hash against the digest and confirm that you trust the source.
 
 1. Install .NET Framework 4.8 and the Steam edition of Wallpaper Engine. Start the engine and make sure your downloaded wallpaper plays.
-2. Download `LumaPane-0.2.0-win-x64.zip` from [Releases](https://github.com/SOUGO235/LumaPane/releases). Access to the private repository is required. Extract the entire archive and run `LumaPane.exe`.
-3. Open **客户端插件** (Client plugins). Select **一键接入三端** (Connect all three) or **安装** (Install) next to a single client. Confirm and check each result. Restart the client normally for compatibility modes. For page layers, launch it from the companion as described below.
-4. Open a panel using the table below. Pick a wallpaper and apply it. On first use, normal mode defaults to **36%** wallpaper opacity for Claude Desktop and **18%** for Antigravity, Codex and the terminal. Updates preserve the opacity you set.
-
-| Client | Open the picker | What to expect |
-| --- | --- | --- |
-| **Claude Code** | Enter `/lumapane` in a new local Claude Code terminal session or the **Code** tab in Claude Desktop. | Click a card in the [Mod panel](https://code.claude.com/docs/en/plugins/mods/overview) or use number keys in the terminal. Check the target and select **应用动态壁纸** (Apply live wallpaper). |
-| **Antigravity** | Open **Plugins → LumaPane** in the desktop app's left sidebar for a full page, or use the side panel's **+** menu. | Select **浏览本机壁纸** (Browse local wallpapers) in the [MCP App](https://antigravity.google/docs/mcp-apps/). CLI and IDE support varies. |
-| **Codex** | In a new local session, ask “Call `open_lumapane` to open my local wallpaper picker.” | Installation requires the CLI bundled with Codex Desktop. Clients that expose [plugin entry points](https://developers.openai.com/plugins/build/extensions) may also offer a sidebar shortcut. |
-
-Panel availability depends on the client version and permissions. If a plugin shows **已停用** (Disabled), enable it in the client first. If Codex or Antigravity returns only text, look for a local picker window. You can also run `LumaPane.exe` directly without installing any plugins.
+2. Download `LumaPane-0.2.1-win-x64.zip` from [Releases](https://github.com/SOUGO235/LumaPane/releases). Access to the private repository is required. Extract the entire archive and run `LumaPane.exe`.
+3. Open **客户端插件** (Client plugins). Select **一键接入三端** (Connect all three) or **安装** (Install) next to a single client. Confirm and check each result. Codex installation requires the CLI bundled with its desktop app. Restart the client normally for compatibility modes. For page layers, launch it from the companion as described below.
+4. Open the panel as shown above. In Codex or Antigravity, choose **浏览本机壁纸** (Browse local wallpapers), pick a wallpaper and apply it. In Claude Code, check the target and select **应用动态壁纸** (Apply live wallpaper). On first use, normal mode defaults to **36%** wallpaper opacity for Claude Desktop and **18%** for Antigravity, Codex and the terminal. Updates preserve your settings.
 
 ## Page layers for Codex and Antigravity
 
@@ -111,6 +119,7 @@ Run these commands from the extracted folder. Valid targets are `claude`, `antig
 | Command | Effect |
 | --- | --- |
 | `.\LumaPane.exe` | Open the companion. |
+| `.\LumaPane.exe --open-codex-panel` | Request the full LumaPane page in Codex. For a tab beside the chat, use the **+** on the right. |
 | `.\LumaPane.exe --app codex` | Open the picker with this target selected. Choose and apply a wallpaper in the UI. |
 | `.\LumaPane.exe --pause` / `--resume` | Pause or resume all backgrounds. |
 | `.\LumaPane.exe --clear codex` / `--clear all` | Clear one or all selections while keeping the wallpaper files. |
@@ -150,7 +159,7 @@ After the x64 build, package the companion and verify its file list, checksums a
 
 ```powershell
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.0-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.1-win-x64.zip -SourceRoot .
 ```
 
 ## Acknowledgments and font

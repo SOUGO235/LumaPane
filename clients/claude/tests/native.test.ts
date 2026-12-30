@@ -33,12 +33,13 @@ function reply(data: unknown) {
 }
 
 test('register only at startup, query only on /lumapane, Desktop cards and full controls', async ($, on) => {
-  let command = '', pane = '', closed = '', favorite = false, enabled = false, paused = false
+  let pane = '', closed = '', favorite = false, enabled = false, paused = false
+  const commands: string[] = []
   const requests: any[] = []
   const launches: any[] = []
   on('session.start', () => ({ cwd: '/test' }))
   on('session.surfaces', () => ({ value: ['desktop'] }))
-  on('command.register', ($, e) => { command = e.name; return { value: undefined } })
+  on('command.register', ($, e) => { commands.push(e.name); return { value: undefined } })
   on('ui.open', ($, e) => { pane = e.title; return { value: { isPlaced: true } } })
   on('ui.close', ($, e) => { closed = e.id; return { value: undefined } })
   on('process.run', ($, e) => {
@@ -55,7 +56,7 @@ test('register only at startup, query only on /lumapane, Desktop cards and full 
   })
 
   await $.session.start({ cwd: '/test', surface: null, isInteractive: false })
-  expect(command).toBe('lumapane')
+  expect(commands).toEqual(['lumapane', 'open_lumapane'])
   expect(requests).toEqual([])
   const result = await $.command.run({ command: 'lumapane', args: '' })
   expect(result.text).toBeUndefined()
@@ -63,13 +64,16 @@ test('register only at startup, query only on /lumapane, Desktop cards and full 
   expect(pane).toBe('LumaPane')
   expect(requests).toEqual([{ action: 'library', target: 'claude', query: '', page: 0, count: 6, kind: 'all' }])
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Image' })).toBeDefined()
+  const compact = !!(await ui.find({ type: 'Text', text: /文字列表/ }))
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(compact ? 0 : 1)
+  if (compact) expect((await ui.find({ key: 'pick-1' }))?.text.includes(ITEM.title)).toBe(true)
   expect(await ui.find({ key: 'apply' })).toBeUndefined()
   const query = '山间 "云" & | $(test) 😀'
   await ui.input({ key: 'search', text: query })
   await ui.select({ key: 'kind', value: 'scene' })
   await ui.press({ key: 'next' })
-  expect(requests[3]).toEqual({ action: 'library', target: 'claude', query, page: 1, count: 6, kind: 'scene' })
+  const thumbnails = compact ? { thumbnails: false } : {}
+  expect(requests[3]).toEqual({ action: 'library', target: 'claude', query, page: 1, count: 6, kind: 'scene', ...thumbnails })
   await ui.press({ key: 'prev' })
   await ui.press({ key: 'pick-1' })
   await ui.input({ key: 'strength', text: '32' })
@@ -78,7 +82,7 @@ test('register only at startup, query only on /lumapane, Desktop cards and full 
   await ui.press({ key: 'focus' })
   await ui.press({ key: 'favorite' })
   expect(requests[5]).toEqual({ action: 'favorite', target: 'claude', id: ID })
-  expect(requests[6]).toEqual({ action: 'library', target: 'claude', query, page: 0, count: 6, kind: 'scene' })
+  expect(requests[6]).toEqual({ action: 'library', target: 'claude', query, page: 0, count: 6, kind: 'scene', ...thumbnails })
   await ui.press({ key: 'apply' })
   expect(requests[7]).toEqual({
     action: 'apply', target: 'claude', id: ID,
@@ -165,6 +169,16 @@ test('desktop renders the local brand PNG independently of covers and target sel
   await $.command.run({ command: 'lumapane', args: '' })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const images = await ui.findAll({ type: 'Image' })
+  if (await ui.find({ type: 'Text', text: /文字列表/ })) {
+    expect(images.length).toBe(0)
+    await ui.select({ key: 'target', value: 'terminal' })
+    expect(requests[1]).toEqual({ action: 'library', target: 'terminal', query: '', page: 0, count: 6,
+      kind: 'all', thumbnails: false })
+    await ui.press({ key: 'pick-1' })
+    expect(await ui.find({ key: 'apply' })).toBeDefined()
+    await ui.unmount()
+    return
+  }
   expect(images.length).toBe(2)
   expect(images[0].props.alt).toBe('Claude')
   expect(images[0].props.source).toEqual({ png: BRAND })
@@ -271,8 +285,13 @@ test('six desktop cards, missing cover, removing the last favorite and an empty 
   })
   await $.command.run({ command: 'lumapane', args: '' })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.findAll({ type: 'Image' })).length).toBe(5)
-  expect(await ui.find({ type: 'Text', text: '暂无封面' })).toBeDefined()
+  if (await ui.find({ type: 'Text', text: /文字列表/ })) {
+    expect((await ui.findAll({ type: 'Image' })).length).toBe(0)
+    expect((await ui.find({ key: 'pick-1' }))?.text.includes('壁纸 0')).toBe(true)
+  } else {
+    expect((await ui.findAll({ type: 'Image' })).length).toBe(5)
+    expect(await ui.find({ type: 'Text', text: '暂无封面' })).toBeDefined()
+  }
   expect(await ui.find({ key: 'pick-6' })).toBeDefined()
   await ui.select({ key: 'kind', value: 'star' })
   await ui.press({ key: 'pick-1' })
@@ -288,12 +307,45 @@ test('an unplaced panel and an unrelated pane never query local data', async ($,
   on('session.surfaces', () => ({ value: ['terminal'] }))
   on('ui.open', () => ({ value: { isPlaced: false, reason: 'narrow' } }))
   on('process.run', () => { runs++; return reply(PAGE) })
-  await $.command.run({ command: 'lumapane', args: '' })
+  const replyText = await $.command.run({ command: 'lumapane', args: '' })
+  expect(replyText.text.includes('加宽窗口')).toBe(true)
+  expect(replyText.text.includes('/lumapane')).toBe(true)
   expect(runs).toBe(0)
   const ui = await $.ui.mount({ ...PANE, requestId: 'other-pane', surface: 'terminal' })
   expect(await ui.find({ key: 'search' })).toBeUndefined()
   expect(runs).toBe(0)
   await ui.unmount()
+})
+
+test('the alternate command opens the same panel and never launches the desktop companion', async ($, on) => {
+  const requests: any[] = []
+  on('session.start', () => ({ cwd: '/test' }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('command.register', () => ({ value: undefined }))
+  on('ui.open', ($, e) => {
+    expect(e.id).toBe('lumapane')
+    return { value: { isPlaced: true } }
+  })
+  on('process.run', ($, e) => { requests.push(JSON.parse(e.init.stdin)); return reply(PAGE) })
+  await $.session.start({ cwd: '/test', surface: null, isInteractive: false })
+  const answer = await $.command.run({ command: 'open_lumapane', args: '' })
+  expect(answer.text).toBeUndefined()
+  expect(requests.map(r => r.action)).toEqual(['library'])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'pick-1' })
+  expect(await ui.find({ key: 'apply' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('pane placement failure gives actionable instructions and starts no process', async ($, on) => {
+  let runs = 0
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => { throw new Error('private diagnostic') })
+  on('process.run', () => { runs++; return reply(PAGE) })
+  const answer = await $.command.run({ command: 'lumapane', args: '' })
+  expect(answer.text.includes('/reload-plugins')).toBe(true)
+  expect(answer.text.includes('private diagnostic')).toBe(false)
+  expect(runs).toBe(0)
 })
 
 test('current desktop project updates only opacity, does not resume or switch wallpapers', async ($, on) => {
@@ -1006,4 +1058,27 @@ test('partial, invalid, disabled or revoked region settings never escape into a 
     action: 'apply', target: 'claude', id: ID, strength: 18, lightBoost: false, still: false, fit: 'cover', focusOnly: false
   })
   await ui.unmount()
+})
+
+test('AbovePrompt quick button opens panel without running LumaPane during startup or render', async ($, on) => {
+  let runs = 0
+  let opened = ''
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', ($, e) => { opened = e.id; return { value: { isPlaced: true } } })
+  on('process.run', ($, e) => {
+    runs++
+    const req = JSON.parse(e.init.stdin)
+    return req.action === 'library' ? reply(PAGE) : reply(STATUS)
+  })
+  const bar = await $.ui.mount({
+    plugin: 'lumapane', component: 'AbovePrompt', requestId: 'lumapane',
+    surface: 'desktop', viewport: { columns: 100, rows: 30 }, props: {}
+  })
+  expect(runs).toBe(0)
+  const trigger = await bar.find({ key: 'lumapane-open' })
+  expect(trigger).toBeDefined()
+  await bar.press({ key: 'lumapane-open' })
+  expect(opened).toBe('lumapane')
+  expect(runs).toBe(1)
+  await bar.unmount()
 })

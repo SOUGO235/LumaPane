@@ -63,6 +63,7 @@ namespace LumaPane
             Btn("Export").Click += (s, e) => ExportTheme();
             Box("SaveEnergy").IsChecked = settings.SleepWhenHidden;
             Box("Tray").IsChecked = settings.CloseToTray;
+            Box("DockButton").IsChecked = settings.DockButton;
             Box("SaveEnergy").Click += (s, e) =>
             {
                 settings.SleepWhenHidden = Box("SaveEnergy").IsChecked == true;
@@ -70,6 +71,7 @@ namespace LumaPane
                 Changed();
             };
             Box("Tray").Click += (s, e) => { settings.CloseToTray = Box("Tray").IsChecked == true; Changed(); };
+            Box("DockButton").Click += (s, e) => SetDockButton(Box("DockButton").IsChecked == true);
             foreach (var width in new[] { 1280, 1920, 2560 })
             {
                 var b = new Button { Content = (width * 9 / 16) + "p", Style = StyleOf("Segment") };
@@ -200,7 +202,7 @@ namespace LumaPane
                 if (!remove || disabled) all = false;
                 if (state == "missing" || state == "outdated") available = true;
                 string caption = app == "claude" ? "Code 标签页或终端输入 /lumapane" :
-                    app == "codex" ? "在新会话调用 open_lumapane" : "在 Plugins 中打开 LumaPane";
+                    app == "codex" ? "本地对话右栏 ＋ → LumaPane" : "桌面侧栏 ＋ → LumaPane 或 /lumapane";
                 var row = new DockPanel { Margin = new Thickness(0, 16, 0, 2) };
                 var button = new Button
                 {
@@ -215,6 +217,22 @@ namespace LumaPane
                 button.Click += (s, e) => ChangePlugin(app, remove);
                 DockPanel.SetDock(button, Dock.Right);
                 row.Children.Add(button);
+                if (app == "codex" && state == "installed")
+                {
+                    var launch = new Button {
+                        Content = "打开全页", Style = StyleOf("Ghost"), IsEnabled = ready && !isolated,
+                        Margin = new Thickness(0, 0, 8, 0), ToolTip = "在 Codex 内打开 LumaPane 全页"
+                    };
+                    AutomationProperties.SetName(launch, "在 Codex 内打开 LumaPane 全页");
+                    launch.Click += (s, e) => {
+                        if (!isolated && !pluginBusy && !checkingPlugins)
+                            Text("PluginResult").Text = Program.OpenCodexPanel() ?
+                                "已请求在 Codex 内打开全页。要并排看对话和壁纸，请点本地对话右栏的「＋」→ LumaPane。" :
+                                "无法唤起 Codex。请在 Codex 插件列表中检查 LumaPane 是否启用。";
+                    };
+                    DockPanel.SetDock(launch, Dock.Right);
+                    row.Children.Add(launch);
+                }
                 if (state == "outdated")
                 {
                     var drop = new Button { Content = "卸载", Style = StyleOf("Ghost"), IsEnabled = ready,

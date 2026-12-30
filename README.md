@@ -1,6 +1,6 @@
 # LumaPane
 
-**0.2.0 私有预览 · Windows 10 / 11 x64**
+**0.2.1 私有预览 · Windows 10 / 11 x64**
 
 [English README](README.en.md) · [中文指南](docs/使用指南.md) · [English guide](docs/Guide.en.md) · [首次验收](docs/Verification.md#中文) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
@@ -8,22 +8,30 @@
 
 三个插件都内置在 Windows 桌面伴侣里。[Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html) 在独立窗口中播放动态项目。**Codex 和 Antigravity** 可选实验性的 **页面分层**，将壁纸放进主页面的文字下方。**Claude 桌面版** 和另外两端都可使用三种兼容模式。鼠标和键盘仍由原应用接收，客户端程序文件和 Windows 桌面壁纸保持原样。
 
+## 在客户端里打开面板
+
+| 客户端 | 首选入口 | 其他打开方式 |
+| --- | --- | --- |
+| **Codex** | 在本机新会话里，点对话右侧的新建标签 **＋ → LumaPane**。部分版本放在 **＋ → Plugins → LumaPane**。 | 在新会话输入 `$`，搜索 `lumapane`，选中 `$lumapane:lumapane` 并发送，或请求调用 `open_lumapane`。要看全页，在插件详情页点 **打开插件**。 |
+| **Antigravity** | 在桌面 App 的侧面板点 **＋ → LumaPane**，或从左栏 **Plugins → LumaPane** 打开全页。 | 在桌面会话输入 `/lumapane` 调用技能。CLI 和 IDE 只返回文字，不加载[交互面板](https://antigravity.google/docs/mcp-apps/)。 |
+| **Claude Code** | 在 Claude 桌面版的 **Code** 标签页或本机 Claude Code 终端输入 `/lumapane`，或直接点输入框上方的 **`LumaPane 壁纸`** 快捷按钮。已打开的会话可先运行 `/reload-plugins`。兼容别名为 `/open_lumapane`。 | 内置 Claude Code 2.1.335 用文字列表，支持图片的 2.1.337 及更新版本可显示封面。终端用数字键选择。[Mod 说明](https://code.claude.com/docs/en/plugins/mods/overview) |
+
+**三端窗口快捷按钮（默认开启）。** 桌面伴侣运行期间，会在 **Codex、Antigravity 和 Claude 桌面版** 的右上角贴靠一个 Win32 图标按钮（零 DOM 注入、不抢占焦点、不开放调试接口）。点击一下直接在当前窗口右侧滑出快捷壁纸面板，按住可水平拖动位置并自动记忆；右键按钮或打开 **客户端插件 → 播放与窗口**（以及系统托盘菜单）可随时隐藏或重新开启。
+
+**想让面板与 Codex 当前对话并排显示，请点对话右侧的 ＋。** [会话标签](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#thread-entrypoint)与全页入口相互独立。如果旧会话没有加载该工具，请新建本机会话。LumaPane 无法把工具添加到旧会话中。
+
+要打开全页，可在桌面伴侣选 **客户端插件 → Codex → 打开全页**，或在 Windows 按 **Win + R**，粘贴 `codex://plugins/lumapane@lumapane-local/app/open_lumapane` 并回车。也可从解压目录运行 `.\LumaPane.exe --open-codex-panel`。
+
+只有文字回复时，Codex 和 Antigravity 不会自动弹出独立选择器。请检查插件是否已启用。Antigravity 可尝试重启对应的 MCP 服务。[按客户端排查](docs/使用指南.md)或手动运行 `LumaPane.exe`。桌面伴侣可独立使用。
+
 ## 第一次使用
 
-> **此预览版没有代码签名。** 下载 ZIP 和同名 `.sha256` 文件，在下载目录运行 `Get-FileHash .\LumaPane-0.2.0-win-x64.zip -Algorithm SHA256`，核对结果与校验文件中的摘要一致，并确认来源可信。
+> **此预览版没有代码签名。** 下载 ZIP 和同名 `.sha256` 文件，在下载目录运行 `Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256`，核对结果与校验文件中的摘要一致，并确认来源可信。
 
 1. 准备好 .NET Framework 4.8 和 Steam 版 Wallpaper Engine。启动引擎，确认要用的壁纸已下载并能正常播放。
-2. 从 [私有仓库的 Releases](https://github.com/SOUGO235/LumaPane/releases) 获取 `LumaPane-0.2.0-win-x64.zip`，完整解压后运行 `LumaPane.exe`。需要仓库访问权限。
-3. 点 **客户端插件 → 一键接入三端**，或在需要的客户端旁点 **安装**。确认后检查每一行的结果。使用兼容模式时正常重启客户端。要试页面分层，请按下文从桌面伴侣启动。
-4. 按下表打开面板，选一张壁纸并应用。首次使用普通模式时，Claude 桌面版的壁纸不透明度默认为 **36%**，Antigravity、Codex 和终端默认为 **18%**。更新会保留你已设置的不透明度。
-
-| 客户端 | 在哪里打开 | 使用提示 |
-| --- | --- | --- |
-| **Claude Code** | 在 Claude 桌面版的 **Code** 标签页或本机 Claude Code 终端的新会话输入 `/lumapane` | [Mod 面板](https://code.claude.com/docs/en/plugins/mods/overview)可点选卡片，终端用数字键选择。确认目标后点 **应用动态壁纸**。 |
-| **Antigravity** | 在桌面 App 左侧 **Plugins → LumaPane** 打开全页，或从侧面板 **＋** 菜单打开 | 在 [MCP App](https://antigravity.google/docs/mcp-apps/) 中点 **浏览本机壁纸**。CLI 和 IDE 的显示能力与桌面 App 有别。 |
-| **Codex** | 在本机新会话输入“请调用 `open_lumapane` 打开本机壁纸面板。” | 需要桌面版自带的 CLI 来安装插件。支持[插件界面入口](https://developers.openai.com/plugins/build/extensions)的版本也可从侧栏进入。 |
-
-面板显示取决于客户端版本和权限。若插件标记为 **已停用**，先在对应客户端启用。Codex 或 Antigravity 仅返回文字时，检查是否已弹出本机选择器。也可直接打开 `LumaPane.exe`，无需安装任何客户端插件。
+2. 从 [私有仓库的 Releases](https://github.com/SOUGO235/LumaPane/releases) 获取 `LumaPane-0.2.1-win-x64.zip`，完整解压后运行 `LumaPane.exe`。需要仓库访问权限。
+3. 点 **客户端插件 → 一键接入三端**，或在需要的客户端旁点 **安装**。确认后检查每一行的结果。Codex 安装需要桌面版自带的 CLI。使用兼容模式时正常重启客户端。要试页面分层，请按下文从桌面伴侣启动。
+4. 按上表打开面板，在 Codex 或 Antigravity 中点 **浏览本机壁纸**，选图并应用。Claude Code 请核对目标后点 **应用动态壁纸**。普通模式首次使用时，Claude 桌面版的壁纸不透明度为 **36%**，Antigravity、Codex 和终端为 **18%**。更新会保留已设置的不透明度。
 
 ## 页面分层 · Codex 与 Antigravity
 
@@ -111,6 +119,7 @@
 | 命令 | 作用 |
 | --- | --- |
 | `.\LumaPane.exe` | 打开桌面伴侣 |
+| `.\LumaPane.exe --open-codex-panel` | 请求在 Codex 客户端打开 LumaPane 全页。要与对话并排显示，请用对话右侧的 **＋**。 |
 | `.\LumaPane.exe --app codex` | 打开并选中指定目标，壁纸仍需手动选择和应用 |
 | `.\LumaPane.exe --pause` / `--resume` | 暂停或恢复全部背景 |
 | `.\LumaPane.exe --clear codex` / `--clear all` | 清除指定目标或全部目标的背景选择，保留壁纸文件 |
@@ -150,7 +159,7 @@ python -B tools\CheckPanelRegions.py
 
 ```powershell
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.0-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.1-win-x64.zip -SourceRoot .
 ```
 
 ## 致谢与字体

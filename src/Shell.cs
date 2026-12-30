@@ -24,6 +24,7 @@ namespace LumaPane
         internal readonly Dispatcher Ui = Dispatcher.CurrentDispatcher;
         private readonly Preferences settings;
         private readonly BackdropManager manager;
+        private readonly DockController dock;
         private readonly bool isolated;
         private readonly DispatcherTimer align = new DispatcherTimer(DispatcherPriority.Background);
         private BasePulse pulse;
@@ -38,6 +39,7 @@ namespace LumaPane
         private Forms.NotifyIcon tray;
         private PluginApi.Endpoint endpoint;
         private Forms.ToolStripMenuItem trayToggle;
+        private Forms.ToolStripMenuItem trayDock;
         private System.Drawing.Icon trayIcon;
         private bool quitting, disposed, suppress, scanning, dirty, trayHint;
         private DateTime bindDeadline;
@@ -103,6 +105,7 @@ namespace LumaPane
             settings = config;
             isolated = test;
             manager = new BackdropManager(settings);
+            dock = new DockController(this, isolated);
             ObserveRenderer();
             manager.PermissionLost += app =>
             {
@@ -121,6 +124,7 @@ namespace LumaPane
             align.Tick += (s, e) =>
             {
                 manager.Sync();
+                dock.Sync(manager.OverlayHandle);
                 int ms = manager.HasBase ? 16 : manager.GpuSources > 0 ? 32 : 40;
                 if (align.Interval.TotalMilliseconds != ms) align.Interval = TimeSpan.FromMilliseconds(ms);
             };
@@ -131,9 +135,14 @@ namespace LumaPane
                 // to open the picker trigger reconciliation directly.
                 if ((Window == null || !Window.IsVisible) && !manager.Busy && !manager.Retiring &&
                     !manager.HasPages && (settings.Paused || !settings.Profiles.Values.Any(p => p.Enabled && !p.Hidden)))
+                {
+                    if (!isolated && settings.DockButton)
+                        dock.Reconcile(Targets.List(), manager.OverlayHandle);
                     return;
+                }
                 bool hadPage = Profile.PageLayer;
                 manager.Reconcile();
+                if (!isolated) dock.Reconcile(manager.Windows, manager.OverlayHandle);
                 if (hadPage && !Profile.PageLayer && Window != null) { DisplayBase(); DrawPreview(); }
                 RenderLive();
                 Indicate();
@@ -318,6 +327,9 @@ namespace LumaPane
             menu.Items.Add("打开 LumaPane", null, (s, e) => Show());
             trayToggle = new Forms.ToolStripMenuItem("暂停全部", null, (s, e) => Command(settings.Paused ? 120 : 110));
             menu.Items.Add(trayToggle);
+            trayDock = new Forms.ToolStripMenuItem("显示窗口快捷按钮", null, (s, e) => SetDockButton(!settings.DockButton));
+            trayDock.Checked = settings.DockButton;
+            menu.Items.Add(trayDock);
             menu.Items.Add("恢复全部默认背景", null, (s, e) =>
             {
                 if (MessageBox.Show("移除三个客户端和当前终端的背景效果？", "LumaPane", MessageBoxButton.YesNo,
@@ -409,6 +421,8 @@ namespace LumaPane
         {
             if (disposed) return;
             if (trayToggle != null) trayToggle.Text = settings.Paused ? "恢复全部" : "暂停全部";
+            if (trayDock != null) trayDock.Checked = settings.DockButton;
+            dock.RefreshDrawer();
             if (Window == null) return;
             UpdateLayerStatus();
             Btn("LightingAll").Content = AllLight() ? "三端关闭" : "三端开启";
@@ -695,6 +709,7 @@ namespace LumaPane
             align.Stop(); poll.Stop(); save.Stop(); bind.Stop(); toast.Stop(); searchDelay.Stop();
             if (pulse!=null) { pulse.Dispose(); pulse=null; }
             if (endpoint != null) endpoint.Dispose();
+            dock.Dispose();
             inset.Dispose();
             if (tray != null)
             {

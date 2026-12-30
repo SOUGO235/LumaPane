@@ -534,6 +534,8 @@
                   <TextBlock Text="同一动态项目只渲染一次。切换分辨率后会重新加载。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
                   <CheckBox Name="SaveEnergy" Content="最小化 6 秒后释放闲置的渲染窗口" Margin="0,19,0,0"/>
                   <CheckBox Name="Tray" Content="关闭主窗口时保留在系统托盘" Margin="0,15,0,0"/>
+                  <CheckBox Name="DockButton" Content="在客户端窗口右上角显示快捷按钮" Margin="0,15,0,0"
+                      ToolTip="在 Codex、Antigravity 和 Claude 桌面版右上角贴靠 LumaPane 图标，一键打开壁纸面板，可按住水平拖动位置"/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -565,7 +567,7 @@
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="置顶窗口会隐藏背景。网页项目可能联网，动态壁纸可能播放声音。退出 LumaPane 可停止所有效果。"/>
                 </StackPanel>
               </Border>
-              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.0    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
+              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.1    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
               <Button Name="Ofl" Content="Google Sans 字体许可" Style="{StaticResource Ghost}" Padding="4,4" Foreground="#3159DA" HorizontalAlignment="Left" FontSize="12"/>
             </StackPanel>
           </Grid>
