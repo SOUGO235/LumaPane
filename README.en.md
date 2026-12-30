@@ -1,34 +1,36 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · v0.2.5**
+**Windows 10 / 11 x64 · v0.2.6**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
+[![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?label=Release)](https://github.com/SOUGO235/LumaPane/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3159DA.svg)](LICENSE)
 ![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f172a)
 
 [简体中文](README.md) · [English guide](docs/Guide.en.md) · [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) · [Security and privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 <p align="center">
-  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane concept showing top-right shortcuts and the wallpaper drawer on three clients" />
+  <img src="assets/screenshots/reading-layout.svg" width="100%" alt="LumaPane reading layout for Codex, Claude Code, Antigravity and DeepSeek Harness with separate sidebars, conversation and input" />
 </p>
-<p align="center"><sub>Concept illustration · Windows composes the standard wallpaper · Experimental page layers add temporary styles and background elements</sub></p>
+<p align="center"><sub>Reading layout diagram · Adjust the six regions in each client independently</sub></p>
 
 Click the top-right shortcut in **Codex, Antigravity, Claude Desktop or DeepSeek Harness** to choose a wallpaper from your local **Wallpaper Engine** library. Each client can have its own wallpaper and opacity. LumaPane preserves your desktop wallpaper selection and leaves client binaries unchanged.
 
-**New in 0.2.5** · [DeepSeek Harness](clients/deepseek/README.md#english) joins the three existing clients. [Tint text in standard mode](#standard-text) on all four clients, or [adjust wallpaper opacity by region](#client-colors).
+**New in 0.2.6** · [Keep text color stable when scrolling](#standard-text), [darken the left and bottom edges](#reading-layout) and add contrast behind custom text. A desktop switch requests a borderless Windows capture session.
 
-> **[Download the 0.2.5 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.5/LumaPane-0.2.5-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.5/LumaPane-0.2.5-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5)
+**[DeepSeek Harness for Windows](clients/deepseek/README.md#english)** · After the first run, fully quit Harness. In LumaPane choose **客户端插件 → DeepSeek Harness → 安装** or **更新**. Reopen Harness and click **LumaPane** above Settings in its sidebar. The top-right drawer works on its own.
 
-**New in 0.2.4** · [Automatic GPU balancing](#gpu-balance) keeps your 4K preference while temporarily lowering wallpaper resolution under sustained load. Quality returns in steps when capacity is available. Fully covered windows can sleep, too.
+> **[Download the 0.2.6 portable ZIP](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.6/LumaPane-0.2.6-win-x64.zip)** · [SHA-256 checksum](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.6/LumaPane-0.2.6-win-x64.zip.sha256) · [Release notes in English and Chinese](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6)
 
-## Install 0.2.5
+[Automatic GPU balancing](#gpu-balance) keeps your 4K preference while temporarily lowering wallpaper resolution under sustained load. Quality returns in steps when capacity is available. Fully covered windows can sleep, too.
+
+## Install 0.2.6
 
 You'll need .NET Framework 4.8 and the Steam edition of [Wallpaper Engine](https://help.wallpaperengine.io/en/functionality/cli.html). Start the engine and verify that your downloaded wallpapers play.
 
 ### Recommended option · download the ZIP
 
-1. Download `LumaPane-0.2.5-win-x64.zip` and the matching `.sha256` file from [the 0.2.5 release](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
+1. Download `LumaPane-0.2.6-win-x64.zip` and the matching `.sha256` file from [the 0.2.6 release](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6). Before updating, save your work, right-click the tray icon, choose **退出并释放壁纸** (Quit and release wallpapers) and back up `%LOCALAPPDATA%\LumaPane\settings.json` and any other configuration you need.
 2. Compare the checksum using the command below. Once you trust the source, extract the entire ZIP to a new folder for that version and run **LumaPane.exe**. Published releases are currently unsigned (SHA-256 checksums are provided); if SmartScreen prompts for a browser-downloaded ZIP, verify the source and digest, then choose **More info → Run anyway**. If the ZIP lacks the license or signing details, read the [MIT license](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE) and [code signing policy](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md) on GitHub.
 
 ### One-line PowerShell command for a first installation
@@ -45,7 +47,7 @@ To start LumaPane when you sign in to Windows, check **开机自动启动** (Sta
 
 ## Optional build from source
 
-Open Windows PowerShell 5.1 in the source root of the `v0.2.5` tag. Quit the installed version from the tray before building and launching LumaPane.
+Open Windows PowerShell 5.1 in the source root of the `v0.2.6` tag. Quit the installed version from the tray before building and launching LumaPane.
 
 ```powershell
 .\build.ps1 -Test
@@ -92,11 +94,21 @@ Choose a client in the full companion or select the currently applied wallpaper 
 
 | Display mode | How to enable | To show more wallpaper |
 | --- | --- | --- |
-| **Standard / Light enhancement** | Apply a wallpaper and enable **分区调节** (Regions). Displaying wallpaper alone requires no client capture. Text tinting in 0.2.5 requires separate approval. | Raise **wallpaper opacity** per region (0–85%). Standard mode defaults to 36% on Claude and 18% elsewhere. |
+| **Standard / Light enhancement** | Apply a wallpaper and enable **分区调节** (Regions). Displaying wallpaper alone requires no client capture. Text tinting requires separate approval. | Raise **wallpaper opacity** per region (0–85%). Standard mode defaults to 36% on Claude and 18% elsewhere. |
 | **Wallpaper underlay** | In the full companion, grant the client separate access, enable **壁纸打底** (Underlay) and turn on **分区调节**. | Lower **background opacity** per region (0–100%). Try 20% in the main area and 56% in the sidebar. |
 | **Page layers (experimental)** | Codex and Antigravity only. Fully quit the client, then select **分层启动** (Launch with page layers) in the companion and approve the debugging connection. | Reduce the shade or lower background opacity for the conversation, sidebar, top bar, composer or bottom bar. Codex also supports user bubbles and the right tools pane. |
 
 Standard mode, light enhancement and underlay divide the window by proportion into a main area, sidebar, top bar, composer, bottom bar and right panel. Expand **区域边界** (Region boundaries) in the companion. Both side panels run full height. Increase the right panel’s width from its 0% default to show it. Narrowing the centered composer leaves its margins in the main area. The bottom bar has its own height. Light and dark previews are simulations.
+
+<a id="reading-layout"></a>
+
+### Reading gradients and regions
+
+1. Select the active wallpaper and choose **套用阅读布局** (Reading layout). This keeps the main level and sets up independent left, right, top, composer and footer levels. It replaces region boundaries, the five outer levels and both gradients. To keep a custom layout, change the sliders individually.
+2. In **阅读渐变** (Reading gradients), raise **向左加深** or **向下加深** to darken the task list towards the left or the composer towards the bottom. Set either to 0% to turn that direction off. Gradients alone in standard mode need no client capture.
+3. Pick a color in **客户端文字颜色**. Enable **自动增强文字对比度** (Adaptive contrast) to add a dark backing behind light strokes on bright backgrounds, or a light backing behind dark strokes on dark backgrounds. The selected color stays fixed.
+
+In the desktop companion or top-right drawer, enable **阅读渐变 → 隐藏捕获黄框** to request a borderless capture session for this client. It defaults to off. It grants no access and leaves system privacy settings unchanged. [Windows may still show the border](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100) if permission is unavailable or another app requires it.
 
 Under **客户端文字颜色** (Client text color) in the companion, select a preset, click **选色** (Pick color), or enter a `#RRGGBB` value such as `#E6EDF3` and click **应用** (Apply). Select **恢复默认** (Restore default) to clear it. Page layers style body text in supported areas and skip code, links and buttons. An authorized underlay uses the local GPU to tint near-neutral text and may also affect similar icons. Setting all underlay backgrounds to 100% hides the tint.
 
@@ -105,9 +117,9 @@ Under **客户端文字颜色** (Client text color) in the companion, select a p
 
 In the companion or quick drawer, select the active wallpaper and open **客户端文字颜色** (Client text color). Choose **允许着色** (Allow tinting) once per client. Select a preset, confirm a picker color or apply a `#RRGGBB` value. **正在着色** means the window is displaying the tint. This also works with light enhancement and requires no underlay or debug launch.
 
-In DeepSeek Harness the installed plugin applies the client’s own label colors so text scrolls with the page. **已由 DeepSeek 原生文字样式着色** confirms that the separate GPU tint layer has stopped.
+DeepSeek Harness prefers the embedded plugin’s native label styles by default. **已由 DeepSeek 原生文字样式着色** means the client draws the labels as you scroll. For a custom color, turning on **自动增强文字对比度** (Adaptive contrast) switches to the authorized GPU path. Turn it off to prefer native styles again.
 
-For GPU tinting, Windows supplies each authorized visible main window to the local GPU. While an area scrolls, GPU tinting lets the client draw its original text there. Tinting resumes once the area settles to reduce ghosting. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
+For GPU tinting, Windows supplies each authorized visible main window to the local GPU. The GPU composites text and wallpaper using one client frame. The color stays on while you scroll, so strokes from an older position cannot overlap the next live row. Capture and composition can still add a short delay. Contrast detection can miss fine text and tint neutral icons. LumaPane does not read chat text or save or upload images. **恢复默认** stops tinting and retains consent. **撤销着色授权** immediately stops tinting and revokes standard-mode access for this client.
 
 Panel instructions for [Codex](clients/codex/README.md), [Antigravity](clients/antigravity/README.md), [Claude Code](clients/claude/README.md) and [DeepSeek Harness](clients/deepseek/README.md#english).
 
@@ -152,7 +164,7 @@ The embedded panels are optional. In the full companion, choose **客户端插�
 **Verify the published ZIP**　Run this in the download folder and compare the result with the corresponding `.sha256` file.
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.5-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.6-win-x64.zip -Algorithm SHA256
 ```
 
 **Command line**　Run from the app directory. Valid targets are `claude`, `antigravity`, `codex`, `deepseek` and `terminal`.
@@ -167,13 +179,13 @@ Get-FileHash .\LumaPane-0.2.5-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | Clear one or all selections |
 | `.\LumaPane.exe --exit` | Quit and release all overlays |
 
-**Build and test 0.2.5 locally**　Run these commands in Windows PowerShell 5.1 from the source root of the `v0.2.5` tag. The ZIP below is a local build artifact.
+**Build and test 0.2.6 locally**　Run these commands in Windows PowerShell 5.1 from the source root of the `v0.2.6` tag. The ZIP below is a local build artifact.
 
 ```powershell
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.5-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.6-win-x64.zip -SourceRoot .
 .\tests\Test-Install.ps1
 ```
 

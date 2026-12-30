@@ -500,14 +500,15 @@ namespace LumaPane
             {
                 Profile p = settings.Profiles[b.Target.App];
                 b.CanShow = !IsPaused && p.Enabled && !p.Hidden && Targets.Alive(b.Target);
-                bool gpuMode = p.UseBase || p.LightBoost;
+                bool reading = NeedsReading(b, p);
+                bool gpuMode = p.UseBase || p.LightBoost || reading;
                 if (b.CanShow && gpuMode)
                     b.CanShow = Overlay.HiddenReason(b.Target.Handle, p.FocusOnly).Length == 0;
                 if (b.Mode == 2 && (!b.CanShow || !p.UseBase || b.Blocked)) b.Detach();
                 if (!b.CanShow || !gpuMode || (p.UseBase && b.Blocked)) continue;
                 b.Source.NeedGpu = true;
                 if (p.UseBase && p.FastBase && b.Source.Live!=null) b.Source.Fast=true;
-                if (!p.UseBase) b.Source.NeedLight = true;
+                if (!p.UseBase && p.LightBoost && !reading) b.Source.NeedLight = true;
             }
             foreach (var s in pool.Values)
             {
@@ -540,7 +541,7 @@ namespace LumaPane
                         else if (b.CanShow) State[b.Target.App] = "正在准备壁纸打底…";
                         continue;
                     }
-                    int mode = p.UseBase ? 2 : ready && p.LightBoost && light.Handle != IntPtr.Zero ? 1 : 0;
+                    int mode = p.UseBase ? 2 : ready && p.LightBoost && !NeedsReading(b, p) && light.Handle != IntPtr.Zero ? 1 : 0;
                     if (mode == 2 && b.Mode != 2 && !CheckPermission(b.Target.App)) continue;
                     b.ChangeMode(mode, p);
                     if (!b.CanShow) b.Window.Hide();

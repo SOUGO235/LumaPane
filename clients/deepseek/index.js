@@ -105,7 +105,7 @@ function worker(onClose) {
       await send('initialize', {
         protocolVersion: '2025-06-18',
         capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } },
-        clientInfo: { name: 'lumapane-deepseek', version: '0.2.5' }
+        clientInfo: { name: 'lumapane-deepseek', version: '0.2.6' }
       })
       send('notifications/initialized', {}, true)
       const page = await send('resources/read', { uri: 'ui://lumapane/picker.html' })

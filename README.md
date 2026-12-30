@@ -1,34 +1,36 @@
 # LumaPane
 
-**Windows 10 / 11 x64 · v0.2.5**
+**Windows 10 / 11 x64 · v0.2.6**
 
 [![CI](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml/badge.svg)](https://github.com/SOUGO235/LumaPane/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?include_prereleases&label=Release)](https://github.com/SOUGO235/LumaPane/releases)
+[![Release](https://img.shields.io/github/v/release/SOUGO235/LumaPane?label=Release)](https://github.com/SOUGO235/LumaPane/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3159DA.svg)](LICENSE)
 ![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f172a)
 
 [English README](README.en.md) · [中文指南](docs/使用指南.md) · [代码签名策略](docs/CODE_SIGNING_POLICY.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 <p align="center">
-  <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane 概念图，展示三个客户端窗口右上角的快捷按钮和壁纸抽屉" />
+  <img src="assets/screenshots/reading-layout.svg" width="100%" alt="LumaPane 四端阅读布局示意，展示独立的左右栏、顶栏、主对话、输入框和底栏" />
 </p>
-<p align="center"><sub>概念展示图 · 普通壁纸由 Windows 合成 · 实验性页面分层会添加临时样式和背景元素</sub></p>
+<p align="center"><sub>阅读布局示意图 · 每个客户端可单独调节六个区域</sub></p>
 
 在 **Codex、Antigravity、Claude 桌面版和 DeepSeek Harness** 窗口右上角点一下，就能从本机 **Wallpaper Engine** 壁纸库里换背景。每个客户端都能单独选图和调节不透明度。LumaPane 保留桌面壁纸的选择，不修改客户端程序文件。
 
-**0.2.5 新增**　支持 [DeepSeek Harness](clients/deepseek/README.md#中文)。四端都可在[普通模式直接调整字色](#standard-text)，也能[分区调节壁纸不透明度](#client-colors)。
+**0.2.6 新增**　[滚动时保留自选字色](#standard-text)，[左侧和下方渐变加深](#reading-layout)，可在笔画后自动增强对比度。桌面端增加隐藏 Windows 捕获黄框的开关。
 
-> **[下载 0.2.5 便携包](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.5/LumaPane-0.2.5-win-x64.zip)** · [SHA-256 校验文件](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.5/LumaPane-0.2.5-win-x64.zip.sha256) · [中英文更新说明](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5)
+**[DeepSeek Harness 桌面版](clients/deepseek/README.md#中文)**　首次运行后完全退出。在 LumaPane 中点 **客户端插件 → DeepSeek Harness → 安装** 或 **更新**，重启后在左侧栏的设置上方点 **LumaPane**。仅用右上角抽屉时可免装插件。
 
-**0.2.4 新增[显卡负载自动平衡](#gpu-balance)。** 选择 4K 后，显卡持续繁忙时会暂时降低壁纸分辨率，负载回落并留有余量后逐档恢复。完全被遮挡的窗口也能休眠。
+> **[下载 0.2.6 便携包](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.6/LumaPane-0.2.6-win-x64.zip)** · [SHA-256 校验文件](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.6/LumaPane-0.2.6-win-x64.zip.sha256) · [中英文更新说明](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6)
 
-## 安装 0.2.5
+**[显卡负载自动平衡](#gpu-balance)。** 选择 4K 后，显卡持续繁忙时会暂时降低壁纸分辨率，负载回落并留有余量后逐档恢复。完全被遮挡的窗口也能休眠。
+
+## 安装 0.2.6
 
 准备好 .NET Framework 4.8 和 Steam 版 [Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html)。启动引擎，确认已下载的壁纸能正常播放。
 
 ### 建议手动下载 ZIP
 
-1. 从 [0.2.5 发布页](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.5) 下载 `LumaPane-0.2.5-win-x64.zip` 和同名 `.sha256` 文件。升级前请先保存工作，右键托盘图标选择 **退出并释放壁纸**，备份 `%LOCALAPPDATA%\LumaPane\settings.json` 和需要保留的其他配置。
+1. 从 [0.2.6 发布页](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.6) 下载 `LumaPane-0.2.6-win-x64.zip` 和同名 `.sha256` 文件。升级前请先保存工作，右键托盘图标选择 **退出并释放壁纸**，备份 `%LOCALAPPDATA%\LumaPane\settings.json` 和需要保留的其他配置。
 2. 按下方命令核对摘要。确认来源可信后，将整个 ZIP 解压到独立的新版本目录，再运行 **LumaPane.exe**。当前发布包未做代码签名（提供 SHA-256 校验）；浏览器下载运行若弹出 SmartScreen 提示，核对来源和摘要后点 **更多信息 → 仍要运行** 即可。若 ZIP 中没有项目许可证或签名说明，可在 GitHub 阅读 [MIT 许可证](https://github.com/SOUGO235/LumaPane/blob/main/LICENSE)和[代码签名策略](https://github.com/SOUGO235/LumaPane/blob/main/docs/CODE_SIGNING_POLICY.md)。
 
 ### PowerShell 单行安装命令，仅供首次安装
@@ -45,7 +47,7 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 ## 可选的源码构建方式
 
-在 `v0.2.5` 标签的源码根目录打开 Windows PowerShell 5.1。先从系统托盘退出已安装的版本，再构建并启动。
+在 `v0.2.6` 标签的源码根目录打开 Windows PowerShell 5.1。先从系统托盘退出已安装的版本，再构建并启动。
 
 ```powershell
 .\build.ps1 -Test
@@ -92,11 +94,21 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 | 显示模式 | 如何启用 | 怎样让壁纸更明显 |
 | --- | --- | --- |
-| **普通 / 浅色增强** | 选图后直接应用，开启 **分区调节**。仅显示壁纸时无需捕获客户端。0.2.5 的文字着色需另行授权。 | 调高各区 **壁纸不透明度**（0%–85%）。普通模式默认 Claude 36%，其他客户端 18%。 |
+| **普通 / 浅色增强** | 选图后直接应用，开启 **分区调节**。仅显示壁纸时无需捕获客户端。文字着色需另行授权。 | 调高各区 **壁纸不透明度**（0%–85%）。普通模式默认 Claude 36%，其他客户端 18%。 |
 | **壁纸打底** | 在完整窗口为该应用单独授权并启用 **壁纸打底**，开启 **分区调节**。 | 调低各区 **底色不透明度**（0%–100%）。可先试主区 20%、侧栏 56%。 |
 | **页面分层（实验）** | 仅 Codex 和 Antigravity。彻底退出客户端，在完整窗口点 **分层启动** 并确认调试连接。 | 调低壁纸遮罩，或单独调低会话区、侧栏、顶栏、输入框和底栏的底色。Codex 还可调整用户气泡和右侧工具面板。 |
 
 普通、浅色增强和打底按窗口比例划分主区、侧栏、顶部栏、输入框、底栏和右栏。在完整窗口展开 **区域边界** 调整宽高。左右栏贯穿全高，右栏默认宽 0%，调宽后才可见。输入框居中，缩窄后两侧归主区，底栏高度单独设置。浅色和深色预览是示意图。
+
+<a id="reading-layout"></a>
+
+### 阅读渐变与分区
+
+1. 选中正在使用的壁纸，点 **套用阅读布局**。主区保留当前强度，左右栏、顶栏、输入框和底栏各有单独的值。这个按钮会重设分区大小、两侧和上下区域的强度及两个方向的渐变。已有自定义布局时，也可以只动滑块。
+2. 在 **阅读渐变** 调 **向左加深** 和 **向下加深**。数值越大，任务列表左侧和输入区下方越暗。单项调到 0% 即关闭该方向。仅用普通模式渐变无需捕获客户端画面。
+3. 在 **客户端文字颜色** 选一种颜色。使用亮色字时，开启 **自动增强文字对比度** 可在浅色背景上给笔画添加深色衬底。深色字在暗背景上会有浅色衬底。保留选中的字色。
+
+在桌面伴侣或右上角抽屉中，勾选 **阅读渐变 → 隐藏捕获黄框**，让 LumaPane 为当前客户端向 Windows 申请隐藏捕获边框。默认关闭。它不授予捕获权限，也不更改系统隐私设置。[Windows 不允许或其他程序要求显示边框时](https://learn.microsoft.com/zh-cn/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100)，黄框仍可能出现。
 
 在完整窗口的 **客户端文字颜色** 中点预设色或 **选色**，也可输入 `#RRGGBB`（如 `#E6EDF3`）后点 **应用**。**恢复默认** 清除自选色。页面分层可调整支持区域的正文，避开代码、链接和按钮。授权打底后，本机 GPU 可给接近灰阶的文字着色，相似颜色的图标也可能变化。打底各区底色都为 100% 时不显示自选色。
 
@@ -105,9 +117,9 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 在桌面伴侣或窗口右上角的抽屉里，选中已应用的壁纸，展开 **客户端文字颜色**，点 **允许着色**。每个客户端只需单独确认一次。点预设、确定拾色器选色，或输入 `#RRGGBB` 后点 **应用**。看到 **正在着色** 表示窗口已经显示结果。普通模式和浅色增强都支持，无需打底或分层启动。
 
-在 DeepSeek Harness 中，内嵌插件优先使用客户端自己的文字样式，文字随内容一起滚动。看到 **已由 DeepSeek 原生文字样式着色** 时，额外的 GPU 文字层已关闭。
+DeepSeek Harness 默认优先使用内嵌插件的原生文字样式。看到 **已由 DeepSeek 原生文字样式着色** 时，文字随客户端一起滚动。打开 **自动增强文字对比度** 后，已授权的自选字色改用本机 GPU 合成，关闭后可回到原生样式。
 
-使用显卡着色时，Windows 会把获准客户端的可见主窗口画面交给本机 GPU。显卡着色在移动区域暂时保留原字色，停稳后自动恢复，减少叠字和跳动。LumaPane 按局部对比度识别近灰色笔画，可能漏掉细字或影响同色图标。不会读取对话文本、保存或上传画面。**恢复默认** 停止着色并保留授权，**撤销着色授权** 立即停止并取消该客户端的普通模式授权。
+使用显卡着色时，Windows 会把获准客户端的可见主窗口画面交给本机 GPU。GPU 从同一帧生成笔画和背景，滚动时保持自选字色，避免上一行的彩色笔画叠到新位置。捕获和合成仍可能有轻微延迟。LumaPane 按局部对比度识别近灰色笔画，可能漏掉细字或影响同色图标。不会读取对话文本、保存或上传画面。**恢复默认** 停止着色并保留授权，**撤销着色授权** 立即停止并取消该客户端的普通模式授权。
 
 内置面板操作详见 [Codex](clients/codex/README.md)、[Antigravity](clients/antigravity/README.md)、[Claude Code](clients/claude/README.md) 和 [DeepSeek Harness](clients/deepseek/README.md#中文)。
 
@@ -152,7 +164,7 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 **核对已发布包的 SHA-256**　在下载目录运行，将结果与对应的 `.sha256` 文件对比。
 
 ```powershell
-Get-FileHash .\LumaPane-0.2.5-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LumaPane-0.2.6-win-x64.zip -Algorithm SHA256
 ```
 
 **命令行**　在程序目录运行。目标可选 `claude`、`antigravity`、`codex`、`deepseek` 或 `terminal`。
@@ -167,13 +179,13 @@ Get-FileHash .\LumaPane-0.2.5-win-x64.zip -Algorithm SHA256
 | `.\LumaPane.exe --clear codex` / `--clear all` | 清除指定或全部背景选择 |
 | `.\LumaPane.exe --exit` | 退出并释放所有图层 |
 
-**本地构建和自检 0.2.5**　在 `v0.2.5` 标签的源码根目录使用 Windows PowerShell 5.1。下方 ZIP 是本地打包输出。
+**本地构建和自检 0.2.6**　在 `v0.2.6` 标签的源码根目录使用 Windows PowerShell 5.1。下方 ZIP 是本地打包输出。
 
 ```powershell
 .\build.ps1 -Test
 .\build.ps1 -DesktopTests -UiTests
 .\tools\Package.ps1
-.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.5-win-x64.zip -SourceRoot .
+.\tools\Audit-Release.ps1 -PackagePath .\dist\LumaPane-0.2.6-win-x64.zip -SourceRoot .
 .\tests\Test-Install.ps1
 ```
 

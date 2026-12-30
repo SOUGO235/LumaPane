@@ -33,6 +33,14 @@ namespace LumaPane
             "footer", "tools", "sidePercent", "topPercent", "inputPercent", "footerPercent", "inputWidth", "toolsPercent" };
         private static readonly string[] SurfaceAppearanceFields = { "textColor", "footer" };
 
+        private static string[] AppearanceEdits()
+        {
+            var fields = new List<string>(AppearanceFields);
+            fields.AddRange(Appearance.ReadingFields);
+            fields.Add("readingPreset");
+            return fields.ToArray();
+        }
+
         internal static int Run(string host)
         {
             try
@@ -175,7 +183,7 @@ namespace LumaPane
 
             private Map Dispatch(string method, Map args)
             {
-                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.5" };
+                var info = new { name = "lumapane", title = "LumaPane", version = "0.2.6" };
                 var capabilities = new { tools = new { listChanged = false },
                     resources = new { listChanged = false, subscribe = false } };
                 if (method == "initialize")
@@ -279,7 +287,7 @@ namespace LumaPane
                     { "kind", new { type = "string", @enum = Kinds } },
                     { "id", new { type = "string", pattern = "^[0-9A-Fa-f]{64}$" } },
                     { "appearanceMode", new { type = "string", @enum = new[] { "overlay", "base", "surface" } } },
-                    { "field", new { type = "string", @enum = AppearanceFields } },
+                    { "field", new { type = "string", @enum = AppearanceEdits() } },
                     { "value", new { description = "Appearance only. Edit one field on the active desktop project.",
                         anyOf = new object[] {
                             new { type = "boolean" }, new { type = "integer", minimum = 0, maximum = 100 },
@@ -384,7 +392,7 @@ namespace LumaPane
                 string field = Str(request, "field");
                 if (appearanceProject == null || Str(request, "target") != host || Str(request, "id") != appearanceProject ||
                     Str(request, "appearanceMode") != appearanceMode || (appearanceMode != "surface" && !appearanceZones &&
-                    field != "zones" && field != "main" && field != "textColor")) throw Invalid();
+                    !Appearance.IsReading(field) && field != "zones" && field != "main" && field != "textColor")) throw Invalid();
             }
 
             // Inspect the original flags before applying defaults for older panels.
@@ -413,8 +421,10 @@ namespace LumaPane
                 }
                 else if (mode != "overlay" || !Object.Equals(Get(reply, "baseMode"), false)) return false;
                 var fields = layered ? SurfaceAppearanceFields : AppearanceFields;
-                return snapshot.Count == fields.Length + 2 &&
-                    Array.TrueForAll(fields, key => Appearance.Valid(mode, key, Get(snapshot, key)));
+                if (!Array.TrueForAll(fields, key => Appearance.Valid(mode, key, Get(snapshot, key)))) return false;
+                int extra = snapshot.Count - fields.Length - 2;
+                return extra == 0 || (extra == Appearance.ReadingFields.Length &&
+                    Array.TrueForAll(Appearance.ReadingFields, key => Appearance.Valid(mode, key, Get(snapshot, key))));
             }
 
             private void ObserveAppearance(Map request, Map reply, bool ok)

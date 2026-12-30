@@ -457,6 +457,7 @@ namespace LumaPane
             fs.Children.Add(overlayPanel);
             fs.Children.Add(basePanel);
             fs.Children.Add(layerPanel);
+            fs.Children.Add(BuildReadingControls());
             fs.Children.Add(BuildClientColors());
 
             // Fit + Still row
@@ -1148,6 +1149,7 @@ namespace LumaPane
             RefreshPlayback();
             UpdateCardMarkers();
             if (AppearanceChanged(p)) RefreshAppearance();
+            shell.ShowCaptureBorderStatus(readingControls, app);
         }
 
         internal void Refresh()

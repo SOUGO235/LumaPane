@@ -71,7 +71,6 @@ namespace LumaPane
         private readonly SetTopology setTopology;
         private readonly SetObject setLayout, setRasterizer;
         private readonly SetBlend setBlend;
-        private readonly ClearView clear;
         private readonly UpdateBuffer update;
         private readonly CopyRegion copy;
         private readonly DrawVertices draw;
@@ -92,6 +91,9 @@ cbuffer Config : register(b0) {
     float4 mixByArea; // wallpaper strength for main, side, top and input
     float4 strips; // input left and right, footer start, footer strength
     float4 ink;    // requested RGB (negative red disables), tools strength
+    float4 reading; // left, bottom, contrast, wallpaper processing
+    float4 picture; // origin and reciprocal size of the fitted wallpaper
+    float4 extent;  // normalized client offset, reciprocal client dimensions
 };
 struct Interpolated { float4 position : SV_Position; float2 uv : TEXCOORD0; };
 ";
@@ -104,10 +106,7 @@ Interpolated Vertex(uint id : SV_VertexID) {
     output.uv = corner;
     return output;
 }
-float4 Pixel(Interpolated input) : SV_Target {
-    float2 uv = clamp(crop.xy + input.uv * crop.zw,
-                      crop.xy + tuning.yz, crop.xy + crop.zw - tuning.yz);
-    float3 c = frame.Sample(linearClamp, uv).rgb;
+float4 boost(float3 c) {
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
     float3 s = saturate((c - luma) * 1.82 + luma);
     s = s * (0.67 + 0.33 * s);
@@ -115,6 +114,12 @@ float4 Pixel(Interpolated input) : SV_Target {
     float3 rgb = s - m;
     float k = 1.0 - 0.21 * smoothstep(0.32, 0.94, dot(rgb, float3(0.2126, 0.7152, 0.0722)));
     return float4(tuning.x * k * rgb, tuning.x * k * (1.0 - m));
+}
+
+float4 Pixel(Interpolated input) : SV_Target {
+    float2 uv = clamp(crop.xy + input.uv * crop.zw,
+                      crop.xy + tuning.yz, crop.xy + crop.zw - tuning.yz);
+    return boost(frame.Sample(linearClamp, uv).rgb);
 }
 
 float3 wallpaperAt(float2 uv) {
@@ -202,7 +207,7 @@ float4 BasePixel(Interpolated input) : SV_Target {
     return composeBase(input, tuning.x, false);
 }
 
-float4 RegionPixel(Interpolated input) : SV_Target {
+float strengthAt(Interpolated input) {
     // Two output pixels of transition. Side columns own all four corners.
     float4 blend = smoothstep(edges - 1.0, edges + 1.0, input.position.xyyx);
     float3 band = smoothstep(strips.xyz - 1.0, strips.xyz + 1.0, input.position.xxy);
@@ -210,7 +215,10 @@ float4 RegionPixel(Interpolated input) : SV_Target {
     body = lerp(body, strips.w, band.z);
     body = lerp(mixByArea.z, body, blend.y);
     body = lerp(mixByArea.y, body, blend.x);
-    float amount = lerp(body, ink.w, blend.w);
+    return lerp(body, ink.w, blend.w);
+}
+float4 RegionPixel(Interpolated input) : SV_Target {
+    float amount = strengthAt(input);
     [branch] if (tuning.x <= 0.0 || (amount <= 0.0 && ink.r < 0.0)) return 0.0;
     return tuning.x * composeBase(input, amount, ink.r >= 0.0);
 }";
@@ -241,7 +249,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 setViewports = Method<SetViewports>(context, 44);
                 copy = Method<CopyRegion>(context, 46);
                 update = Method<UpdateBuffer>(context, 48);
-                clear = Method<ClearView>(context, 50);
+
                 createView = Method<CreateView>(device, 7);
                 CreateShaders();
                 var buffer = new BufferDesc { Bytes = (uint)Marshal.SizeOf(typeof(Uniforms)), Bind = 4 };
@@ -329,41 +337,6 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 clientMask, clientCrop, clientSize, dark, softness, regions);
         }
 
-        // Independent foreground for ordinary overlays. The caller owns both
-        // resources. Clearing never needs the client texture or an active WGC.
-        internal void PaintInk(IntPtr clientTexture, IntPtr renderTarget, Rectangle clientCrop,
-                               Size clientSize, Size outputSize, int textArgb, InkHistory history, int elapsed)
-        {
-            if (renderTarget == IntPtr.Zero || history == null) throw new ArgumentException("Missing ink resources.");
-            lock (gate)
-            {
-                if (context == IntPtr.Zero) throw new ObjectDisposedException("LightPainter");
-                if ((textArgb >> 24) != -1)
-                {
-                    var transparent = new ClearColor();
-                    history.Dispose();
-                    clear(context, renderTarget, ref transparent);
-                    return;
-                }
-                if (clientTexture == IntPtr.Zero) throw new ArgumentException("Missing ink texture.");
-                if (outputSize.Width <= 0 || outputSize.Height <= 0 || outputSize.Width > 16384 || outputSize.Height > 16384)
-                    throw new ArgumentOutOfRangeException("outputSize");
-                clientCrop = ClientArea(clientCrop, clientSize);
-                IntPtr view = IntPtr.Zero;
-                try
-                {
-                    var data = new Uniforms();
-                    SetInk(ref data, textArgb);
-                    BindClient(clientTexture, clientCrop, clientSize, ref data, out view);
-                    if (clientCrop.Size != outputSize) throw new ArgumentException("Ink requires a 1:1 client crop.");
-                    var summary = history.Advance(this, view, clientCrop, elapsed, ref data);
-                    DrawPass(summary, view, renderTarget, outputSize, ref data,
-                        OptionalPixel("InkPixel", ref compiledInk, ref inkPixel));
-                }
-                finally { Release(ref view); }
-            }
-        }
-
         private static Rectangle ClientArea(Rectangle clientCrop, Size clientSize)
         {
             if (clientCrop == Rectangle.Empty) clientCrop = new Rectangle(Point.Empty, clientSize);
@@ -393,7 +366,8 @@ float4 RegionPixel(Interpolated input) : SV_Target {
 
         private void Render(IntPtr sourceTexture2D, IntPtr targetRenderView, Rectangle crop,
                             Size srcSize, Size dstSize, float strength, IntPtr clientMask,
-                            Rectangle clientCrop, Size clientSize, bool dark, int softness, BaseRegionLayout regions)
+                            Rectangle clientCrop, Size clientSize, bool dark, int softness, BaseRegionLayout regions,
+                            ReadingStyle reading = default(ReadingStyle), InkMap strokes = null, bool changed = false)
         {
             if (sourceTexture2D == IntPtr.Zero || targetRenderView == IntPtr.Zero)
                 throw new ArgumentException("Missing source texture or target view.");
@@ -443,7 +417,12 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                         float radius = Math.Max(0, softness) * .5f;
                         data.StepU = radius * data.Width / dstSize.Width;
                         data.StepV = radius * data.Height / dstSize.Height;
-                        if (regions.Enabled) SetRegions(ref data, regions, clientCrop, dstSize);
+                    }
+                    if (regions.Enabled) SetRegions(ref data, regions, clientCrop, dstSize);
+                    if (reading.Enabled)
+                    {
+                        DrawReading(image, clientView, targetRenderView, dstSize, ref data, clientCrop, reading, strokes, changed);
+                        return;
                     }
                     IntPtr shader = clientView == IntPtr.Zero ? pixel : basePixel;
                     if (regions.Enabled) shader = OptionalPixel("RegionPixel", ref compiledRegions, ref regionPixel);
@@ -458,7 +437,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
         }
 
         private void DrawPass(IntPtr image, IntPtr clientView, IntPtr targetRenderView, Size dstSize,
-                              ref Uniforms data, IntPtr shader)
+                              ref Uniforms data, IntPtr shader, IntPtr strokes = default(IntPtr))
         {
             try
             {
@@ -477,6 +456,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 setSamplers(context, 0, 1, ref sampler);
                 setImages(context, 0, 1, ref image);
                 if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref clientView);
+                if (strokes != IntPtr.Zero) setImages(context, 2, 1, ref strokes);
                 draw(context, 3, 0);
             }
             finally
@@ -486,6 +466,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 IntPtr empty = IntPtr.Zero;
                 setImages(context, 0, 1, ref empty);
                 if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref empty);
+                if (strokes != IntPtr.Zero) setImages(context, 2, 1, ref empty);
                 setTargets(context, 0, ref empty, IntPtr.Zero);
                 setSamplers(context, 0, 1, ref empty);
                 setConstants(context, 0, 1, ref empty);
@@ -601,7 +582,8 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             IntPtr code = IntPtr.Zero, errors = IntPtr.Zero;
             try
             {
-                byte[] text = Encoding.ASCII.GetBytes(entry == "InkPixel" || entry == "InkBlocks" ? InkShader : Shader);
+                byte[] text = Encoding.ASCII.GetBytes(entry == "InkPixel" || entry == "InkBlocks" ? InkShader :
+                    entry == "ReadingPixel" || entry == "FadePixel" ? ReadingShader : Shader);
                 int hr = compile(text, (UIntPtr)text.Length, null, IntPtr.Zero, IntPtr.Zero, entry, profile,
                     0x8000, 0, out code, out errors); // D3DCOMPILE_OPTIMIZATION_LEVEL3
                 if (hr < 0 && errors != IntPtr.Zero)
@@ -626,6 +608,8 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 Release(ref sampler);
                 Release(ref blockPixel);
                 Release(ref inkPixel);
+                Release(ref readingPixel);
+                Release(ref fadePixel);
                 Release(ref regionPixel);
                 Release(ref basePixel);
                 Release(ref pixel);
@@ -682,16 +666,14 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             internal float MainAmount, SideAmount, TopAmount, BottomAmount;
             internal float InputLeft, InputRight, FooterStart, FooterAmount;
             internal float InkR, InkG, InkB, ToolsAmount;
+            internal float LeftFade, BottomFade, Protect, Processing;
+            internal float OriginX, OriginY, ScaleX, ScaleY;
+            internal float ClientOffsetX, ClientOffsetY, InverseWidth, InverseHeight;
         }
         [StructLayout(LayoutKind.Sequential)] private struct Viewport
         {
             internal float Left, Top, Width, Height, MinDepth, MaxDepth;
         }
-        [StructLayout(LayoutKind.Sequential)] private struct ClearColor
-        {
-            internal float Red, Green, Blue, Alpha;
-        }
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void ClearView(IntPtr c, IntPtr target, ref ClearColor rgba);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CreateBuffer(IntPtr d, ref BufferDesc desc, IntPtr init, out IntPtr buffer);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CreateTexture(IntPtr d, ref TextureDesc desc, IntPtr init, out IntPtr tex);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int UploadTexture(IntPtr d, ref TextureDesc desc, ref Subresource init, out IntPtr tex);

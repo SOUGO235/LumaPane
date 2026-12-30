@@ -1,6 +1,6 @@
 {
   "name": "lumapane",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Type $lumapane in a new Codex conversation and select the skill to open the embedded Wallpaper Engine picker.",
   "author": {
     "name": "LumaPane contributors"

@@ -19,7 +19,8 @@ namespace LumaPane.Tests
                 ""codex"":{""BaseRegions"":true,""BottomPercent"":23,""RegionBottom"":67,""Bubble"":37},
                 ""antigravity"":{""BaseRegions"":true,""BottomPercent"":2,""RegionBottom"":8,""TextColor"":""#1122ee""},
                 ""claude"":{""BaseRegions"":true,""BottomPercent"":0,""TextColor"":""#123456;""},
-                ""terminal"":{""BaseMode"":true,""BaseAllowed"":true,""OverlayRegions"":true,""TextColor"":""#1133FF""}}}");
+                ""terminal"":{""BaseMode"":true,""BaseAllowed"":true,""OverlayRegions"":true,""LeftFade"":80,""BottomFade"":70,
+                    ""Borderless"":true,""TextColor"":""#1133FF""}}}");
             string warning;
             var settings = Preferences.Load(path, out warning);
             Check(String.IsNullOrEmpty(warning), "legacy load");
@@ -32,7 +33,13 @@ namespace LumaPane.Tests
             Check(a.BottomPercent == 0 && a.FooterPercent == 2 && a.RegionFooter == 8 &&
                 a.TextColor == "#1122EE", "short bottom strip");
             Check(d.BottomPercent == 0 && d.FooterPercent == 0 && d.TextColor == "", "disabled bottom stays off");
-            Check(!terminal.UseBase && !terminal.OverlayRegions && terminal.TextColor == "", "terminal isolation");
+            Check(!terminal.UseBase && !terminal.OverlayRegions && !terminal.HasFade && !terminal.Borderless && terminal.TextColor == "", "terminal isolation");
+            Check(c.ProtectText && !c.Borderless && !c.HasFade && !settings.Profiles["deepseek"].ProtectText,
+                "migration keeps direct DeepSeek labels, does not grant borderless access");
+            Appearance.Set(c, "overlay", "leftFade", 93);
+            Appearance.Set(c, "overlay", "bottomFade", 100);
+            Appearance.Set(c, "overlay", "protectText", false);
+            c.Borderless = true;
             c.Strength = 29;
             Appearance.Set(c, "overlay", "zones", true);
             foreach (string key in new[] { "side", "top", "input", "footer", "tools" })
@@ -51,6 +58,8 @@ namespace LumaPane.Tests
             settings.Save(path);
             var loaded = Preferences.Load(path, out warning);
             c = loaded.Profiles["codex"];
+            Check(c.LeftFade == 93 && c.BottomFade == 100 && !c.ProtectText && c.Borderless &&
+                !c.TextAllowed && !c.UseInk && !loaded.Profiles["claude"].Borderless, "reading preferences round trip");
             Check(!c.BaseAllowed && !c.PageOnly && !c.PageLayer && !c.OverlayRegions &&
                 c.TextColor == "#DEF910" && loaded.Profiles["antigravity"].TextColor == "#1122EE" &&
                 loaded.Profiles["claude"].TextColor == "", "independent values without authorization");
@@ -62,7 +71,9 @@ namespace LumaPane.Tests
             c.TextColor = "red";
             c.ToolsPercent = -1; c.FooterPercent = 50; c.InputWidth = 4;
             c.RegionFooter = -3; c.OverlayTools = 101; c.Footer = 102;
+            c.BottomFade = -1; c.LeftFade = 150;
             c.Normalize();
+            Check(c.LeftFade == 100 && c.BottomFade == 0, "clamp gradients");
             Check(c.TextColor == "" && c.ToolsPercent == 0 && c.FooterPercent == 15 &&
                 c.InputWidth == 20 && c.RegionFooter == 0 && c.OverlayTools == 85 &&
                 c.Footer == 100, "invalid settings clamped");
@@ -77,6 +88,21 @@ namespace LumaPane.Tests
         internal static void Run()
         {
             foreach (var host in Preferences.DesktopApps) Host(host);
+            foreach (string mode in new[] { "overlay", "base", "surface" })
+            {
+                Check(!Appearance.Valid(mode,"borderless",true) && !Appearance.Valid(mode,"readingPreset",false) &&
+                    !Appearance.Valid(mode,"leftFade",101) && !Appearance.Valid(mode,"bottomFade",-1) &&
+                    !Appearance.Valid(mode,"protectText",1) && Appearance.Valid(mode,"protectText",false) &&
+                    Appearance.Valid(mode,"leftFade",0) && Appearance.Valid(mode,"bottomFade",100), "reading field types");
+                if (mode == "surface") { Check(!Appearance.Valid(mode,"readingPreset",true), "no fake page split"); continue; }
+                var style = new Profile { Enabled = true, Strength = 39, TextColor = "#FEF5BA", PanelOpacity = 31 };
+                style.BaseMode = style.BaseAllowed = mode == "base";
+                Appearance.Set(style, mode, "readingPreset", true);
+                Check(style.Strength == 39 && style.PanelOpacity == 31 && style.TextColor == "#FEF5BA" &&
+                    (style.UseBase ? style.BaseRegions && style.RegionBottom > 31 : style.OverlayRegions && style.OverlaySide < 39)
+                    && style.LeftFade > 0 && style.BottomFade > 0 && style.ToolsPercent > 0 && !style.TextAllowed &&
+                    !style.Borderless && !style.PageLayer, "preset visibility, profile and authorization");
+            }
             foreach (string key in new[] { "main", "side", "top", "input", "footer", "tools" })
                 foreach (var mode in new[] { "overlay", "base", "surface" })
                 {
@@ -195,7 +221,7 @@ namespace LumaPane.Tests
                 Appearance.Set(p,"surface","footer",11);
                 Appearance.Set(p,"surface","textColor","");
                 var snapshot = (Map)status()["appearance"];
-                Check(snapshot.Count == 4 && (int)snapshot["footer"] == 11 && (string)snapshot["textColor"] == "" &&
+                Check(snapshot.Count == 7 && (int)snapshot["footer"] == 11 && (string)snapshot["textColor"] == "" &&
                     p.Composer == 54 && p.RegionFooter == 88 && p.OverlayFooter == 9, "page footer and reset");
             }
         }

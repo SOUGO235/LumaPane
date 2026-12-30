@@ -209,6 +209,8 @@ namespace LumaPane.Tests
                     Check(playback.Contains("appearance") && !fields.ContainsKey("appearance") &&
                         ((object[])((Map)fields["appearanceMode"])["enum"]).SequenceEqual(new[] { "overlay", "base", "surface" }) &&
                         names.Contains("textColor") && names.Contains("inputWidth") && names.Contains("footer") &&
+                        names.Contains("leftFade") && names.Contains("bottomFade") && names.Contains("readingPreset") &&
+                        names.Contains("protectText") && !names.Contains("borderless") &&
                         !names.Contains("baseAllowed") && !names.Contains("pageLayer") &&
                         ((object[])((Map)fields["value"])["anyOf"]).Length == 3, "private single-field appearance schema");
                     foreach (string key in Regions)

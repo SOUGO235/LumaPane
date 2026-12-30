@@ -38,6 +38,14 @@ namespace LumaPane
         public int InputWidth = 100, ToolsPercent;
         public int Footer;
         public string TextColor = "";
+        // A fade never grants access to a window. Contrast works only with
+        // explicitly selected text, inside the existing consent boundary.
+        public int LeftFade, BottomFade;
+        private bool? protectText;
+        public bool ProtectText { get { return protectText ?? true; } set { protectText = value; } }
+        internal void PreferNativeLabels() { if (!protectText.HasValue) protectText = false; }
+        public bool Borderless; // desktop-only preference, not a capture grant
+        internal bool HasFade { get { return LeftFade > 0 || BottomFade > 0; } }
         // A profile, a backup, or a plugin request cannot confer this permission.
         internal bool TextAllowed;
         internal bool UseInk
@@ -65,7 +73,7 @@ namespace LumaPane
             get
             {
                 if (!BaseRegions)
-                    return PanelOpacity < 100 && !String.IsNullOrEmpty(TextColor) ? 100 : 100 - PanelOpacity;
+                    return PanelOpacity < 100 && (HasFade || !String.IsNullOrEmpty(TextColor)) ? 100 : 100 - PanelOpacity;
                 return Appearance.AnyVisible(this, true) ? 100 : 0;
             }
         }
@@ -120,6 +128,8 @@ namespace LumaPane
             ToolsPercent = Math.Min(Math.Min(45, 90 - SidePercent), Math.Max(0, ToolsPercent));
             Footer = Math.Min(100, Math.Max(0, Footer));
             TextColor = Appearance.Color(TextColor);
+            LeftFade = Math.Min(100, Math.Max(0, LeftFade));
+            BottomFade = Math.Min(100, Math.Max(0, BottomFade));
             Softness = Math.Min(12, Math.Max(0, Softness));
             Shade = Math.Min(100, Math.Max(0, Shade));
             Area = Math.Min(100, Math.Max(0, Area));
@@ -170,7 +180,7 @@ namespace LumaPane
         private static int DefaultDockOffset(string id) { return id == "antigravity" ? 206 : 156; }
         private static Profile DefaultProfile(string id)
         {
-            return new Profile { Strength = DefaultStrength(id), DockOffset = DefaultDockOffset(id) };
+            return new Profile { Strength = DefaultStrength(id), DockOffset = DefaultDockOffset(id), ProtectText = id != "deepseek" };
         }
 
         public Preferences()
@@ -195,12 +205,14 @@ namespace LumaPane
             {
                 if (!Profiles.ContainsKey(id) || Profiles[id] == null) Profiles[id] = DefaultProfile(id);
                 Profiles[id].SetDefaultStrength(DefaultStrength(id));
+                if (id == "deepseek") Profiles[id].PreferNativeLabels();
                 Profiles[id].SetDefaultDockOffset(DefaultDockOffset(id));
                 if (id == "terminal")
                 {
                     var p = Profiles[id];
                     p.BaseAllowed = p.BaseMode = p.FastBase = p.OverlayRegions = false;
-                    p.TextAllowed = false;
+                    p.TextAllowed = p.Borderless = false;
+                    p.LeftFade = p.BottomFade = 0;
                     p.TextColor = "";
                 }
                 if (id != "antigravity" && id != "codex") Profiles[id].PageOnly = Profiles[id].PageLayer = false;

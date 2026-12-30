@@ -36,7 +36,8 @@ async function exercise(ag) {
             setAttribute() {}, remove() { this.isConnected = false; },
             toggleAttribute(key, value) {
                 assert.equal(tag, "canvas");
-                if (key === "data-lp-ink") this.customColor = value;
+                if (key === "data-lp-fade") this.fade = value;
+                else if (key === "data-lp-ink") this.customColor = value;
                 else {
                     assert.equal(key, "data-lp-footer");
                     this.customFooter = value;
@@ -89,7 +90,16 @@ async function exercise(ag) {
     assert.equal(nodes.style.textContent, themed, "invalid options changed the stylesheet");
     assert.equal(nodes.canvas.customColor, true);
     assert.equal(nodes.canvas.customFooter, true);
+    assert.equal(await render(2, [...zones, 0, "#FFFFFF", 80, 100, true]), 1);
+    assert.equal(nodes.canvas.fade, true);
+    assert.match(nodes.style.textContent, /--lp-left:68%;--lp-bottom:85%;--lp-shadow:0 0 2px #000d/);
+    assert.equal(await render(2, [...zones, 0, "", -1, 0, true]), 0);
+    assert.equal(await render(2, [...zones, 0, "", 0, 101, true]), 0);
+    assert.equal(await render(2, [...zones, 0, "", 0, 0, "true"]), 0);
+    assert.equal(await render(2, [100, ...zones.slice(1), 0, "#FFFFFF", 80, 100, true]), 1);
+    assert.equal(nodes.canvas.fade, false, "fully hidden wallpaper must leave no page gradient");
     assert.equal(await render(2, [...zones, 100, ""]), 1);
+    assert.equal(nodes.canvas.fade, false);
     assert.equal(nodes.canvas.customColor, false);
     assert.doesNotMatch(nodes.style.textContent, /--lp-ink:/);
     assert.match(nodes.style.textContent, /--lp-footer:100%;/);

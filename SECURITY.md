@@ -1,4 +1,4 @@
-# LumaPane 0.2.5 · 安全与隐私 · Security and privacy
+# LumaPane 0.2.6 · 安全与隐私 · Security and privacy
 
 [简体中文](#zh-cn) · [English](#en)
 
@@ -28,7 +28,9 @@ LumaPane 通过进程身份、窗口类别和位置识别目标。手动绑定�
 
 **客户端文字颜色。** 每端仅保存一个 `#RRGGBB` 色值或代表默认颜色的空字符串。普通和浅色增强的显卡着色在自选字色、显示壁纸且允许着色时，通过 Windows Graphics Capture 处理获准客户端的整个主窗口。授权与打底独立，仅在本机桌面伴侣或抽屉中确认，设置中的标识必须与该客户端的 .ink 记录相符。恢复备份时需重新授权。清空颜色、撤销、暂停或完全遮挡后停止处理。文字着色和已授权的打底模式在本机 GPU 上根据亮度、色彩和局部对比度尝试给近中性笔画着色。部分小字可能漏色，图标和图像中的细线也可能着色。页面分层仅向内置样式传入校验过的色值，不接受用户提供的 CSS 或脚本。
 
-**DeepSeek 原生文字样式**　已授权的官方桌面端插件通过宿主现有的所有者通道和仅限当前用户的本机命名管道同步颜色。伴侣核验同一 Windows 会话中的 DeepSeek 签名进程。管道只传递七个字符的色值或清除标识及其回执。插件只设置应用根节点的标签颜色变量，不检查会话内容。收到回执后伴侣关闭额外的 GPU 文字层。断线时清除样式，仍有授权时可回退到 GPU 着色。滚动检测使用窗口专属的临时 GPU 分块统计，停止着色时释放。
+**DeepSeek 原生文字样式**　关闭自动增强文字对比度时，已授权的 DeepSeek 桌面插件通过宿主现有的所有者通道和仅限当前用户的本机命名管道同步颜色。伴侣核验同一 Windows 会话中的 DeepSeek 签名进程。管道只传递七个字符的色值或清除标识及其回执。插件只设置应用根节点的标签颜色变量，不检查会话内容。收到回执后伴侣关闭额外的 GPU 文字层。断线时清除样式，仍有授权时可回退到 GPU 着色。启用自动对比度后，自选字色使用已授权的 GPU 路径。窗口帧、亮度分块和笔画覆盖图仅用于本机合成。停止着色时释放相应资源。普通模式只开启渐变时只需壁纸纹理。
+
+**捕获边框**　在桌面伴侣或右上角抽屉中，勾选 **阅读渐变 → 隐藏捕获黄框**，让 LumaPane 为当前客户端向 Windows 申请隐藏捕获边框。默认关闭。它不授予捕获权限，也不更改系统隐私设置。[Windows 不允许或其他程序要求显示边框时](https://learn.microsoft.com/zh-cn/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100)，黄框仍可能出现。此选项只适用于当前客户端的文字着色和打底会话，内嵌面板无法通过工具调用改动它。
 
 **插件权限。** 壁纸打底的授权与撤销、流畅打底开关和分层启动确认仍归桌面伴侣管理。内嵌面板只为当前客户端正在使用的壁纸提供外观设置。私有 `appearance` 请求须同时匹配当前客户端、壁纸修订标识和显示模式，每次只接受一个经校验的字段。分区开启后才接受各分区和边界参数。面板能看到对应百分比及预选色值。指令不能授权、切换显示模式、启动分层连接或修改终端。
 
@@ -132,7 +134,9 @@ Underlay uses Windows.Graphics.Capture [`CreateForWindow`](https://learn.microso
 
 **Client text color.** Each profile stores one `#RRGGBB` value or an empty string for the default. In standard and enhanced modes, GPU tinting for an approved custom color on a visible wallpaper uses Windows Graphics Capture for the entire client window. Only the local companion or drawer can grant access, independently of underlay. A matching per-client .ink record and settings entry are required. Restoring a backup requires fresh consent. Clearing the color, revoking, pausing or fully covering the window stops processing. In both tinting and authorized underlay, the local GPU uses luminance, color and nearby contrast to tint neutral strokes. It can miss small type or tint icons and thin lines in images. Page layers accept only a validated color in bundled styles. Arbitrary CSS and scripts are rejected.
 
-**DeepSeek label styles.** The desktop plugin uses the authenticated owner route and a local, user-restricted named pipe. The companion verifies the signed DeepSeek process in its Windows session. The pipe carries a seven-character color or reset marker and its acknowledgement. Only the app root’s label variables change. The plugin never inspects conversations. Once acknowledged, the separate GPU text layer stops. On disconnect the client clears the style and authorized GPU tinting may resume. Motion detection keeps transient per-window block statistics on the GPU, released with the tint layer.
+**DeepSeek label styles.** With adaptive contrast off, the desktop plugin uses the authenticated owner route and a local, user-restricted named pipe. The companion verifies the signed DeepSeek process in its Windows session. The pipe carries a seven-character color or reset marker and its acknowledgement. Only the app root’s label variables change. The plugin never inspects conversations. Once acknowledged, the separate GPU text layer stops. On disconnect the client clears the style and authorized GPU tinting may resume. With adaptive contrast on, custom colors use authorized GPU composition. The current window texture, luminance blocks and stroke coverage stay in local GPU resources and are released with the layer. Standard gradients alone need only the wallpaper texture.
+
+**Capture border**　In the desktop companion or top-right drawer, enable **阅读渐变 → 隐藏捕获黄框** to request a borderless capture session for this client. It defaults to off. It grants no access and leaves system privacy settings unchanged. [Windows may still show the border](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100) if permission is unavailable or another app requires it. The setting applies only to client tint and underlay sessions. Embedded panel calls cannot change it.
 
 **Plugin permissions.** Underlay consent and revocation, the smooth underlay switch and page launch confirmation stay with the companion. Embedded panels offer appearance settings for the current client's active wallpaper. Each private `appearance` request must match the client, wallpaper revision and display mode and carry exactly one validated setting. Individual regions and boundaries require region controls to be on. The panel can see the corresponding percentages and selected color. The command cannot grant permission, switch display mode, start a page session or target a terminal.
 

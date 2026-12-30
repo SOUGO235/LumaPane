@@ -27,6 +27,15 @@ namespace LumaPane
         {
             SetupZones("base");
             SetupZones("overlay");
+            readingControls = new ReadingControls((field, value) =>
+            {
+                string mode = Appearance.Mode(Profile);
+                if (!CanEditAppearance(mode)) return;
+                ShowZonePreview(mode);
+                if (field == "borderless") SetCaptureBorder(AppId, (bool)value);
+                else SetAppearance(AppId, mode, field, value);
+            });
+            Get<Panel>("ReadingContainer").Children.Add(readingControls);
             var input = Get<TextBox>("ClientHex");
             input.TextChanged += (s, e) =>
             {
@@ -180,6 +189,7 @@ namespace LumaPane
                             ? "先在区域边界中调高右栏宽度，即可显示右栏" : "仅调整右侧工具栏";
                     }
                 Get<Panel>("ClientColors").Visibility = supported ? Visibility.Visible : Visibility.Collapsed;
+                readingControls.Refresh(Profile, supported, false, AppId == "deepseek");
                 ShowClientColor(false);
             }
             finally { suppress = prior; }
@@ -243,6 +253,7 @@ namespace LumaPane
         {
             if (disposed || Window == null || zoneControls.Count == 0) return;
             bool desktop = PluginApi.Host(AppId);
+            ShowCaptureBorderStatus(readingControls, AppId);
             bool ordinary = desktop && Appearance.Mode(Profile) == "overlay";
             bool allowed = desktop && Profile.TextAllowed;
             var row = Get<DockPanel>("ClientTextPermissionRow");
@@ -274,8 +285,8 @@ namespace LumaPane
             string mode = Appearance.Mode(Profile);
             string hex = Appearance.Color(Profile.TextColor);
             Text("ClientColorHint").Text = mode == "overlay"
-                ? (AppId == "deepseek" ? "优先使用已安装的 DeepSeek 插件同步字色，连接前可由本机 GPU 着色。" :
-                   "本机 GPU 识别近中性笔画，滚动中暂时显示原字色，部分图标也可能着色。")
+                ? (AppId == "deepseek" ? "关闭自动对比度时优先使用 DeepSeek 原生字色。启用后由本机 GPU 同帧合成。" :
+                   "本机 GPU 同帧合成近中性笔画，部分图标也可能着色。自动对比度为自选字色添加明暗衬底。")
                 : mode == "base"
                 ? (Profile.Hidden ? "底色完全不透明，调低任一区域后才可着色。" : "打底时调整近灰色文字，也可能影响同色图标。")
                 : (Profile.PageLayer ? "仅调整客户端页面的文字颜色。" : "重新启动页面分层后，预选颜色才会生效。");

@@ -59,6 +59,7 @@ HOST = r"""
         overlay: {zones:false, side:22, top:32, input:42, footer:12, tools:48},
         base: {footer:61, tools:74}, surface: {footer:0}
     };
+    const reading = {leftFade:0, bottomFade:0, protectText:true};
     let textColor = "";
     function appearance(arg, data) {
         const mode = profile.pageLayer ? "surface" : profile.baseMode ? "base" : "overlay";
@@ -69,6 +70,13 @@ HOST = r"""
                 arg.target === "terminal" || !profile.enabled || profile.pagePending)
                 throw new Error("Appearance drifted to an invalid target");
             if (field === "textColor") textColor = value;
+            else if (field in reading) reading[field] = value;
+            else if (field === "readingPreset" && mode === "overlay" && value === true) {
+                state.zones = true;
+                geometry.toolsPercent = 18;
+                reading.leftFade = 62;
+                reading.bottomFade = 72;
+            }
             else if (field === "zones" && mode === "base") data.baseRegions = profile.baseRegions = value;
             else if (field in geometry) {
                 geometry[field] = value;
@@ -76,7 +84,7 @@ HOST = r"""
             } else if (field in state) state[field] = value;
             else throw new Error("Unexpected appearance field");
         }
-        const a = data.appearance = {version:1, mode, textColor, ...state};
+        const a = data.appearance = {version:1, mode, textColor, ...state, ...reading};
         if (mode === "overlay" && typeof profile.textAllowed === "boolean")
             data.textStatus = !profile.textAllowed ? "permission" :
                 (!textColor ? "default" : window.inkResult || "active");
@@ -588,6 +596,17 @@ def check_appearance(panel):
     click("text-reset", "overlay", "textColor", "")
     panel.refresh("delete profile.textAllowed")
     expect(el("text-hint")).to_contain_text("预选")
+    moved("overlay", "leftFade", 96)
+    moved("overlay", "bottomFade", 92)
+    click("protectText", "overlay", "protectText", False)
+    click("reading-preset", "overlay", "readingPreset", True)
+    expect(el("reading-map")).to_be_visible()
+    expect(el("zone-leftFade")).to_have_value("62")
+    expect(el("zone-bottomFade")).to_have_value("72")
+    el("reading-map").locator("[data-area=input]").click()
+    expect(el("zone-input")).to_be_focused()
+    click("zones", "overlay", "zones", False)
+    expect(el("reading-map")).to_be_hidden()
     click("zones", "overlay", "zones", True)
     expect(el("zone-side")).to_have_attribute("max", "85")
     expect(el("zone-map")).to_be_visible()

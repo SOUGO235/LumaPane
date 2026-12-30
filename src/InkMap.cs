@@ -8,9 +8,9 @@ namespace LumaPane
         private static byte[] compiledBlocks;
         private IntPtr blockPixel;
 
-        // Two four-byte summaries per 4x4 tile cost <4 MiB at UHD. These
-        // views belong to a single window, even when the painter is shared.
-        internal sealed class InkHistory : IDisposable
+        // One source frame, never two. Cache its spatial summaries and
+        // one byte of stroke coverage per client pixel while wallpaper animates.
+        internal sealed class InkMap : IDisposable
         {
             private sealed class Plane : IDisposable
             {
@@ -18,14 +18,15 @@ namespace LumaPane
                 internal Plane(LightPainter owner, Size size)
                 {
                     var desc = new TextureDesc { Width = (uint)size.Width, Height = (uint)size.Height,
-                        Mips = 1, ArraySize = 1, Format = Bgra8, Samples = 1, Bind = ShaderInput | 32 };
+                        Mips = 1, ArraySize = 1, Format = 61, // DXGI_FORMAT_R8_UNORM
+                        Samples = 1, Bind = ShaderInput | 32 };
                     var device = owner.device;
                     IntPtr tex = IntPtr.Zero;
                     try
                     {
-                        Check(Method<CreateTexture>(device, 5)(device, ref desc, IntPtr.Zero, out tex), "Ink history");
-                        Check(owner.createView(device, tex, IntPtr.Zero, out Sample), "Ink history SRV");
-                        Check(Method<CreateView>(device, 9)(device, tex, IntPtr.Zero, out Target), "Ink history RTV");
+                        Check(Method<CreateTexture>(device, 5)(device, ref desc, IntPtr.Zero, out tex), "Ink map");
+                        Check(owner.createView(device, tex, IntPtr.Zero, out Sample), "Ink map SRV");
+                        Check(Method<CreateView>(device, 9)(device, tex, IntPtr.Zero, out Target), "Ink map RTV");
                     }
                     catch { Dispose(); throw; }
                     finally { Release(ref tex); }
@@ -38,47 +39,47 @@ namespace LumaPane
                 }
             }
 
-            private Plane latest, spare;
+            private Plane means, strokes;
             private Rectangle area;
-            private Size size;
             private IntPtr device;
 
-            internal IntPtr Advance(LightPainter owner, IntPtr client, Rectangle crop, int elapsed, ref Uniforms data)
+            internal IntPtr Prepare(LightPainter owner, IntPtr client, Rectangle crop, bool changed, ref Uniforms data)
             {
-                if (crop != area || owner.device != device) Dispose();
-                bool first = latest == null;
-                if (first)
-                {
-                    area = crop;
-                    device = owner.device;
-                    size = new Size((crop.Width + 3) / 4, (crop.Height + 3) / 4);
-                }
-                if (spare == null) spare = new Plane(owner, size);
-                data.Strength = first ? 0f : 1f;
-                data.HalfU = 0.5f / size.Width;
-                data.HalfV = 0.5f / size.Height;
-                data.Dark = Math.Min(1f, Math.Max(0, elapsed) / 115f);
-                owner.DrawPass(first ? IntPtr.Zero : latest.Sample, client, spare.Target, size, ref data,
+                if (crop != area || device != owner.device) Dispose();
+                if (!changed && strokes != null) return strokes.Sample;
+                area = crop;
+                device = owner.device;
+                if (strokes == null) strokes = new Plane(owner, crop.Size);
+                Raster(owner, client, strokes.Target, crop, ref data);
+                return strokes.Sample;
+            }
+
+            internal void Raster(LightPainter owner, IntPtr client, IntPtr destination, Rectangle crop, ref Uniforms data)
+            {
+                if (crop != area || device != owner.device) Dispose();
+                area = crop;
+                device = owner.device;
+                var size = new Size((crop.Width + 3) / 4, (crop.Height + 3) / 4);
+                if (means == null) means = new Plane(owner, size);
+                var sampling = data;
+                sampling.HalfU = 0.5f / size.Width;
+                sampling.HalfV = 0.5f / size.Height;
+                owner.DrawPass(IntPtr.Zero, client, means.Target, size, ref sampling,
                     owner.OptionalPixel("InkBlocks", ref compiledBlocks, ref owner.blockPixel));
-                var prior = latest;
-                latest = spare;
-                spare = prior;
-                return latest.Sample;
+                owner.DrawPass(means.Sample, client, destination, crop.Size, ref sampling,
+                    owner.OptionalPixel("InkPixel", ref compiledInk, ref owner.inkPixel));
             }
 
             public void Dispose()
             {
-                if (latest != null) latest.Dispose();
-                if (spare != null) spare.Dispose();
-                latest = spare = null;
+                if (means != null) means.Dispose();
+                if (strokes != null) strokes.Dispose();
+                means = strokes = null;
                 device = IntPtr.Zero;
                 area = Rectangle.Empty;
             }
         }
 
-        // 4 x 4 luminance statistics, double-buffered on the rendering device.
-        // The alpha channel is a stability timer. A change immediately drops
-        // the tint in that neighbourhood and leaves the live client in charge.
         private const string InkShader = Common + @"
 Texture2D<float4> blocks : register(t0);
 float4 inkSample(float2 uv) {
@@ -87,23 +88,19 @@ float4 inkSample(float2 uv) {
 }
 float gray(float3 rgb) { return dot(rgb, float3(0.2126, 0.7152, 0.0722)); }
 float4 InkBlocks(Interpolated input) : SV_Target {
-    // Each bilinear tap averages four physical pixels. Preserve both halves
-    // and a vertical split so a translated row cannot keep the same mean.
+    // Each bilinear tap averages four physical pixels.
     float2 uv = bounds.xy + input.position.xy * (delta.xy * 8.0);
     float2 a = delta.xy * 2.0, b = float2(a.x, -a.y);
     float tl = gray(inkSample(uv-a).rgb), tr = gray(inkSample(uv+b).rgb);
     float bl = gray(inkSample(uv-b).rgb), br = gray(inkSample(uv+a).rgb);
-    float3 summary = float3(tl+tr, bl+br, tl+bl) * 0.5;
-    float stable = 1.0;
-    [branch] if (tuning.x > 0.0) {
-        float4 old = blocks.Load(int3(input.position.xy, 0));
-        float3 change = abs(summary - old.rgb);
-        stable = any(change > 0.014) ? 0.0 : saturate(old.a + tuning.w);
-    }
-    return float4(summary, stable);
+    return (tl+tr+bl+br) * 0.25;
 }
 
 float neutralAt(float2 uv) {
+    // At the crop boundary clamping every tap to one clipped glyph can
+    // erase the first or last row. Reflect nearby taps inside the client.
+    float2 nearEdge = clamp(uv, bounds.xy + delta.xy, bounds.xy + bounds.zw - delta.xy);
+    uv = 2.0 * nearEdge - uv;
     float4 s = inkSample(uv);
     float lo = min(s.r, min(s.g, s.b));
     float hi = max(s.r, max(s.g, s.b));
@@ -120,11 +117,7 @@ float4 inkCorners(float2 uv, float2 r) {
     float2 d = float2(r.x, -r.y);
     return float4(neutralAt(uv-r), neutralAt(uv+d), neutralAt(uv-d), neutralAt(uv+r));
 }
-float4 regionAt(float2 uv) { return blocks.SampleLevel(linearClamp, uv, 0); }
-float paperMean(float2 uv) {
-    float2 mean = regionAt(uv).rg;
-    return (mean.r + mean.g) * 0.5;
-}
+float paperMean(float2 uv) { return blocks.SampleLevel(linearClamp, uv, 0).r; }
 
 float4 InkPixel(Interpolated input) : SV_Target {
     // The crop and output are one-to-one. Position in physical pixels avoids
@@ -142,14 +135,18 @@ float4 InkPixel(Interpolated input) : SV_Target {
         abs(neutralAt(uv + delta.xy * 9.0) - c) < 0.055 &&
         abs(neutralAt(uv - delta.xy * 9.0) - c) < 0.055) return 0.0;
 
-    float2 at = (floor(input.position.xy * 0.25) * 2.0 + 1.0) * tuning.yz;
-    float2 r = tuning.yz, d = float2(r.x, -r.y);
-    float moving = min(min(regionAt(at-r).a, regionAt(at+r).a),
-                       min(regionAt(at-d).a, regionAt(at+d).a));
-    [branch] if (moving < 0.995) return 0.0;
-    [branch] if (min(min(regionAt(at-3.0*r).a, regionAt(at+3.0*r).a),
-                     min(regionAt(at-3.0*d).a, regionAt(at+3.0*d).a)) < 0.995) return 0.0;
-
+    // A flat strip next to a different pane can look like a stem if the
+    // surrounding ring also crosses into dense type on the other side.
+    // Test the strip itself before allowing the opposite polarity.
+    [branch] if (all(abs(sides.xy - c) < 0.035)) {
+        float2 step = float2(delta.x*14.0,0);
+        float2 along = float2(neutralAt(uv-step), neutralAt(uv+step));
+        float4 across = inkCorners(uv,delta.xy*float2(8,5));
+        if (all(abs(along - c) < 0.035) &&
+            ((abs(sides.z-c) < 0.035 && all(abs(across.xy-c) < 0.035)) ||
+             (abs(sides.w-c) < 0.035 && all(abs(across.zw-c) < 0.035)))) return 0.0;
+    }
+    float2 r = tuning.yz;
     // Eight neighbourhood averages vote on polarity instead of four single
     // pixels which often alternate between paper and ink within a CJK glyph.
     float2 mid = input.position.xy * (0.5 * r);
@@ -192,6 +189,11 @@ float4 InkPixel(Interpolated input) : SV_Target {
             float4 offA = inkCorners(uv,delta.xy*float2(6.0,15.0));
             float4 offB = inkCorners(uv,delta.xy*float2(15.0,6.0));
             q = max(q, max(lerp(offA,1.0-offA,invert),lerp(offB,1.0-offB,invert)));
+            float4 nearCross = inkCross(uv,delta.xy*3.0);
+            float4 diagonal = inkCorners(uv,delta.xy*float2(19,19));
+            nearCross = lerp(nearCross,1.0-nearCross,invert);
+            q = max(q,max(nearCross.xyxy,nearCross.zzww));
+            q = max(q,lerp(diagonal,1.0-diagonal,invert));
             paper = min(min(q.x,q.y), min(q.z,q.w));
         }
     }
@@ -212,7 +214,7 @@ float4 InkPixel(Interpolated input) : SV_Target {
     }
     float alpha = neutral * smoothstep(0.0,0.055,abs(surround-0.5)) *
                   smoothstep(0.51,0.72,paper) * smoothstep(0.055,0.57,paper-v);
-    return float4(ink.rgb * alpha, alpha);
+    return alpha;
 }";
     }
 }

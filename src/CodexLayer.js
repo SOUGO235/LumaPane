@@ -82,21 +82,26 @@
         return read === value.length ? compressed.subarray(0, written) : null;
     }
     function tune(p) {
-        if (!Array.isArray(p) || p.length < 6 || p.length > 11) return 0;
-        const [shade,main,panel,bubble,blur,fit,composer=bubble,topbar=38,tools=56,footer=0,ink=""] = p;
-        if (![shade,main,panel,bubble,composer,topbar,tools,footer].every(v => Number.isInteger(v) && v >= 0 && v <= 100)
+        if (!Array.isArray(p) || p.length < 6 || (p.length > 11 && p.length !== 14)) return 0;
+        const [shade,main,panel,bubble,blur,fit,composer=bubble,topbar=38,tools=56,footer=0,ink="",left=0,bottom=0,protect=false] = p;
+        if (![shade,main,panel,bubble,composer,topbar,tools,footer,left,bottom].every(v => Number.isInteger(v) && v >= 0 && v <= 100)
             || !Number.isInteger(blur) || blur < 0 || blur > 16 ||
-            typeof ink !== "string" || (ink !== "" && (ink.length !== 7 || !/^#[0-9a-f]{6}$/i.test(ink))) ||
+            typeof protect !== "boolean" || typeof ink !== "string" || (ink !== "" && (ink.length !== 7 || !/^#[0-9a-f]{6}$/i.test(ink))) ||
             !["cover","contain","fill"].includes(fit)) return 0;
         // Gate both optional rules on our own node. With no color or footer
         // selected the application keeps its original cascade and inheritance.
         canvas.toggleAttribute("data-lp-ink", ink !== "");
         canvas.toggleAttribute("data-lp-footer", footer > 0);
+        canvas.toggleAttribute("data-lp-fade", shade < 100 && (left > 0 || bottom > 0));
+        const rgb = parseInt(ink.slice(1), 16);
+        const luma = ((rgb >> 16) * 54 + ((rgb >> 8) & 255) * 183 + (rgb & 255) * 19) / 256;
+        const shadow = protect && ink ? "0 0 2px " + (luma >= 123 ? "#000d" : "#fffd") : "none";
         style.textContent = css + "\n:root[data-lumapane]{" +
             "--lp-dim:" + shade + "%;--lp-main:" + main + "%;--lp-panel:" + panel +
             "%;--lp-bubble:" + bubble + "%;--lp-composer:" + composer + "%;--lp-topbar:" + topbar +
             "%;--lp-tools:" + tools + "%;--lp-footer:" + footer + "%;--lp-blur:" + blur +
             "px;--lp-bleed:" + (fit==="cover" ? 2*blur : 0) + "px;--lp-fit:" + fit +
+            ";--lp-left:" + (left * 0.85) + "%;--lp-bottom:" + (bottom * 0.85) + "%;--lp-shadow:" + shadow +
             (ink ? ";--lp-ink:" + ink : "") + "}";
         return 1;
     }

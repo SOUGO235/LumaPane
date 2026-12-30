@@ -9,7 +9,7 @@ namespace LumaPane.Tests
 {
     // Pure offscreen calibration. All source pixels are generated locally. No
     // desktop, capture API, real wallpaper, window, or user files are involved.
-    internal static class LightPainterTests
+    internal static partial class LightPainterTests
     {
         private static IntPtr device, context;
         private static int maxError, total;
@@ -67,6 +67,7 @@ namespace LumaPane.Tests
                     Console.WriteLine("Region opacity, full client alignment, corner priority and zero-size edges OK");
                     Console.WriteLine("Neutral text, antialias, code colours, image and panel protection OK");
                     OverlayInk(painter);
+                    Reading(painter);
                     Console.WriteLine("Calibration channels={0}, max error={1}, unscaled={2}, scaled={3}",
                         total,maxError,maxReadError,maxScaledError);
                 }
@@ -107,10 +108,10 @@ namespace LumaPane.Tests
 
         private static void OverlayInk(LightPainter painter)
         {
-            using (var history = new LightPainter.InkHistory()) OverlayInk(painter, history);
+            using (var map = new LightPainter.InkMap()) OverlayInk(painter, map);
         }
 
-        private static void OverlayInk(LightPainter painter, LightPainter.InkHistory history)
+        private static void OverlayInk(LightPainter painter, LightPainter.InkMap map)
         {
             // Both themes on one synthetic client. A transparent frame outside
             // the crop must not influence estimates near the client edges.
@@ -148,10 +149,8 @@ namespace LumaPane.Tests
                 stage = Texture(area.Size, 0, 87, true);
                 Check(Method<CreateView>(device, 9)(device, target, IntPtr.Zero, out view), "Ink overlay RTV");
                 int first = Count(client), second = Count(view);
-                foreach (var color in new[] { Color.Black, Color.White, Color.Gray, Color.FromArgb(219, 36, 147) })
                 {
-                    int argb = color.ToArgb();
-                    painter.PaintInk(client, view, area, size, area.Size, argb, history, 125);
+                    painter.PaintCoverage(client, view, area, size, map);
                     var pixels = ReadPixels(target, stage, area.Size);
                     foreach (int y in new[] { 40, 120 })
                     {
@@ -169,14 +168,11 @@ namespace LumaPane.Tests
                             if (x!=12 && x!=30 && x!=31 && x!=48 && x!=66 && x!=84 && (x<160 || x>168))
                                 Require(alpha==0, "ink contaminated background, code, panel edge or image");
                             for (int k=0;k<3;++k)
-                                Require(Math.Abs(pixels[i+k]-((argb>>(k*8))&255)*alpha/255.0)<=1.01 &&
-                                    pixels[i+k]<=alpha, "ink is not the premultiplied selected colour");
+                                Require(pixels[i+k]==alpha, "invalid single-channel coverage");
                         }
                 }
-                painter.PaintInk(IntPtr.Zero, view, Rectangle.Empty, Size.Empty, area.Size, 0, history, 125);
-                foreach (byte value in ReadPixels(target, stage, area.Size)) Require(value==0, "ink reset left stale pixels");
-                Glyphs(painter, client, target, view, stage, size, area, history);
-                Scroll(painter, client, target, view, stage, size, area, history);
+                Glyphs(painter, client, target, view, stage, size, area, map);
+                Scroll(painter, client, target, view, stage, size, area, map);
                 Require(Count(client)==first && Count(view)==second, "ordinary ink retained a client or target");
             }
             finally
@@ -186,7 +182,7 @@ namespace LumaPane.Tests
         }
 
         private static void Glyphs(LightPainter painter, IntPtr client, IntPtr target, IntPtr view, IntPtr stage,
-                                   Size size, Rectangle area, LightPainter.InkHistory history)
+                                   Size size, Rectangle area, LightPainter.InkMap map)
         {
             // Rasterize real letterforms in memory. No screen DC or live client.
             var data = new byte[size.Width*size.Height*4];
@@ -209,7 +205,7 @@ namespace LumaPane.Tests
                 if (dark) for (int i=0;i<data.Length;++i) if (i%4!=3) data[i]=(byte)(255-data[i]);
                 WritePixels(client, data, size);
                 var timer = Stopwatch.StartNew();
-                for (int i=0; i<8; ++i) painter.PaintInk(client, view, area, size, area.Size, Color.Teal.ToArgb(), history, 33);
+                for (int i=0; i<8; ++i) painter.PaintCoverage(client, view, area, size, map);
                 var pixels=ReadPixels(target, stage, area.Size);
                 timer.Stop();
                 int cores=0, hits=0, fringes=0, bleed=0;
@@ -233,7 +229,7 @@ namespace LumaPane.Tests
         // Each pass has a fixed navigation column and a dense moving column.
         // Only in-memory fixtures reach the CPU readback used in this test.
         private static void Scroll(LightPainter painter, IntPtr client, IntPtr target, IntPtr view, IntPtr stage,
-                                   Size size, Rectangle area, LightPainter.InkHistory history)
+                                   Size size, Rectangle area, LightPainter.InkMap map)
         {
             var buffer = new byte[size.Width * size.Height * 4];
             var frame = new byte[buffer.Length];
@@ -257,9 +253,9 @@ namespace LumaPane.Tests
             }
             foreach (bool dark in new[] { false, true })
             {
-                history.Dispose();
+                map.Dispose();
                 if (dark) for (int i=0;i<buffer.Length;++i) if (i%4!=3) buffer[i]=(byte)(255-buffer[i]);
-                int steady = 0, missed = 0, moving = 0, leaked = 0;
+                int steady = 0, missed = 0, moving = 0, dropped = 0;
                 int n = 0, fixedSum = 0;
                 foreach (int shift in new[] { 0, 2, 9, 15, 34, 39, 45, 46, 46, 46 })
                 {
@@ -271,7 +267,7 @@ namespace LumaPane.Tests
                         Buffer.BlockCopy(buffer, ((y+shift)%size.Height)*bytes+88*4, frame, y*bytes+88*4, bytes-88*4);
                     }
                     WritePixels(client, frame, size);
-                    painter.PaintInk(client, view, area, size, area.Size, Color.Teal.ToArgb(), history, n==10 ? 125 : 33);
+                    painter.PaintCoverage(client, view, area, size, map);
                     var pixels = ReadPixels(target, stage, area.Size);
                     int sum = 0, spill = 0;
                     for (int y=0; y<area.Height; ++y)
@@ -285,16 +281,16 @@ namespace LumaPane.Tests
                             if (c >= 245 && alpha > 0) ++spill;
                             if (x<90 || c>60) continue;
                             if (n==1 || n==10) { ++steady; if (alpha<128) ++missed; }
-                            else { ++moving; if (alpha>0) ++leaked; }
+                            else { ++moving; if (alpha<128) ++dropped; }
                         }
                     if (n==1) fixedSum = sum;
                     Require(sum==fixedSum && sum>160*255, "a stationary column flashed while scrolling");
                     Require(spill==0, "dense text bled onto blank paper");
                 }
-                Console.WriteLine("Scroll dark={0}, steady={1}/{2}, residual={3}/{4}, fixed column stable",
-                    dark,steady-missed,steady,leaked,moving);
-                Require(steady>500 && missed < steady*.04, "dense text coverage or final settle");
-                Require(moving>2000 && leaked < moving*.01, "left old text on scrolling rows");
+                Console.WriteLine("Scroll dark={0}, steady={1}/{2}, moving={3}/{4}, fixed column stable",
+                    dark,steady-missed,steady,moving-dropped,moving);
+                Require(steady>500 && missed < steady*.018, "dense text coverage or final settle");
+                Require(moving>2000 && dropped < moving*.018, "text lost its color during scrolling");
             }
         }
 

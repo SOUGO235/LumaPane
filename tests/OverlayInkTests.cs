@@ -30,11 +30,12 @@ namespace LumaPane.Tests
             {
                 get { var p = base.CreateParams; p.ExStyle |= 0x08000080; return p; }
             }
+            internal int Stroke = 40;
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
                 if (BackColor == Color.White)
-                    e.Graphics.FillRectangle(Brushes.Black, 40, 12, 2, 90);
+                    e.Graphics.FillRectangle(Brushes.Black, Stroke, 12, 2, 90);
             }
         }
 
@@ -65,6 +66,7 @@ namespace LumaPane.Tests
             var box = new Rectangle(work.Left + work.Width / 3, work.Top + work.Height / 3, 160, 120);
             var p = new Profile { Enabled = true, Strength = 20, Fit = "contain", TextColor = "#FF0000" };
             var gpu = new LightDevice();
+            using (var chart = new Bitmap(160, 32))
             using (var source = new Chart(new Rectangle(box.Location, new Size(160, 32)), Color.Lime))
             using (var target = new Chart(box, Color.White))
             {
@@ -72,46 +74,93 @@ namespace LumaPane.Tests
                 target.Show();
                 OverlayTests.PlaceFixture(target);
                 Pump(100);
+                using (var g = Graphics.FromImage(chart)) g.Clear(Color.Lime);
+                using (var wallpaper = new LightLayer(gpu, chart))
                 using (var overlay = new Overlay(target.Handle, source.Handle))
                 {
                     overlay.Sync(p.Strength, p.Fit, false);
-                    overlay.SyncInk(target, p, gpu);
+                    overlay.SyncInk(target, p, wallpaper);
                     Pump(100);
-                    Check(!overlay.HasInk && overlay.Anchor == overlay.Handle && gpu.Users == 0, "requires consent");
+                    Check(!overlay.HasInk && overlay.Anchor == overlay.Handle && gpu.Users == 1, "requires consent");
                     Color paper = Swatch(target, 80, 60);
                     Check(paper.G > paper.R + 30 && Swatch(target, 40, 24).R < 20, "ordinary background and black stroke");
                     p.TextAllowed = true;
+                    p.Borderless = true;
                     var timer = Stopwatch.StartNew();
                     do
                     {
                         overlay.Sync(p.Strength, p.Fit, false);
-                        overlay.SyncInk(target, p, gpu);
+                        overlay.SyncInk(target, p, wallpaper);
                         Pump(35);
                     } while (!overlay.InkShown && timer.ElapsedMilliseconds < 4000);
                     Pump(100);
                     IntPtr ink = overlay.Anchor;
-                    Check(overlay.InkShown && ink != overlay.Handle && gpu.Users == 1 &&
+                    Check(overlay.InkShown && ink != overlay.Handle && gpu.Users == 2 &&
                         Overlay.IsAnchor(target.Handle, ink) && GetForegroundWindow() != ink,
                         "visible, correctly stacked, non-activating ink");
+                    Console.WriteLine("Windows borderless session accepted = " + overlay.BorderlessApplied);
                     Color red = Swatch(target, 40, 24);
                     Check(red.R > 180 && red.G < 60 && red.B < 60, "full-strength stroke outside contain crop");
-                    Check(Swatch(target, 80, 60) == paper, "unchanged wallpaper");
+                    Color after = Swatch(target, 80, 60);
+                    Check(Math.Abs(after.R - paper.R) <= 2 && Math.Abs(after.G - paper.G) <= 2 &&
+                        Math.Abs(after.B - paper.B) <= 2, "unchanged wallpaper");
                     p.TextColor = "#0000FF";
-                    overlay.SyncInk(target, p, gpu);
+                    overlay.SyncInk(target, p, wallpaper);
                     Pump(100);
                     Color blue = Swatch(target, 40, 60);
                     Check(blue.B > 180 && blue.R < 60 && overlay.Anchor == ink, "immediate recolor on the same layer");
+                    // Reproduce a scroll between the native repaint and the
+                    // next WGC poll. The old transparent layer showed BOTH.
+                    target.Stroke = 75;
+                    target.Refresh();
+                    Pump(75);
+                    Check(Swatch(target, 40, 60).B > 180 && Swatch(target, 75, 60).R > 145,
+                        "next native position leaked through a retained tinted frame");
+                    timer.Restart();
+                    do
+                    {
+                        overlay.SyncInk(target, p, wallpaper);
+                        Pump(25);
+                    } while (Swatch(target, 75, 60).R > 60 && timer.ElapsedMilliseconds < 1200);
+                    Check(Swatch(target, 75, 60).B > 180 && Swatch(target, 75, 60).R < 60 &&
+                        Swatch(target, 40, 60).R > 145, "old position persisted or new position lost color");
+                    // A separate IME candidate window above the editor must
+                    // remain above both overlays and retain its own colours.
+                    using (var candidate = new Chart(new Rectangle(box.Left+50,box.Top+46,84,36), Color.Magenta))
+                    {
+                        candidate.Show();
+                        OverlayTests.PlaceFixture(candidate);
+                        overlay.Sync(p.Strength, p.Fit, false);
+                        overlay.SyncInk(target, p, wallpaper);
+                        Pump(80);
+                        Color top = Swatch(candidate,25,14);
+                        Check(top.R>220 && top.B>220 && top.G<30, "candidate popup covered by the reading layer");
+                    }
+                    bool first = overlay.BorderlessApplied;
+                    p.Borderless = false;
+                    overlay.SyncInk(target, p, wallpaper);
+                    Check(overlay.InkShown && !overlay.BorderlessApplied, "border setting must be reversible");
+                    p.Borderless = true;
+                    overlay.SyncInk(target, p, wallpaper);
+                    Check(overlay.InkShown && first==overlay.BorderlessApplied, "client session ignored border preference");
                     p.TextAllowed = false;
-                    overlay.SyncInk(target, p, gpu);
+                    overlay.SyncInk(target, p, wallpaper);
                     Pump(80);
-                    Check(!overlay.HasInk && !IsWindow(ink) && gpu.Users == 0 && overlay.Presented &&
-                        overlay.Anchor == overlay.Handle && Swatch(target, 40, 24).R < 20, "revoke keeps wallpaper");
+                    Check(!overlay.HasInk && !IsWindow(ink) && gpu.Users == 1 && overlay.Presented &&
+                        overlay.Anchor == overlay.Handle && Swatch(target, 75, 24).R < 20, "revoke keeps wallpaper");
+                    p.BottomFade = 70;
+                    p.LeftFade = 80;
+                    overlay.SyncInk(target, p, wallpaper);
+                    Pump(75);
+                    Check(overlay.ReadingShown && !overlay.HasInk && gpu.Users == 1 &&
+                        Swatch(target, 5, 60).G < Swatch(target, 127, 60).G, "wallpaper-only fade opened client capture or failed");
                     p.TextAllowed = true;
-                    overlay.SyncInk(target, p, gpu);
+                    overlay.SyncInk(target, p, wallpaper);
                     Check(overlay.HasInk, "restart after consent");
                     overlay.Hide();
-                    Check(!overlay.HasInk && !overlay.Visible && gpu.Users == 0, "hide releases the capture before first frame");
+                    Check(!overlay.HasInk && !overlay.Visible && gpu.Users == 1, "hide releases the capture before first frame");
                 }
+                Check(gpu.Users == 0, "no shared device leak");
             }
         }
 

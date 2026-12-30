@@ -963,6 +963,24 @@ export function register(on) {
             section.push(muted('右栏宽度为 0 时关闭。左右两栏总宽不超过 90%。'))
           } else section.push(muted('边界按窗口比例估算。高度或栏宽为 0 时关闭该区。'))
         }
+        if (typeof appearance.protectText === 'boolean' &&
+            ['leftFade', 'bottomFade'].every(k => Number.isInteger(appearance[k]) && validPanel(appearance[k]))) {
+          const gradient = (field, label) => Input({
+            key: 'reading-' + field, label, value: String(appearance[field]), submitLabel: '更新',
+            onSubmit: text => {
+              if (!current()) return
+              if (!validPanel(text)) return report($, '渐变强度需为 0 至 100 的整数。', true)
+              return edit(field, Number(text))
+            }
+          })
+          section.push(row([
+            button('readingPreset', '套用阅读布局', () => edit('readingPreset', true)),
+            button('protectText', '自动对比度 · ' + (appearance.protectText ? '开' : '关'),
+              () => edit('protectText', !appearance.protectText))
+          ]))
+          section.push(muted('阅读布局将重设六区边界和渐变，保留主区不透明度与字色。'))
+          section.push(gradient('leftFade', '向左加深 %'), gradient('bottomFade', '向下加深 %'))
+        }
         const color = appearance.textColor.toUpperCase()
         const choices = has(TEXT_COLORS, color) ? TEXT_COLORS : {
           current: color ? '自定义' : '默认', ...TEXT_COLORS
