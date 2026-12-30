@@ -53,10 +53,14 @@ namespace LumaPane
     internal sealed class PageStream : IDisposable
     {
         private readonly Thread worker;
+        private readonly object signalGate = new object();
         private readonly AutoResetEvent changed = new AutoResetEvent(false);
         private readonly CodexStyle style;
         private volatile Request pending;
-        private volatile bool stopping, ended, drawn, ready;
+        private const int NoShell = 1, Visible = 2, Hidden = 3;
+        private const int HiddenProbeMs = 500;
+        private volatile bool stopping, ended, drawn;
+        private volatile int layout;
         private volatile string problem;
         private int sent;
         private int tenthsPerSecond;
@@ -65,8 +69,9 @@ namespace LumaPane
         internal readonly string App;
         internal int Pid { get { return style.Pid; } }
         internal bool Active { get { return !stopping && !ended && style.Alive; } }
-        internal bool Presented { get { return Active && drawn && pending != null; } }
-        internal bool Ready { get { return Active && ready; } }
+        internal bool Presented { get { return Active && layout==Visible && drawn && pending != null; } }
+        internal bool Ready { get { int state=layout; return Active && (state==Visible || state==Hidden); } }
+        internal bool PageHidden { get { return Active && layout==Hidden; } }
         internal int Frames { get { return Volatile.Read(ref sent); } }
         internal string Activity
         {
@@ -115,8 +120,12 @@ namespace LumaPane
             App = app;
             style = view;
             worker = new Thread(Run) { IsBackground = true, Name = "LumaPane page backdrop" };
-            worker.SetApartmentState(ApartmentState.MTA);
-            worker.Start();
+            try
+            {
+                worker.SetApartmentState(ApartmentState.MTA);
+                worker.Start();
+            }
+            catch { changed.Dispose(); throw; }
         }
 
         internal static PageStream Connect(string app, CodexPipe owned, Func<bool> cancel)
@@ -139,11 +148,15 @@ namespace LumaPane
                 Hide();
                 return;
             }
-            var current = pending;
             var next = new Request { Window=live, Project=project, Look=new SurfaceLook(p), Fps=p.PageFps, Cover=cover };
-            if (current != null && current.SameSource(next) && current.Look.Key==next.Look.Key && current.Fps==next.Fps) return;
-            pending = next;
-            changed.Set();
+            lock (signalGate)
+            {
+                if (stopping || ended) return;
+                var current = pending;
+                if (current != null && current.SameSource(next) && current.Look.Key==next.Look.Key && current.Fps==next.Fps) return;
+                pending = next;
+                changed.Set();
+            }
         }
 
         internal void Retune(Profile profile)
@@ -154,9 +167,12 @@ namespace LumaPane
 
         internal void Hide()
         {
-            if (pending == null) return;
-            pending=null;
-            changed.Set();
+            lock (signalGate)
+            {
+                if (stopping || ended || pending == null) return;
+                pending=null;
+                changed.Set();
+            }
         }
 
         private static void Release(ref PageFrames encoder, ref Request source)
@@ -172,7 +188,7 @@ namespace LumaPane
             // Other subscribers can continue at their own frame caps while
             // this page is waiting for a replacement document.
             Release(ref encoder, ref source);
-            ready=false;
+            layout=0;
             style.Detach();
             drawn = false;
             return !stopping && style.Alive && style.Attach(() => stopping, 9000);
@@ -195,18 +211,19 @@ namespace LumaPane
                         if (drawn) style.Hide();
                         drawn=false;
                     }
-                    if (timer.ElapsedMilliseconds>=nextCheck)
+                    if (layout==0 || timer.ElapsedMilliseconds>=nextCheck)
                     {
-                        int layout=style.LayoutState();
-                        ready=layout==2;
+                        layout=style.LayoutState();
                         if (layout==0)
                         {
                             if (++failures>3 || !Reconnect(ref encoder, ref source)) break;
                             continue;
                         }
-                        nextCheck=timer.ElapsedMilliseconds+1200;
+                        nextCheck=timer.ElapsedMilliseconds+(layout==Hidden ? HiddenProbeMs : 1200);
                     }
-                    var req = ready ? pending : null;
+                    // Visibility is independent of the host's current request.
+                    // Keep probing after it releases the last wallpaper source.
+                    var req = layout==Visible ? pending : null;
                     if (req == null)
                     {
                         Release(ref encoder, ref source);
@@ -214,7 +231,7 @@ namespace LumaPane
                         drawn=false;
                         problem=null;
                         failures=0;
-                        changed.WaitOne(ready?1100:620);
+                        changed.WaitOne((int)Math.Max(0L,nextCheck-timer.ElapsedMilliseconds));
                         continue;
                     }
                     long start=timer.ElapsedMilliseconds;
@@ -248,7 +265,18 @@ namespace LumaPane
                             if (stopping || (req!=pending && !req.SameSource(pending))) continue;
                             if (jpeg.Count>0)
                             {
-                                if (!style.Present(jpeg,encoder!=null)) lost=true;
+                                if (!style.Present(jpeg,encoder!=null))
+                                {
+                                    // A page can disappear during JPEG decode. A skipped
+                                    // frame does not count as a draw or a broken session.
+                                    layout=style.LayoutState();
+                                    if (layout==Hidden || layout==NoShell)
+                                    {
+                                        nextCheck=timer.ElapsedMilliseconds+HiddenProbeMs;
+                                        continue;
+                                    }
+                                    lost=true;
+                                }
                                 else if (stopping || !req.SameSource(pending))
                                 {
                                     Release(ref encoder, ref source);
@@ -304,20 +332,34 @@ namespace LumaPane
                 finally
                 {
                     try { style.Dispose(); }
-                    finally { drawn=false; ended=true; }
+                    finally
+                    {
+                        // Only this worker waits on changed. Close it after the
+                        // last wait even when the caller's bounded join expired.
+                        lock (signalGate)
+                        {
+                            drawn=false;
+                            pending=null;
+                            ended=true;
+                            changed.Dispose();
+                        }
+                    }
                 }
             }
         }
 
         public void Dispose()
         {
-            if (stopping) return;
-            stopping=true;
-            pending=null;
-            changed.Set();
+            lock (signalGate)
+            {
+                if (stopping || ended) return;
+                stopping=true;
+                pending=null;
+                changed.Set();
+            }
             // A stalled renderer cannot trap the UI. A page-side timeout
             // removes the decoration if a synchronous shutdown was impossible.
-            if (worker.Join(1700)) changed.Dispose();
+            worker.Join(1700);
         }
     }
 }

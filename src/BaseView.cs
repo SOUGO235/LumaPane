@@ -15,6 +15,7 @@ namespace LumaPane
         private readonly Profile profile;
         private readonly LightLayer layer;
         private readonly Stopwatch clock = Stopwatch.StartNew();
+        private Cadence cadence;
         private WallpaperFrames mask;
         private LightSwap output;
         private IntPtr retained;
@@ -27,6 +28,35 @@ namespace LumaPane
         private long waiting;
         internal int Draws { get; private set; }
 
+        // This clock belongs to a single destination, not the shared wallpaper.
+        // Use absolute deadlines so a 16 ms dispatcher does not turn 30 Hz into
+        // one frame every three callbacks. Do not accumulate work while idle.
+        internal struct Cadence
+        {
+            private long due, remainder;
+            private int rate;
+
+            internal bool TryPoll(long now, int fps, bool invalidate)
+            {
+                long step = Stopwatch.Frequency / fps;
+                if (invalidate || fps != rate || now - due >= step * 2)
+                {
+                    rate = fps;
+                    due = now;
+                    remainder = 0;
+                }
+                if (now < due) return false;
+                long period = Stopwatch.Frequency + remainder;
+                due += period / fps;
+                remainder = period % fps;
+                // A late pulse cannot authorize an immediate catch-up draw.
+                if (due <= now) due = now + step / 2;
+                return true;
+            }
+        }
+
+        private int MaskRate { get { return profile.FastBase ? 60 : 30; } }
+
         internal BaseView(IntPtr hwnd, TargetWindow window, Profile permission, LightLayer source)
         {
             if (hwnd == IntPtr.Zero || source == null || permission == null || !permission.UseBase ||
@@ -36,7 +66,7 @@ namespace LumaPane
             target = window;
             profile = permission;
             layer = source;
-            mask = WallpaperFrames.ForMask(window.Handle, layer.Gpu.Device);
+            mask = WallpaperFrames.ForMask(window.Handle, layer.Gpu.Device, MaskRate);
             if (!Targets.Alive(window) || !permission.UseBase)
             {
                 Dispose();
@@ -54,7 +84,7 @@ namespace LumaPane
             destination = hwnd;
             profile = mode;
             layer = source;
-            mask = WallpaperFrames.ForMask(chart.Handle, layer.Gpu.Device);
+            mask = WallpaperFrames.ForMask(chart.Handle, layer.Gpu.Device, MaskRate);
         }
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
 #endif
@@ -99,8 +129,35 @@ namespace LumaPane
         internal bool Draw(Rectangle position, Rectangle frame, Rectangle imageCrop, Rectangle client = default(Rectangle))
         {
             if (mask == null || !profile.UseBase || profile.Hidden || layer.Gpu == null || !layer.Ready ||
-                (target != null && !Targets.Alive(target))) return false;
-            if (expected != frame.Size) { expected = frame.Size; waiting = clock.ElapsedMilliseconds; }
+                (target != null && (!profile.Enabled || !Targets.Alive(target)))) return false;
+            if (expected != frame.Size)
+            {
+                DropTexture();
+                expected = frame.Size;
+                waiting = clock.ElapsedMilliseconds;
+            }
+            if (position.Width <= 0 || position.Height <= 0 || !frame.Contains(position)) return false;
+            var clientCrop = new Rectangle(position.X - frame.X, position.Y - frame.Y, position.Width, position.Height);
+            BaseRegionLayout regions = default(BaseRegionLayout);
+            if (profile.BaseRegions)
+            {
+                // Overlay supplies the full client before contain-mode fitting.
+                // Compare frame-relative coordinates so moving a window alone
+                // does not invalidate its output.
+                if (!frame.Contains(client) || !client.Contains(position)) return false;
+                client.Offset(-frame.X, -frame.Y);
+                regions = new BaseRegionLayout(client, profile.PanelOpacity, profile.RegionSide,
+                    profile.RegionTop, profile.RegionBottom, profile.SidePercent, profile.TopPercent, profile.BottomPercent);
+            }
+            bool reusable = output != null && retained != IntPtr.Zero && imageSize == frame.Size &&
+                mask.FrameSize == imageSize && viewSize == position.Size && lastClient == clientCrop &&
+                lastWallpaper == imageCrop && dark == profile.DarkBase && lastSoftness == profile.Softness &&
+                lastRegions.Matches(regions);
+            int fps = MaskRate;
+            mask.SetMaskRate(fps);
+            // A different client can advance the shared source at 60 Hz. Only
+            // reuse an aligned, still-authorized result until our own deadline.
+            if (!cadence.TryPoll(clock.ElapsedTicks, fps, !reusable)) return true;
             IntPtr texture = mask.TryGetTexture();
             bool changed = texture != IntPtr.Zero;
             if (changed)
@@ -119,22 +176,7 @@ namespace LumaPane
                 return false;
             }
             waiting = clock.ElapsedMilliseconds;
-            var clientCrop = new Rectangle(position.X - frame.X, position.Y - frame.Y, position.Width, position.Height);
-            if (!new Rectangle(Point.Empty, imageSize).Contains(clientCrop)) return false;
-            BaseRegionLayout regions = default(BaseRegionLayout);
-            if (profile.BaseRegions)
-            {
-                // Overlay supplies the full client before contain-mode fitting.
-                // Store coordinates relative to the WGC surface so moving the
-                // window alone does not invalidate an unchanged still frame.
-                if (!frame.Contains(client) || !client.Contains(position)) return false;
-                client.Offset(-frame.X, -frame.Y);
-                regions = new BaseRegionLayout(client, profile.PanelOpacity, profile.RegionSide,
-                    profile.RegionTop, profile.RegionBottom, profile.SidePercent, profile.TopPercent, profile.BottomPercent);
-            }
-            if (!changed && output != null && viewSize == position.Size && lastClient == clientCrop &&
-                lastWallpaper == imageCrop && dark == profile.DarkBase && lastFrame == layer.Frames &&
-                lastSoftness == profile.Softness && lastRegions.Matches(regions)) return true;
+            if (!changed && reusable && lastFrame == layer.Frames) return true;
             if (output == null)
                 output = new LightSwap(destination, layer.Gpu.Device, position.Width, position.Height);
             else if (viewSize != position.Size) output.Resize(position.Width, position.Height);

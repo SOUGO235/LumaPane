@@ -767,11 +767,28 @@ namespace LumaPane.Tests
                 Click((Button)w.FindName("Preferences"));
                 Require(((Panel)w.FindName("Plugins")).Children.Count == 3, "plugin entries");
                 var levels = (Panel)w.FindName("Qualities");
+                var balance = (CheckBox)w.FindName("AutoBalance");
+                var qualityStatus = (TextBlock)w.FindName("QualityStatus");
                 var volume = (Slider)w.FindName("WallpaperVolume");
                 var mute = (Button)w.FindName("MuteWallpaper");
                 Require(levels.Children.Count == 4 && config.Volume == -1 && !config.Muted, "playback settings open read-only");
-                Click((Button)levels.Children[3]);
-                Require(config.Resolution == 3840 && (string)((Button)levels.Children[3]).Content == "4K", "4K selected");
+                Require(config.AutoBalance && balance.IsChecked == true && qualityStatus.Text == shell.QualityStatus &&
+                    qualityStatus.Text.Contains("上限") && qualityStatus.Text.Contains("1080p"), "automatic quality by default");
+                var fourK = (Button)levels.Children[3];
+                Click(fourK);
+                Require(config.Resolution == 3840 && (string)fourK.Content == "4K" && fourK.FontWeight == FontWeights.SemiBold &&
+                    qualityStatus.Text == shell.QualityStatus && qualityStatus.Text.Contains("上限") &&
+                    qualityStatus.Text.Contains("4K"), "4K ceiling selected");
+                string balancedAt4K = qualityStatus.Text;
+                SetCheck(balance, false);
+                Require(!config.AutoBalance && balance.IsChecked == false && config.Resolution == 3840 &&
+                    fourK.FontWeight == FontWeights.SemiBold && qualityStatus.Text == shell.QualityStatus &&
+                    qualityStatus.Text.Contains("固定") && qualityStatus.Text.Contains("4K"), "fixed 4K and status");
+                SetCheck(balance, true);
+                Require(config.AutoBalance && balance.IsChecked == true && config.Resolution == 3840 &&
+                    fourK.FontWeight == FontWeights.SemiBold && qualityStatus.Text == shell.QualityStatus &&
+                    qualityStatus.Text == balancedAt4K && config.Volume == -1 && !config.Muted,
+                    "resume automatic quality with the same 4K ceiling and untouched audio");
                 volume.Value = 41;
                 Click(mute);
                 Require(config.Muted && config.Volume == 41 && volume.Value == 0, "mute preserves remembered gain");
@@ -782,7 +799,8 @@ namespace LumaPane.Tests
                 volume.Value = 17;
                 Require(!config.Muted && config.Volume == 17 && shell.AudioVolume == 17, "positive slider releases mute");
                 Click((Button)levels.Children[1]);
-                Require(config.Resolution == 1920, "back to full HD");
+                Require(config.Resolution == 1920 && balance.IsChecked == true && qualityStatus.Text == shell.QualityStatus &&
+                    qualityStatus.Text.Contains("1080p") && !qualityStatus.Text.Contains("4K"), "back to full HD ceiling");
                 Click((Button)w.FindName("Back"));
                 Click((Button)w.FindName("Pause"));
                 Require(config.Paused, "pause");

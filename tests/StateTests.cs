@@ -75,7 +75,7 @@ namespace LumaPane.Tests
         {
             var empty = Load(path, false);
             Require(!File.Exists(path) && empty.Profiles.Count == 4 && empty.SelectedApp == "codex" &&
-                empty.SleepWhenHidden && empty.CloseToTray && !empty.Paused && empty.Resolution == 1920,
+                empty.SleepWhenHidden && empty.AutoBalance && empty.CloseToTray && !empty.Paused && empty.Resolution == 1920,
                 "defaults or read side effects");
             Require(empty.Profiles.All(x => x.Value.Strength == (x.Key == "claude" ? 36 : 18)) &&
                 empty.Profiles.Values.All(v => !v.Enabled && !v.FocusOnly &&
@@ -87,13 +87,14 @@ namespace LumaPane.Tests
             prefs.SelectedApp = "claude";
             prefs.CloseToTray = false;
             prefs.SleepWhenHidden = false;
+            prefs.AutoBalance = false;
             prefs.Roots = new List<string> { "first", "FIRST", "", null, " " };
             prefs.Favorites = new List<string> { "第二", "a", "A", "第二", null };
             prefs.Save(path);
             Require(!File.Exists(path + ".bak"), "unexpected first-save backup");
             var again = Load(path, false);
             Require(again.EnginePath == "test-2" && again.Paused && again.SelectedApp == "claude" &&
-                !again.CloseToTray && !again.SleepWhenHidden && again.Resolution == 2560, "general settings");
+                !again.CloseToTray && !again.SleepWhenHidden && !again.AutoBalance && again.Resolution == 2560, "general settings");
             Require(again.Profiles.Values.All(v => v.Enabled && v.Project == "夜空 🌓 2" &&
                 v.Strength == 22 && v.Fit == "contain" && v.FocusOnly && v.Still), "profile round trip");
             Require(again.Roots.SequenceEqual(new[] { "first" }) &&

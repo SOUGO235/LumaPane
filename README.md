@@ -18,6 +18,8 @@
 
 > **[下载 0.2.3 便携包](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip)** · [SHA-256 校验文件](https://github.com/SOUGO235/LumaPane/releases/download/v0.2.3/LumaPane-0.2.3-win-x64.zip.sha256) · [中英文更新说明](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3)
 
+上面的下载是 **v0.2.3 正式版**。[显卡负载自动平衡](#gpu-balance) 目前仅在 `perf/gpu-budget` 开发分支提供，尚未发布。
+
 ## 安装 0.2.3
 
 准备好 .NET Framework 4.8 和 Steam 版 [Wallpaper Engine](https://help.wallpaperengine.io/zh/functionality/cli.html)。启动引擎，确认已下载的壁纸能正常播放。
@@ -69,6 +71,16 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 **音量和静音影响整个 Wallpaper Engine，包括桌面壁纸。** 音量为 0%–100%，调到 0% 即静音，调高会解除静音。静音保留之前的音量。系统主音量和其他应用不变。Windows 音量混合器可能在 LumaPane 退出后保留该设置。没有可用音频会话时会显示等待提示，可播放一张有声壁纸后再确认。
 
 **分辨率由所有 LumaPane 客户端共享。** 默认 **1080p**（1920 × 1080），最高 **4K**（3840 × 2160）。切换会重新加载动态壁纸。动态页面分层在 4K 档传输 4K JPEG 帧，720p、1080p、1440p 三档均传输 1280 × 720 JPEG 帧。4K 会增加显存、CPU 和 GPU 负载，实际帧率取决于壁纸源和硬件，无法保证 4K 60 帧/秒。
+
+<a id="gpu-balance"></a>
+
+## 自动平衡显卡负载 · 未发布
+
+要试用，请从 `perf/gpu-budget` 分支按[源码构建步骤](#可选的源码构建方式)运行。在完整窗口打开 **客户端插件 → 播放与窗口**，找到默认勾选的 **自动平衡显卡负载**。
+
+- 三端共享 **画质上限**，最高 4K。显卡持续繁忙且壁纸占用较高时，LumaPane 会暂时降低动态壁纸分辨率。显卡持续有足够余量后会逐档恢复。设置里可查看当前档位，取消勾选即可固定画质。实际切档时会重新加载动态壁纸。
+- 同一页的 **最小化或完全遮挡 6 秒后释放闲置渲染窗口** 可单独开关。其他窗口仍在用的壁纸会继续播放。动态预览持续不可见时会停止，回来后点 **动态预览** 可重新开启。
+- **壁纸打底** 按各窗口的帧率上限刷新，画面未变时跳过重复绘制。**页面分层** 在页面隐藏后暂停传输。实际渲染为 4K 时传输 4K 帧，其他档位传输 720p 帧。
 
 ## 显示模式一览
 

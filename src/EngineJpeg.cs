@@ -134,6 +134,22 @@ namespace LumaPane
         // EngineWindow.Alive also verifies the exact WE PID, pop-out class and random name.
         private bool Current { get { return window != IntPtr.Zero && window == engine.Handle && engine.Alive; } }
 
+        internal static bool CanStageDirect(bool owned, bool mask, bool scaling, Size capture, Size output)
+        {
+            return owned && !mask && !scaling && !output.IsEmpty && capture == output && OutputSize(capture) == output;
+        }
+
+        // Borrowed only for CopyResource on this worker. This encoder created
+        // its private capture from a verified pop-out and owns the destination.
+        // Never let a mask, a different source or a resized frame use it.
+        internal IntPtr DirectTarget(WallpaperFrames capture)
+        {
+            VerifyThread();
+            if (disposed || capture == null || !CanStageDirect(capture == frames, capture.IsMask,
+                target != IntPtr.Zero, capture.FrameSize, size)) return IntPtr.Zero;
+            return Current ? staging : IntPtr.Zero;
+        }
+
         internal void SetRate(int fps)
         {
             VerifyThread();
@@ -150,11 +166,20 @@ namespace LumaPane
             IntPtr frame = IntPtr.Zero;
             try
             {
-                frame = frames.TryGetTexture();
+                bool ready;
+                if (target == IntPtr.Zero) ready = frames.TryCopyToPage(this);
+                else
+                {
+                    frame = frames.TryGetTexture();
+                    ready = frame != IntPtr.Zero;
+                }
                 if (!Current) { Dispose(); return default(ArraySegment<byte>); }
-                if (frame == IntPtr.Zero) return default(ArraySegment<byte>);
-                if (target != IntPtr.Zero) Scale(frame);
-                copy(context, staging, target == IntPtr.Zero ? frame : scaled);
+                if (!ready) return default(ArraySegment<byte>);
+                if (target != IntPtr.Zero)
+                {
+                    Scale(frame);
+                    copy(context, staging, scaled);
+                }
                 Mapped data;
                 Check(map(context, staging, 0, 1, 0, out data)); // D3D11_MAP_READ
                 ArraySegment<byte> packet;

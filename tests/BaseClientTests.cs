@@ -23,7 +23,8 @@ namespace LumaPane.Tests
             var targets = Targets.List().Where(w => Desktop.Contains(w.App) && Targets.CanMask(w)).ToArray();
             Check(Desktop.All(app => targets.Any(w => w.App == app)), "Open all three verified desktop clients.");
 
-            var settings = new Preferences { Resolution = 1280 };
+            // Exercise concurrent masks even for mutually covering windows.
+            var settings = new Preferences { Resolution = 1280, SleepWhenHidden = false };
             foreach (var app in Desktop)
             {
                 var p = settings.Profiles[app];

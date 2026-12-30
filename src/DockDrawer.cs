@@ -60,6 +60,9 @@ namespace LumaPane
         private Border playbackPanel;
         private ScrollViewer settingsScroll;
         private bool syncingPlayback, draggingVolume;
+        private bool? shownBalance, shownQualityDark;
+        private int shownResolution;
+        private string shownQualityStatus;
         private CheckBox lightBoostBox, darkBaseBox, stillBox;
         private readonly List<TextBlock> layerLabels = new List<TextBlock>();
         private bool isDark = true;
@@ -656,7 +659,7 @@ namespace LumaPane
 
             var resolution = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
             resolutionHeading = new TextBlock {
-                Text = "全局分辨率", FontWeight = FontWeights.SemiBold, FontSize = 11.2,
+                Name = "DrawerResolutionHeading", MinWidth = 56, FontWeight = FontWeights.SemiBold, FontSize = 11.2,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0)
             };
             DockPanel.SetDock(resolutionHeading, Dock.Left);
@@ -666,12 +669,10 @@ namespace LumaPane
             {
                 int height = width * 9 / 16;
                 string label = width == 3840 ? "4K" : height + "p";
-                string description = "全部客户端动态壁纸的渲染分辨率 " + width + " × " + height;
-                var button = MakeFlatButton(label, description, 11, new Thickness(0, 3, 0, 3));
+                var button = MakeFlatButton(label, null, 11, new Thickness(0, 3, 0, 3));
                 button.Name = "DrawerResolution" + width;
                 button.Margin = new Thickness(1, 0, 1, 0);
                 button.Template = BuildButtonTemplate(6);
-                AutomationProperties.SetName(button, description);
                 button.Click += (s, e) =>
                 {
                     if (disposed || suppress || syncingPlayback || shell.Settings.Resolution == width) return;
@@ -682,6 +683,7 @@ namespace LumaPane
                 presets.Children.Add(button);
             }
             resolution.Children.Add(presets);
+            RefreshQuality();
             controls.Children.Add(resolution);
             playbackPanel = new Border {
                 Child = controls, BorderThickness = new Thickness(0, 0, 0, 1),
@@ -888,11 +890,40 @@ namespace LumaPane
                 audioStatus.Text = String.IsNullOrWhiteSpace(status)
                     ? "调到 0% 静音，调高取消静音" : status;
                 StyleMuteButton();
-                HighlightPresets(resolutionButtons, shell.Settings.Resolution);
-                foreach (var item in resolutionButtons)
-                    AutomationProperties.SetItemStatus(item.Value, item.Key == shell.Settings.Resolution ? "已选" : "");
+                RefreshQuality();
             }
             finally { syncingPlayback = false; }
+        }
+
+        // Audio and status refreshes share this path. Leave the quality row alone
+        // until its text, selected ceiling, or palette actually changes.
+        private void RefreshQuality()
+        {
+            bool balanced = shell.Settings.AutoBalance;
+            string status = shell.QualityStatus;
+            if (shownBalance != balanced || shownQualityStatus != status)
+            {
+                shownBalance = balanced;
+                shownQualityStatus = status;
+                resolutionHeading.Text = balanced ? "画质上限" : "全局分辨率";
+                string note = balanced ? "自动平衡会按负载调整画质，可在完整窗口关闭。" : "所有客户端使用所选分辨率。";
+                string tip = String.IsNullOrWhiteSpace(status) ? note : status + Environment.NewLine + note;
+                resolutionHeading.ToolTip = tip;
+                foreach (var item in resolutionButtons)
+                {
+                    string label = (balanced ? "全部客户端动态壁纸的画质上限 " : "全部客户端动态壁纸的渲染分辨率 ")
+                        + item.Key + " × " + (item.Key * 9 / 16);
+                    item.Value.ToolTip = label + Environment.NewLine + tip;
+                    AutomationProperties.SetName(item.Value, label);
+                    AutomationProperties.SetHelpText(item.Value, tip);
+                }
+            }
+            if (shownResolution == shell.Settings.Resolution && shownQualityDark == isDark) return;
+            shownResolution = shell.Settings.Resolution;
+            shownQualityDark = isDark;
+            HighlightPresets(resolutionButtons, shownResolution);
+            foreach (var item in resolutionButtons)
+                AutomationProperties.SetItemStatus(item.Value, item.Key == shownResolution ? "已选" : "");
         }
 
         private void StyleMuteButton()

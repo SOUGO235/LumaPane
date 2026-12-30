@@ -4,6 +4,12 @@
 
 <a id="zh-cn"></a>
 
+## 未发布 · `perf/gpu-budget`
+
+- 在完整窗口的 **客户端插件 → 播放与窗口** 新增 **自动平衡显卡负载**，默认开启。所选分辨率是三端共享的画质上限，最高 4K。显卡持续繁忙且壁纸占用较高时临时降档，持续有足够余量后逐档恢复。切档会重载动态壁纸，关闭自动平衡即可固定画质。
+- 开启闲置释放时，最小化或完全遮挡的窗口停止显示，约 6 秒后释放无人使用的渲染窗口。共用同一壁纸的可见窗口继续播放。动态预览持续不可见时自动停止，需手动重开。
+- 打底窗口按各自的帧率上限刷新，跳过重复绘制。隐藏的页面暂停接收壁纸帧。动态分层在实际渲染为 4K 时传输 4K 帧，其他档位传输 720p 帧。
+
 ## [0.2.3](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3) · 2026-12-30 · Windows x64
 
 - 桌面伴侣、快捷抽屉和三个插件可调 **Wallpaper Engine 全局音量**（0%–100%），包括桌面壁纸。静音保留原音量，调至 0% 静音，调高恢复声音。切换静音时同步通知引擎，并读回经签名核验的主进程和网页壁纸进程的 Windows 音频会话状态。系统主音量和其他应用保持原样，混音器可能保留修改。
@@ -111,6 +117,12 @@
 页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
 
 <a id="en"></a>
+
+## Unreleased · `perf/gpu-budget`
+
+- **自动平衡显卡负载** (Automatic GPU balancing) is on by default under **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) in the full companion. The selected resolution sets a shared ceiling up to 4K. Sustained high GPU load with substantial wallpaper usage lowers live rendering resolution temporarily. Recovery is gradual once enough capacity stays available. Switching tiers reloads live wallpapers. Turn off balancing to keep a fixed resolution.
+- With idle release enabled, minimized or fully covered windows stop displaying wallpaper. Unused renderers are released after about six seconds. Other visible windows sharing a wallpaper keep playing. Live previews stop after staying out of view and require a manual restart.
+- Each underlay window follows its own frame rate cap and skips redundant draws. Hidden pages stop receiving wallpaper frames. Live page layers transfer 4K frames when rendering at 4K and 720p frames at other resolutions.
 
 ## [0.2.3](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.3) · 2026-12-30 · Windows x64
 

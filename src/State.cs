@@ -107,6 +107,8 @@ namespace LumaPane
         public string EnginePath = "";
         public string SelectedApp = "codex";
         public int Resolution = 1920;
+        // The selected resolution is a ceiling. Never persist a temporary tier.
+        public bool AutoBalance = true;
         public bool Paused;
         public bool SleepWhenHidden = true;
         public bool CloseToTray = true;

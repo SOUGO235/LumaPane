@@ -38,6 +38,21 @@ namespace LumaPane
 
         internal string AudioStatus { get { return audioStatus; } }
 
+        internal string QualityStatus
+        {
+            get
+            {
+                string ceiling = RenderBudget.Label(settings.Resolution);
+                if (!settings.AutoBalance || settings.Resolution == 1280) return "固定渲染 · " + ceiling;
+                if (!manager.HasLiveDemand) return "画质上限 " + ceiling + " · 暂无动态壁纸显示";
+                if (manager.Busy) return "正在载入 " + RenderBudget.Label(manager.EffectiveWidth) + " 壁纸…";
+                if (manager.RendererCount == 0) return "画质上限 " + ceiling + " · 等待引擎";
+                if (manager.EffectiveWidth < settings.Resolution)
+                    return "自动平衡 · 当前 " + RenderBudget.Label(manager.EffectiveWidth) + " · 上限 " + ceiling;
+                return "当前 " + ceiling + (manager.HasLoadData ? " · 自动平衡" : " · 等待显卡负载数据");
+            }
+        }
+
         internal void SetMuted(bool muted)
         {
             settings.Muted = muted;
@@ -166,6 +181,7 @@ namespace LumaPane
                         !slider.AreAnyTouchesCapturedWithin) slider.Value = AudioVolume;
                     Text("VolumeLabel").Text = AudioVolume + "%";
                     Text("VolumeStatus").Text = AudioStatus;
+                    Text("QualityStatus").Text = QualityStatus;
                     Btn("MuteWallpaper").Content = AudioMuted ? "取消静音" : "静音";
                     foreach (var p in quality) Highlight(p.Value, p.Key == settings.Resolution);
                 }
@@ -181,6 +197,8 @@ namespace LumaPane
             result["volume"] = AudioVolume;
             result["muted"] = AudioMuted;
             result["resolution"] = settings.Resolution;
+            result["autoBalance"] = settings.AutoBalance;
+            result["qualityStatus"] = QualityStatus;
             result["audioStatus"] = AudioStatus;
             result["audioState"] = observed == null || !observed.Running ? "pending" :
                 observed.Error ? "failed" : observed.Count == 0 ? "pending" :

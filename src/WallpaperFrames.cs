@@ -6,7 +6,7 @@ namespace LumaPane
 {
     // Call from one thread, using the renderer's BGRA-capable D3D11 device.
     // The caller must verify the named wallpaper source or explicitly opted-in
-    // client before creating or using a session. Images stay on the GPU.
+    // client before creating or using a session. Client frames stay on the GPU.
     internal sealed class WallpaperFrames : IDisposable
     {
         private const int Bgra8Unorm = 87;
@@ -19,7 +19,7 @@ namespace LumaPane
         private static readonly Guid RateLimit = new Guid("67C0EA62-1F85-5061-925A-239BE0AC09CB");
         private readonly int thread = Thread.CurrentThread.ManagedThreadId;
         private readonly IntPtr maskWindow;
-        private readonly int sourceRate;
+        private int sourceRate;
         private Size size, requested;
         private int lastChange;
         private bool settling;
@@ -40,16 +40,20 @@ namespace LumaPane
             Start(hwnd, d3d11Device);
         }
 
-        private WallpaperFrames(IntPtr hwnd, IntPtr d3d11Device)
+        private WallpaperFrames(IntPtr hwnd, IntPtr d3d11Device, int rate)
         {
+            if (rate != 30 && rate != 60) throw new ArgumentOutOfRangeException("rate");
             maskWindow = hwnd;
+            sourceRate = rate;
             Start(hwnd, d3d11Device);
         }
 
-        internal static WallpaperFrames ForMask(IntPtr handle, IntPtr device)
+        internal static WallpaperFrames ForMask(IntPtr handle, IntPtr device, int rate = 60)
         {
-            return new WallpaperFrames(handle, device);
+            return new WallpaperFrames(handle, device, rate);
         }
+
+        internal bool IsMask { get { return maskWindow != IntPtr.Zero; } }
 
         // Empty while hidden or settling after successive resize requests.
         // Only a nonzero texture result makes a newly sized frame drawable.
@@ -94,8 +98,6 @@ namespace LumaPane
                 Check(CreateDirect3D11DeviceFromDXGIDevice(dxgi, out device));
                 Method<GetContext>(d3d11Device, 40)(d3d11Device, out context);
                 copy = Method<CopyTexture>(context, 47);
-                if (maskWindow == IntPtr.Zero) EnsureTexture();
-
                 factory = Factory("Direct3D11CaptureFramePool", "589B103F-6BBC-5DF5-A991-02E28B3B66D5");
                 Check(Method<NewPool>(factory, 6)(factory, device, Bgra8Unorm, 2, size, out pool));
                 if (maskWindow != IntPtr.Zero) recreate = Method<ResizePool>(pool, 6);
@@ -109,14 +111,7 @@ namespace LumaPane
 
                 // IGraphicsCaptureSession5 is optional. Keep the default interval
                 // if Windows has no setter or rejects this per-session hint.
-                iid = RateLimit;
-                if (Marshal.QueryInterface(session, ref iid, out options) >= 0)
-                {
-                    // The wallpaper-only page encoder can request a faster stream.
-                    // Ordinary light enhancement and consented mask rates stay independent.
-                    var interval = new Duration { Ticks = maskWindow == IntPtr.Zero ? 10000000L / sourceRate : 166667L };
-                    Method<SetInterval>(options, 7)(options, interval);
-                }
+                HintRate(sourceRate);
                 Check(Method<Simple>(session, 6)(session));
             }
             finally
@@ -128,13 +123,26 @@ namespace LumaPane
         internal void SetWallpaperRate(int fps)
         {
             VerifyThread();
-            if (disposed || maskWindow!=IntPtr.Zero || fps<1 || fps>120) return;
-            IntPtr hint=IntPtr.Zero;
-            var iid=RateLimit;
+            if (disposed || maskWindow != IntPtr.Zero || fps < 1 || fps > 120 || fps == sourceRate) return;
+            HintRate(fps);
+        }
+
+        internal void SetMaskRate(int fps)
+        {
+            VerifyThread();
+            if (disposed || maskWindow == IntPtr.Zero || (fps != 30 && fps != 60) || fps == sourceRate) return;
+            HintRate(fps);
+        }
+
+        private void HintRate(int fps)
+        {
+            sourceRate = fps;
+            IntPtr hint = IntPtr.Zero;
+            var iid = RateLimit;
             try
             {
-                if (Marshal.QueryInterface(session,ref iid,out hint)>=0)
-                    Method<SetInterval>(hint,7)(hint,new Duration { Ticks=10000000L/fps });
+                if (Marshal.QueryInterface(session, ref iid, out hint) >= 0)
+                    Method<SetInterval>(hint, 7)(hint, new Duration { Ticks = 10000000L / fps });
             }
             finally { Release(ref hint); }
         }
@@ -203,12 +211,27 @@ namespace LumaPane
                 if (bounds.Width <= 0 || bounds.Height <= 0) { SuspendMask(); return IntPtr.Zero; }
                 if (PendingResize(bounds)) return IntPtr.Zero;
             }
+            if (!CopyLatest(null)) return IntPtr.Zero;
+            Marshal.AddRef(texture);
+            return texture;
+        }
+
+        // Only the encoder that created this wallpaper session can supply
+        // its destination. There is no generic HWND-to-staging interface.
+        internal bool TryCopyToPage(EngineJpeg encoder)
+        {
+            VerifyThread();
+            return !disposed && !IsMask && encoder != null && CopyLatest(encoder);
+        }
+
+        private bool CopyLatest(EngineJpeg encoder)
+        {
             IntPtr frame = IntPtr.Zero, newer = IntPtr.Zero;
             IntPtr surface = IntPtr.Zero, access = IntPtr.Zero, source = IntPtr.Zero;
             try
             {
                 Check(next(pool, out frame));
-                if (frame == IntPtr.Zero) return IntPtr.Zero;
+                if (frame == IntPtr.Zero) return false;
                 // Our two-buffer pool delivers whole frames. Keep the first
                 // checked out while probing once more, so a busy producer
                 // cannot keep this UI-thread poll running. Copy only the latest.
@@ -221,15 +244,25 @@ namespace LumaPane
                 }
                 Size actual;
                 Check(Method<GetSize>(frame, 8)(frame, out actual));
-                if (actual.Width != size.Width || actual.Height != size.Height) return IntPtr.Zero;
-                EnsureTexture();
+                if (actual.Width != size.Width || actual.Height != size.Height) return false;
                 Check(Method<GetObject>(frame, 6)(frame, out surface));
                 access = Query(surface, SurfaceAccess);
                 Guid iid = Texture2D;
                 Check(Method<GetInterface>(access, 3)(access, ref iid, out source));
-                copy(context, texture, source);
-                Marshal.AddRef(texture);
-                return texture;
+                IntPtr destination;
+                if (encoder == null)
+                {
+                    // Allocate only on paths that retain a texture for shaders.
+                    EnsureTexture();
+                    destination = texture;
+                }
+                else
+                {
+                    destination = encoder.DirectTarget(this);
+                    if (destination == IntPtr.Zero) return false;
+                }
+                copy(context, destination, source);
+                return true;
             }
             finally
             {

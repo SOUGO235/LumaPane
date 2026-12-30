@@ -62,6 +62,15 @@ LumaPane 枚举活动输出设备上的 Windows 音频会话，核验进程身�
 
 渲染分辨率由所有 LumaPane 客户端共享，可选 720p、1080p（新配置默认）、1440p 或 4K。切换会重新加载动态壁纸，网页项目可能再次执行脚本。
 
+## 显卡负载与窗口遮挡检查 · 未发布
+
+**以下功能仅适用于开发版，0.2.3 正式版不包含这些检查。** 默认开启 **自动平衡显卡负载**，所选分辨率作为上限。持续高负载时程序会临时降低分辨率，负载回落后逐档恢复。每次切换都可能重新执行网页壁纸脚本。要固定分辨率并停止 GPU 采样，请在 **客户端插件 → 播放与窗口** 中取消勾选 **自动平衡显卡负载**。
+
+- **采样时机。** 上限高于 720p 且动态壁纸或动态预览稳定播放时，LumaPane 每隔几秒在本机采样。暂停、没有动态渲染需求或正在切换渲染窗口时停止安排新采样，已开始的采样结果会被丢弃。若关闭闲置窗口释放功能，客户端最小化后渲染和采样仍可能继续。
+- **采样范围。** Windows GPU 3D 性能计数器包含其他应用的进程标识（PID）和利用率。程序枚举本机进程名、PID 和父 PID，结合 Windows 会话、创建时间和可执行文件路径核验 Wallpaper Engine 及其辅助进程。程序按 3D 引擎汇总负载，根据最繁忙引擎的总利用率和其中由 Wallpaper Engine 占用的部分调整画质。
+- **数据保留。** 计数器读数、PID 集合和核验过的进程身份仅在内存中短期缓存。采样器不读取命令行、聊天、代码或屏幕内容。LumaPane 会保存开关和分辨率偏好，不保存或上传采样数据。
+- **遮挡复核。** 客户端休眠和动态预览另行检查显示器与窗口的几何范围、前后顺序、可见性和窗口样式，并核对窗口归属。此检查不读取窗口标题或像素，也不需要壁纸打底授权。关闭自动平衡不会停用遮挡检查。
+
 ## 本地文件与外部内容
 
 - **本地文件。** 扫描器读取 Steam 库信息、项目清单和预览图。它还会读取 Wallpaper Engine 的 `config.json`，按当前 Windows 用户匹配桌面选用的项目。选择、收藏、目录路径和打底授权以明文保存在 `%LOCALAPPDATA%\LumaPane\settings.json` 及可能存在的 `settings.json.bak` 中。同一账号下的程序可修改这些设置。程序自动从备份恢复时会清除打底授权。请使用可信的本地目录，映射盘可能产生网络访问。
@@ -149,6 +158,15 @@ The companion, shortcut drawer and all three plugins can adjust **volume and mut
 LumaPane enumerates Windows audio sessions on active output devices and checks process identity, installation path and signature. It adjusts and reads back only matching engine sessions and sessions belonging to `webwallpaper32.exe` or `webwallpaper64.exe` in the same installation. Toggling mute also sends a mute or unmute command to the engine. Sending a command alone cannot confirm a change in sound. This feature neither records audio nor accesses the microphone. Panels receive the volume, mute state and sync status.
 
 Rendering resolution is shared across LumaPane clients. Choose 720p, 1080p (default for new installations), 1440p or 4K. Switching reloads live wallpapers and may run web project scripts again.
+
+## GPU load and window occlusion checks · Unreleased
+
+**These checks are in development and are absent from the 0.2.3 release.** Automatic GPU balancing is on by default. The selected resolution sets a ceiling. LumaPane lowers the resolution under sustained load and restores it in steps as load drops. Each change may run web wallpaper scripts again. To keep a fixed resolution and stop GPU sampling, open **客户端插件 → 播放与窗口** (Client plugins → Playback and windows) and clear **自动平衡显卡负载** (Automatically balance GPU load).
+
+- **When sampling runs.** With a ceiling above 720p, LumaPane samples locally every few seconds during steady live playback or live preview. It stops scheduling samples and discards pending results when paused, when live rendering is no longer needed or while switching renderers. If idle window release is disabled, rendering and sampling may continue while a client is minimized.
+- **What sampling covers.** Windows GPU 3D performance counters include process IDs (PIDs) and utilization for other apps. LumaPane enumerates local process names, PIDs and parent PIDs. It checks Windows sessions, creation times and executable paths to identify Wallpaper Engine and its helpers. LumaPane aggregates load per 3D engine and adjusts quality using the busiest engine’s total utilization and Wallpaper Engine’s share of that load.
+- **Retention.** Counter readings, PID sets and verified process identities are cached briefly in memory. The sampler reads no command lines, chats, code or screen content. LumaPane saves the switch and resolution preferences. It neither persists nor uploads sampling data.
+- **Occlusion checks.** Client sleep and live preview separately check monitor and window geometry, stacking order, visibility, window styles and window ownership. These checks read no window titles or pixels and require no underlay permission. Turning off automatic balancing leaves occlusion checks active.
 
 ## Local files and external content
 

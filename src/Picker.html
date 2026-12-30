@@ -72,9 +72,10 @@ svg {width:17px;height:17px;display:block;stroke:currentColor;fill:none;stroke-w
 #mute {min-width:5.5em}
 #mute[aria-pressed="true"] {background:var(--tint);color:var(--blue)}
 #quality {font-variant-numeric:tabular-nums;min-width:6em}
+#quality-status {grid-column:1/-1;margin-top:-6px;overflow-wrap:anywhere;line-height:1.55}
 #playback-note {border-top:1px solid var(--line);padding:10px 14px 12px}
 #audio-status {margin-top:4px;color:var(--quiet);overflow-wrap:anywhere}
-@media (min-width:600px) {#playback-fields {grid-template-columns:minmax(0,1fr) auto;gap:28px}}
+@media (min-width:600px) {#playback-fields {grid-template-columns:minmax(0,1fr) auto;column-gap:28px}#quality-status {text-align:right}}
 @media (max-width:320px) {#playback-fields {padding:2px 10px 10px}#volume-row {gap:5px}#playback summary {font-size:12px;gap:5px;padding:10px}}
 #entry button {min-width:min(215px,100%)}
 #wall {display:grid;gap:24px;margin-top:21px}
@@ -270,14 +271,15 @@ footer button {font-size:12px;color:var(--quiet)}
         <output id="volume-value" for="volume"></output>
         <button id="mute" type="button" aria-describedby="playback-info audio-status">静音</button>
       </div>
-      <label class="row spread" for="quality">全局渲染精度
-        <select id="quality" aria-describedby="playback-info">
+      <label class="row spread" for="quality"><span id="quality-label">全局渲染精度</span>
+        <select id="quality" aria-describedby="quality-status playback-info">
           <option value="1280">720p</option>
           <option value="1920">1080p</option>
           <option value="2560">1440p</option>
           <option value="3840">4K</option>
         </select>
       </label>
+      <p id="quality-status" class="sub" role="status" hidden></p>
     </div>
     <div id="playback-note" class="sub">
       <p id="playback-info">音量和静音影响整个 Wallpaper Engine，包括桌面壁纸。调至 0% 即静音，调高音量会取消静音。渲染精度对所有 LumaPane 客户端生效。</p>
@@ -571,6 +573,21 @@ footer button {font-size:12px;color:var(--quiet)}
     $("volume-value").textContent=value+"%";
     $("volume").setAttribute("aria-valuetext",value+"%");
   }
+  function showQuality(data) {
+    const autoBalance=data.autoBalance===true;
+    const status=typeof data.qualityStatus==="string"?data.qualityStatus.trim():"";
+    const {volume,muted}=playback;
+    playback.resolution=data.resolution;
+    playback.autoBalance=autoBalance;
+    playback.qualityStatus=status;
+    $("quality-label").textContent=autoBalance?"全局画质上限":"全局渲染精度";
+    $("quality").value=String(data.resolution);
+    $("playback-summary").textContent=(muted?"静音":volume+"%")+" · "+
+      (autoBalance?"上限 ":"")+$("quality").selectedOptions[0].textContent;
+    const note=$("quality-status");
+    if(note.textContent!==status) note.textContent=status;
+    note.hidden=!status;
+  }
   function showPlayback(data) {
     clearTimeout(audioCheck);
     const supported=data?.playbackSupported===true && Number.isInteger(data.volume) &&
@@ -590,8 +607,7 @@ footer button {font-size:12px;color:var(--quiet)}
     previewVolume(volumeDraft ?? volume);
     $("mute").textContent=muted?"取消静音":"静音";
     $("mute").setAttribute("aria-pressed",String(muted));
-    $("quality").value=String(resolution);
-    $("playback-summary").textContent=(muted?"静音":volume+"%")+" · "+$("quality").selectedOptions[0].textContent;
+    showQuality(data);
     $("audio-status").textContent=audioStatus;
     $("audio-status").hidden=!audioStatus;
   }
@@ -813,6 +829,10 @@ footer button {font-size:12px;color:var(--quiet)}
         return;
       }
       // A reply contains the whole profile. Acknowledge only this group.
+      // Refresh the read-only quality hint without touching the audio gesture.
+      if(playback && !afterEdits && data.playbackSupported===true && resolutions.includes(data.resolution) &&
+         (data.resolution!==playback.resolution || (data.autoBalance===true)!==playback.autoBalance ||
+          (data.qualityStatus??"")!==playback.qualityStatus)) showQuality(data);
       ++s.edits;
       for(const key of s.keys) prefs[key]=data[key] ?? value[key];
       if(action==="base") {

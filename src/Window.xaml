@@ -539,8 +539,10 @@
                   <Border CornerRadius="10" Background="#F1F2F5" Padding="3">
                     <UniformGrid Name="Qualities" Columns="4"/>
                   </Border>
-                  <TextBlock Text="所有客户端共享。4K 为 3840 × 2160，显卡负载较高。切换时重新加载壁纸。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
-                  <CheckBox Name="SaveEnergy" Content="最小化 6 秒后释放闲置的渲染窗口" Margin="0,19,0,0"/>
+                  <TextBlock Name="QualityStatus" Style="{StaticResource Hint}" Foreground="#3159DA" Margin="0,9,0,0"/>
+                  <CheckBox Name="AutoBalance" Content="自动平衡显卡负载" Margin="0,12,0,0"/>
+                  <TextBlock Text="所有客户端共用所选上限。持续高负载时临时降低动态壁纸分辨率，负载回落后逐档恢复。切换会重载壁纸，关闭自动平衡可固定画质。" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                  <CheckBox Name="SaveEnergy" Content="最小化或完全遮挡 6 秒后释放闲置渲染窗口" Margin="0,15,0,0"/>
                   <CheckBox Name="Tray" Content="关闭主窗口时保留在系统托盘" Margin="0,15,0,0"/>
                   <CheckBox Name="DockButton" Content="在客户端窗口右上角显示快捷按钮" Margin="0,15,0,0"
                       ToolTip="在 Codex、Antigravity 和 Claude 桌面版右上角贴靠 LumaPane 图标，一键打开壁纸面板，可按住水平拖动位置"/>

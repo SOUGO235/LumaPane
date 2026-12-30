@@ -16,7 +16,8 @@ namespace LumaPane.Tests
             var item = library.Items.Find(x => x.Source == "default" &&
                 Path.GetFileName(Path.GetDirectoryName(x.Project)) == "neon_sunset");
             if (item == null) throw new InvalidOperationException("Install the WE built-in Neon Sunset scene first.");
-            var settings = new Preferences { Resolution = 1280 };
+            // This suite inspects every HWND, including fully covered clients.
+            var settings = new Preferences { Resolution = 1280, SleepWhenHidden = false };
             var desktop = new[] { "claude", "antigravity", "codex" };
             var windows = Targets.List();
             if (!desktop.All(id => windows.Any(w => w.App == id)))
