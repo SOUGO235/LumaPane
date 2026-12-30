@@ -4,7 +4,7 @@
 
 <a id="zh-cn"></a>
 
-## 0.2.1 · Windows 私有预览
+## 0.2.1 · Windows 预览版
 
 ### 在客户端里打开壁纸库
 
@@ -18,7 +18,7 @@
 - Codex 和 Antigravity 在缺少内嵌界面支持时，调用 `open_lumapane` 默认只返回文字，不再自动弹出独立选择器。仍可手动运行 `LumaPane.exe`。
 - 内嵌面板显示连接状态和 **重新连接** 入口。重连只检查状态，不会重复提交上一次操作。改进拖动滑块后松手时的数值提交。
 
-## 0.2.0 · Windows 私有预览
+## 0.2.0 · Windows 预览版
 
 ### 三个内置插件
 
@@ -93,7 +93,7 @@
 
 <a id="en"></a>
 
-## 0.2.1 · Windows private preview
+## 0.2.1 · Windows preview
 
 ### Open the library in your client
 
@@ -107,7 +107,7 @@
 - Without embedded UI support, `open_lumapane` in Codex and Antigravity now returns text by default without launching a separate picker. You can still run `LumaPane.exe` manually.
 - Embedded panels now show connection status and a **重新连接** (Reconnect) option. Reconnecting checks status without resubmitting the previous action. Slider handling now accounts for the final value when you release the control.
 
-## 0.2.0 · Windows private preview
+## 0.2.0 · Windows preview
 
 ### Three bundled plugins
 

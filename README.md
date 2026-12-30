@@ -1,6 +1,6 @@
 # LumaPane
 
-**0.2.1 私有预览 · Windows 10 / 11 x64**
+**0.2.1 预览版 · Windows 10 / 11 x64**
 
 [English README](README.en.md) · [中文指南](docs/使用指南.md) · [English guide](docs/Guide.en.md) · [首次验收](docs/Verification.md#中文) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
@@ -29,7 +29,7 @@
 > **此预览版没有代码签名。** 下载 ZIP 和同名 `.sha256` 文件，在下载目录运行 `Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256`，核对结果与校验文件中的摘要一致，并确认来源可信。
 
 1. 准备好 .NET Framework 4.8 和 Steam 版 Wallpaper Engine。启动引擎，确认要用的壁纸已下载并能正常播放。
-2. 从 [私有仓库的 Releases](https://github.com/SOUGO235/LumaPane/releases) 获取 `LumaPane-0.2.1-win-x64.zip`，完整解压后运行 `LumaPane.exe`。需要仓库访问权限。
+2. 从 [Releases](https://github.com/SOUGO235/LumaPane/releases) 下载 `LumaPane-0.2.1-win-x64.zip`，完整解压后运行 `LumaPane.exe`。
 3. 点 **客户端插件 → 一键接入三端**，或在需要的客户端旁点 **安装**。确认后检查每一行的结果。Codex 安装需要桌面版自带的 CLI。使用兼容模式时正常重启客户端。要试页面分层，请按下文从桌面伴侣启动。
 4. 按上表打开面板，在 Codex 或 Antigravity 中点 **浏览本机壁纸**，选图并应用。Claude Code 请核对目标后点 **应用动态壁纸**。普通模式首次使用时，Claude 桌面版的壁纸不透明度为 **36%**，Antigravity、Codex 和终端为 **18%**。更新会保留已设置的不透明度。
 

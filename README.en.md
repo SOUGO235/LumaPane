@@ -1,6 +1,6 @@
 # LumaPane
 
-**0.2.1 private preview · Windows 10 / 11 x64**
+**0.2.1 preview · Windows 10 / 11 x64**
 
 [简体中文](README.md) · [English guide](docs/Guide.en.md) · [中文指南](docs/使用指南.md) · [First-run checklist](docs/Verification.md#english) · [Security and privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
@@ -29,7 +29,7 @@ If Codex or Antigravity returns only text, no separate picker opens automaticall
 > **This preview is unsigned.** Download the ZIP and its `.sha256` file. In the download folder, run `Get-FileHash .\LumaPane-0.2.1-win-x64.zip -Algorithm SHA256`. Check the hash against the digest and confirm that you trust the source.
 
 1. Install .NET Framework 4.8 and the Steam edition of Wallpaper Engine. Start the engine and make sure your downloaded wallpaper plays.
-2. Download `LumaPane-0.2.1-win-x64.zip` from [Releases](https://github.com/SOUGO235/LumaPane/releases). Access to the private repository is required. Extract the entire archive and run `LumaPane.exe`.
+2. Download `LumaPane-0.2.1-win-x64.zip` from [Releases](https://github.com/SOUGO235/LumaPane/releases). Extract the entire archive and run `LumaPane.exe`.
 3. Open **客户端插件** (Client plugins). Select **一键接入三端** (Connect all three) or **安装** (Install) next to a single client. Confirm and check each result. Codex installation requires the CLI bundled with its desktop app. Restart the client normally for compatibility modes. For page layers, launch it from the companion as described below.
 4. Open the panel as shown above. In Codex or Antigravity, choose **浏览本机壁纸** (Browse local wallpapers), pick a wallpaper and apply it. In Claude Code, check the target and select **应用动态壁纸** (Apply live wallpaper). On first use, normal mode defaults to **36%** wallpaper opacity for Claude Desktop and **18%** for Antigravity, Codex and the terminal. Updates preserve your settings.
 
