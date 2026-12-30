@@ -1,7 +1,9 @@
 // Cordis host half. Use the desktop's authenticated HTTP carrier. No listener,
 // shell, chat/session API, user-supplied executable path or model tool.
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { connect } from 'node:net'
+import { homedir } from 'node:os'
+import { randomUUID, createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const name = 'lumapane'
@@ -11,6 +13,35 @@ const executable = fileURLToPath(new URL('./bin/LumaPane.exe', import.meta.url))
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v)
 const local = ip => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip)
 const reject = () => { throw new Error('LumaPane request rejected') }
+
+
+// No model tool, file watcher or additional server. The resident accepts
+// only the same-session signed desktop host. An acknowledgement means that
+// the client actually applied the token, not merely that the panel opened.
+const color = s => typeof s === 'string' && /^#[a-fA-F0-9]{6}$/.test(s)
+function themePoll(shown, signal) {
+  if (shown !== '' && !color(shown)) reject()
+  const address = '\\\\.\\pipe\\LumaPane.dsh.ink.1.' + createHash('sha256').update(homedir()).digest('hex')
+  return new Promise(resolve => {
+    const socket = connect(address)
+    let data = '', done = false
+    const end = () => {
+      if (done) return
+      done = true
+      socket.destroy()
+      signal?.removeEventListener('abort', end)
+      resolve({ color: color(data) ? data : '' })
+    }
+    socket.setTimeout(2400, end)
+    signal?.addEventListener('abort', end, { once: true })
+    socket.once('error', end).once('close', end)
+    socket.once('connect', () => socket.write(shown || '-------', 'ascii'))
+    socket.on('data', buf => {
+      data += buf.toString('latin1')
+      if (data.length >= 7) end()
+    })
+  })
+}
 
 // A panel owns one stdio process. The same MCP session verifies the nonce,
 // project revision, host, mode and single-field edits on every request.
@@ -105,6 +136,7 @@ function admitted(req, peer) {
 export function apply(ctx) {
   if (process.platform !== 'win32' || ctx.profileContext?.name !== 'desktop') return
   const sessions = new Map()
+  let pendingColors = 0
   async function handle(req, res, peer) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -125,6 +157,13 @@ export function apply(ctx) {
       }
       const message = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       if (!object(message) || peer.signal?.aborted) return finish(400)
+      if (message.op === 'tone') {
+        if (Object.keys(message).length !== 2 || !Object.hasOwn(message, 'shown')) return finish(400)
+        if (pendingColors >= 3) return finish(429)
+        ++pendingColors
+        try { return finish(200, await themePoll(message.shown, peer.signal)) }
+        finally { --pendingColors }
+      }
       if (message.op === 'open') {
         if (sessions.size >= 3) return finish(429)
         const key = randomUUID()

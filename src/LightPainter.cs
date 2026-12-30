@@ -54,7 +54,7 @@ namespace LumaPane
     /// surface. Use a dedicated immediate context, serialized with the swap
     /// chain. Inputs are borrowed for Paint only. There is no CPU readback.
     /// </summary>
-    internal sealed class LightPainter : IDisposable
+    internal sealed partial class LightPainter : IDisposable
     {
         private const uint Bgra8 = 87, ShaderInput = 8;
         private static readonly object compileGate = new object();
@@ -215,68 +215,6 @@ float4 RegionPixel(Interpolated input) : SV_Target {
     return tuning.x * composeBase(input, amount, ink.r >= 0.0);
 }";
 
-        // Compiled only on the first authorized ink draw. This program has no
-        // wallpaper input. Its sole output is the selected RGB times coverage.
-        private const string InkShader = Common + @"
-float4 inkSample(float2 uv) {
-    return client.SampleLevel(linearClamp,
-        clamp(uv, bounds.xy + delta.xy, bounds.xy + bounds.zw - delta.xy), 0);
-}
-
-// A strongly coloured or transparent neighbour cannot establish a light
-// or dark background. Move it towards the middle instead of voting for one.
-float neutralAt(float2 uv) {
-    float4 s = inkSample(uv);
-    float lo = min(s.r, min(s.g, s.b));
-    float hi = max(s.r, max(s.g, s.b));
-    float neutral = saturate((0.18 - (hi - lo)) * 10.0) * saturate((s.a - 0.8) * 5.0);
-    return lerp(0.5, (lo + hi) * 0.5, neutral);
-}
-
-float4 inkCross(float2 uv, float2 radius) {
-    float2 x = float2(radius.x, 0.0);
-    float2 y = float2(0.0, radius.y);
-    return float4(neutralAt(uv - x), neutralAt(uv + x), neutralAt(uv - y), neutralAt(uv + y));
-}
-
-float4 InkPixel(Interpolated input) : SV_Target {
-    float2 uv = bounds.xy + input.uv * bounds.zw;
-    float4 s = inkSample(uv);
-    float lo = min(s.r, min(s.g, s.b));
-    float hi = max(s.r, max(s.g, s.b));
-    float chroma = hi - lo;
-    [branch] if (s.a < 0.95 || chroma >= 0.12) return 0.0;
-    float c = dot(s.rgb, float3(0.2126, 0.7152, 0.0722));
-    float4 sides = inkCross(uv, delta.xy * 6.0);
-    // Skip flat fills before checking the broader neighbourhood.
-    [branch] if (all(abs(sides - c) < 0.09) && abs(neutralAt(uv + delta.xy * 4.0) - c) < 0.09) return 0.0;
-
-    // A wider, rotated cross estimates the local theme. Without this vote
-    // the white space between dark letters would look like a light stroke.
-    float2 a = delta.xy * float2(11.0, 17.0);
-    float2 b = delta.xy * float2(17.0, -11.0);
-    float surround = (neutralAt(uv-a) + neutralAt(uv+a) + neutralAt(uv-b) + neutralAt(uv+b)) * 0.25;
-    float invert = surround < 0.5 ? 1.0 : 0.0;
-    float v = lerp(c, 1.0 - c, invert);
-    [branch] if (v >= 0.91) return 0.0;
-    sides = lerp(sides, 1.0 - sides, invert);
-    float paper = max(min(sides.x, sides.y), min(sides.z, sides.w));
-    [branch] if (paper < 0.80) {
-        // Preserve crossings, but reject a filled corner or a single edge.
-        float2 d = delta.xy * 4.0;
-        float2 e = float2(d.x, -d.y);
-        float4 corners = float4(neutralAt(uv - d), neutralAt(uv + e),
-                                neutralAt(uv - e), neutralAt(uv + d));
-        corners = lerp(corners, 1.0 - corners, invert);
-        float4 q = max(corners, max(sides.xyxy, sides.zzww));
-        paper = min(min(q.x, q.y), min(q.z, q.w));
-    }
-    float alpha = (1.0 - smoothstep(0.045, 0.12, chroma)) *
-                  smoothstep(0.02, 0.13, abs(surround - 0.5)) *
-                  smoothstep(0.58, 0.76, paper) * smoothstep(0.09, 0.59, paper - v);
-    return float4(ink.rgb * alpha, alpha);
-}";
-
         internal LightPainter(IntPtr d3d11Device, IntPtr immediateContext)
         {
             if (d3d11Device == IntPtr.Zero || immediateContext == IntPtr.Zero)
@@ -394,15 +332,16 @@ float4 InkPixel(Interpolated input) : SV_Target {
         // Independent foreground for ordinary overlays. The caller owns both
         // resources. Clearing never needs the client texture or an active WGC.
         internal void PaintInk(IntPtr clientTexture, IntPtr renderTarget, Rectangle clientCrop,
-                               Size clientSize, Size outputSize, int textArgb)
+                               Size clientSize, Size outputSize, int textArgb, InkHistory history, int elapsed)
         {
-            if (renderTarget == IntPtr.Zero) throw new ArgumentException("Missing ink render target.");
+            if (renderTarget == IntPtr.Zero || history == null) throw new ArgumentException("Missing ink resources.");
             lock (gate)
             {
                 if (context == IntPtr.Zero) throw new ObjectDisposedException("LightPainter");
                 if ((textArgb >> 24) != -1)
                 {
                     var transparent = new ClearColor();
+                    history.Dispose();
                     clear(context, renderTarget, ref transparent);
                     return;
                 }
@@ -416,7 +355,9 @@ float4 InkPixel(Interpolated input) : SV_Target {
                     var data = new Uniforms();
                     SetInk(ref data, textArgb);
                     BindClient(clientTexture, clientCrop, clientSize, ref data, out view);
-                    DrawPass(IntPtr.Zero, view, renderTarget, outputSize, ref data,
+                    if (clientCrop.Size != outputSize) throw new ArgumentException("Ink requires a 1:1 client crop.");
+                    var summary = history.Advance(this, view, clientCrop, elapsed, ref data);
+                    DrawPass(summary, view, renderTarget, outputSize, ref data,
                         OptionalPixel("InkPixel", ref compiledInk, ref inkPixel));
                 }
                 finally { Release(ref view); }
@@ -660,7 +601,7 @@ float4 InkPixel(Interpolated input) : SV_Target {
             IntPtr code = IntPtr.Zero, errors = IntPtr.Zero;
             try
             {
-                byte[] text = Encoding.ASCII.GetBytes(entry == "InkPixel" ? InkShader : Shader);
+                byte[] text = Encoding.ASCII.GetBytes(entry == "InkPixel" || entry == "InkBlocks" ? InkShader : Shader);
                 int hr = compile(text, (UIntPtr)text.Length, null, IntPtr.Zero, IntPtr.Zero, entry, profile,
                     0x8000, 0, out code, out errors); // D3DCOMPILE_OPTIMIZATION_LEVEL3
                 if (hr < 0 && errors != IntPtr.Zero)
@@ -683,6 +624,7 @@ float4 InkPixel(Interpolated input) : SV_Target {
                 Release(ref scratch);
                 Release(ref constants);
                 Release(ref sampler);
+                Release(ref blockPixel);
                 Release(ref inkPixel);
                 Release(ref regionPixel);
                 Release(ref basePixel);
@@ -732,7 +674,7 @@ float4 InkPixel(Interpolated input) : SV_Target {
             internal uint MaxAnisotropy, Comparison;
             internal float R, G, B, A, MinLod, MaxLod;
         }
-        [StructLayout(LayoutKind.Sequential)] private struct Uniforms
+        [StructLayout(LayoutKind.Sequential)] internal struct Uniforms
         {
             internal float Left, Top, Width, Height, Strength, HalfU, HalfV, Dark;
             internal float ClientX, ClientY, ClientW, ClientH, ClientHalfU, ClientHalfV, StepU, StepV;

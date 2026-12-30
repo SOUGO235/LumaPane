@@ -5,6 +5,20 @@ namespace LumaPane
     internal sealed partial class BackdropManager
     {
         internal event Action<string> TextPermissionLost;
+        private readonly DeepSeekTone deepSeekTone = new DeepSeekTone();
+
+        private void SyncDeepSeekTone()
+        {
+            var p = settings.Profiles["deepseek"];
+            if (!IsPaused && p.UseInk)
+                foreach (var b in bindings.Values)
+                    if (b.Target.App == "deepseek" && b.CanShow && b.InkVisible && b.Mode != 2 && b.Window.Presented)
+                    {
+                        deepSeekTone.Set(p.TextColor);
+                        return;
+                    }
+            deepSeekTone.Set(null);
+        }
 
         internal bool CheckTextPermission(string app)
         {
@@ -17,6 +31,7 @@ namespace LumaPane
 
         internal void StopText(string app)
         {
+            if (app == "deepseek") deepSeekTone.Set(null);
             foreach (var b in bindings.Values)
                 if (b.Target.App == app)
                 {
@@ -29,7 +44,8 @@ namespace LumaPane
         // Its failure must not change the original compositor or another window.
         private void SyncText(Binding b, Profile p)
         {
-            if (!p.UseInk || !b.CanShow || !b.InkVisible || b.Mode == 2 || !b.Window.Presented)
+            if ((b.Target.App == "deepseek" && deepSeekTone.Connected) ||
+                !p.UseInk || !b.CanShow || !b.InkVisible || b.Mode == 2 || !b.Window.Presented)
             {
                 if (b.Window.HasInk) b.Window.StopInk();
                 b.InkFailure = null;
@@ -73,6 +89,7 @@ namespace LumaPane
             if (String.IsNullOrEmpty(p.TextColor)) return "default";
             if (!p.Enabled) return "waiting";
             if (IsPaused || p.Hidden) return "paused";
+            if (app == "deepseek" && deepSeekTone.Applied) return "native";
             bool failed = false;
             foreach (var b in bindings.Values)
             {

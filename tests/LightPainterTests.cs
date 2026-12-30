@@ -107,6 +107,11 @@ namespace LumaPane.Tests
 
         private static void OverlayInk(LightPainter painter)
         {
+            using (var history = new LightPainter.InkHistory()) OverlayInk(painter, history);
+        }
+
+        private static void OverlayInk(LightPainter painter, LightPainter.InkHistory history)
+        {
             // Both themes on one synthetic client. A transparent frame outside
             // the crop must not influence estimates near the client edges.
             var size = new Size(392, 168);
@@ -146,7 +151,7 @@ namespace LumaPane.Tests
                 foreach (var color in new[] { Color.Black, Color.White, Color.Gray, Color.FromArgb(219, 36, 147) })
                 {
                     int argb = color.ToArgb();
-                    painter.PaintInk(client, view, area, size, area.Size, argb);
+                    painter.PaintInk(client, view, area, size, area.Size, argb, history, 125);
                     var pixels = ReadPixels(target, stage, area.Size);
                     foreach (int y in new[] { 40, 120 })
                     {
@@ -168,9 +173,10 @@ namespace LumaPane.Tests
                                     pixels[i+k]<=alpha, "ink is not the premultiplied selected colour");
                         }
                 }
-                painter.PaintInk(IntPtr.Zero, view, Rectangle.Empty, Size.Empty, area.Size, 0);
+                painter.PaintInk(IntPtr.Zero, view, Rectangle.Empty, Size.Empty, area.Size, 0, history, 125);
                 foreach (byte value in ReadPixels(target, stage, area.Size)) Require(value==0, "ink reset left stale pixels");
-                Glyphs(painter, client, target, view, stage, size, area);
+                Glyphs(painter, client, target, view, stage, size, area, history);
+                Scroll(painter, client, target, view, stage, size, area, history);
                 Require(Count(client)==first && Count(view)==second, "ordinary ink retained a client or target");
             }
             finally
@@ -180,7 +186,7 @@ namespace LumaPane.Tests
         }
 
         private static void Glyphs(LightPainter painter, IntPtr client, IntPtr target, IntPtr view, IntPtr stage,
-                                   Size size, Rectangle area)
+                                   Size size, Rectangle area, LightPainter.InkHistory history)
         {
             // Rasterize real letterforms in memory. No screen DC or live client.
             var data = new byte[size.Width*size.Height*4];
@@ -203,7 +209,7 @@ namespace LumaPane.Tests
                 if (dark) for (int i=0;i<data.Length;++i) if (i%4!=3) data[i]=(byte)(255-data[i]);
                 WritePixels(client, data, size);
                 var timer = Stopwatch.StartNew();
-                for (int i=0; i<8; ++i) painter.PaintInk(client, view, area, size, area.Size, Color.Teal.ToArgb());
+                for (int i=0; i<8; ++i) painter.PaintInk(client, view, area, size, area.Size, Color.Teal.ToArgb(), history, 33);
                 var pixels=ReadPixels(target, stage, area.Size);
                 timer.Stop();
                 int cores=0, hits=0, fringes=0, bleed=0;
@@ -219,8 +225,76 @@ namespace LumaPane.Tests
                     }
                 Console.WriteLine("Overlay ink dark={0}, core={1}/{2}, AA={3}, spill={4}, 8 draws+read={5:F1} ms",
                     dark,hits,cores,fringes,bleed,timer.Elapsed.TotalMilliseconds);
-                Require(cores>150 && hits>cores*.80 && fringes>90 && bleed<cores*.02,
+                Require(cores>150 && hits>cores*.98 && fringes>90 && bleed<cores*.02,
                     "poor letter coverage or excessive background spill");
+            }
+        }
+
+        // Each pass has a fixed navigation column and a dense moving column.
+        // Only in-memory fixtures reach the CPU readback used in this test.
+        private static void Scroll(LightPainter painter, IntPtr client, IntPtr target, IntPtr view, IntPtr stage,
+                                   Size size, Rectangle area, LightPainter.InkHistory history)
+        {
+            var buffer = new byte[size.Width * size.Height * 4];
+            var frame = new byte[buffer.Length];
+            using (var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb))
+            using (var graphics = Graphics.FromImage(bitmap))
+            using (var han = new Font("Microsoft YaHei UI", 21, GraphicsUnit.Pixel))
+            using (var title = new Font("Segoe UI", 32, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var paper = new SolidBrush(Color.FromArgb(246,247,249)))
+            using (var pen = new SolidBrush(Color.FromArgb(15,17,21)))
+            {
+                graphics.Clear(paper.Color);
+                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                graphics.DrawString("Aa", title, pen, 10, 19);
+                graphics.DrawString("侧栏", han, pen, 8, 64);
+                graphics.DrawString("DeepSeek", title, pen, 103, 6);
+                for (int y=48; y<153; y+=27)
+                    graphics.DrawString("输入区设置 自动化任务", han, pen, 98, y);
+                var bits = bitmap.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.ReadOnly, bitmap.PixelFormat);
+                try { Marshal.Copy(bits.Scan0, buffer, 0, buffer.Length); }
+                finally { bitmap.UnlockBits(bits); }
+            }
+            foreach (bool dark in new[] { false, true })
+            {
+                history.Dispose();
+                if (dark) for (int i=0;i<buffer.Length;++i) if (i%4!=3) buffer[i]=(byte)(255-buffer[i]);
+                int steady = 0, missed = 0, moving = 0, leaked = 0;
+                int n = 0, fixedSum = 0;
+                foreach (int shift in new[] { 0, 2, 9, 15, 34, 39, 45, 46, 46, 46 })
+                {
+                    ++n;
+                    for (int y=0; y<size.Height; ++y)
+                    {
+                        int bytes = size.Width * 4;
+                        Buffer.BlockCopy(buffer, y*bytes, frame, y*bytes, 88*4);
+                        Buffer.BlockCopy(buffer, ((y+shift)%size.Height)*bytes+88*4, frame, y*bytes+88*4, bytes-88*4);
+                    }
+                    WritePixels(client, frame, size);
+                    painter.PaintInk(client, view, area, size, area.Size, Color.Teal.ToArgb(), history, n==10 ? 125 : 33);
+                    var pixels = ReadPixels(target, stage, area.Size);
+                    int sum = 0, spill = 0;
+                    for (int y=0; y<area.Height; ++y)
+                        for (int x=0; x<area.Width; ++x)
+                        {
+                            int i=((y+area.Top)*size.Width+x+area.Left)*4;
+                            int c=(frame[i]+2*frame[i+1]+frame[i+2])/4;
+                            if (dark) c=255-c;
+                            int alpha=pixels[(y*area.Width+x)*4+3];
+                            if (x < 75) sum += alpha;
+                            if (c >= 245 && alpha > 0) ++spill;
+                            if (x<90 || c>60) continue;
+                            if (n==1 || n==10) { ++steady; if (alpha<128) ++missed; }
+                            else { ++moving; if (alpha>0) ++leaked; }
+                        }
+                    if (n==1) fixedSum = sum;
+                    Require(sum==fixedSum && sum>160*255, "a stationary column flashed while scrolling");
+                    Require(spill==0, "dense text bled onto blank paper");
+                }
+                Console.WriteLine("Scroll dark={0}, steady={1}/{2}, residual={3}/{4}, fixed column stable",
+                    dark,steady-missed,steady,leaked,moving);
+                Require(steady>500 && missed < steady*.04, "dense text coverage or final settle");
+                Require(moving>2000 && leaked < moving*.01, "left old text on scrolling rows");
             }
         }
 

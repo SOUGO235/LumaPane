@@ -1235,8 +1235,9 @@ footer button {font-size:12px;color:var(--quiet)}
     press("text-presets",a.textColor);
     $("text-summary").textContent=a.textColor || "跟随客户端";
     const inkHint=prefs.textAllowed===true?({
-      default:"已允许，选色后在本机 GPU 上着色。",
-      active:"正在着色。部分近灰色图标也可能变色。",
+      default:host==="deepseek"?"已允许，优先使用 DeepSeek 原生样式，也可由本机 GPU 着色。":"已允许，选色后在本机 GPU 上着色。",
+      native:"已由 DeepSeek 原生文字样式着色，跟随内容滚动。",
+      active:"正在着色 · 本机 GPU 在滚动区域暂时显示原字色。部分图标也可能变色。",
       waiting:"已选色，等待客户端窗口和壁纸就绪。",
       paused:"已暂停，恢复壁纸显示后生效。",
       unavailable:"暂时无法着色，请让客户端窗口可见后重新选色。"

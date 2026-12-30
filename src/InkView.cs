@@ -23,7 +23,9 @@ namespace LumaPane
         private Rectangle painted;
         private string color;
         private int argb;
-        private long waiting;
+        private long waiting, lastDraw;
+        private bool settle;
+        private readonly LightPainter.InkHistory history = new LightPainter.InkHistory();
 
         internal InkView(IntPtr destination, TargetWindow window, Profile profile, LightDevice shared)
         {
@@ -115,6 +117,7 @@ namespace LumaPane
                 if (expected != frame.Size)
                 {
                     DropTexture();
+                    history.Dispose();
                     expected = frame.Size;
                     waiting = clock.ElapsedMilliseconds;
                 }
@@ -150,11 +153,17 @@ namespace LumaPane
                     argb = unchecked((int)0xff000000) | Convert.ToInt32(hex.Substring(1), 16);
                     color = profile.TextColor;
                 }
-                else if (!fresh && painted == client) return true;
+                // WGC need not send an identical frame after scrolling stops.
+                // Re-evaluate the retained texture once after the quiet period.
+                else if (!fresh && painted == client && (!settle || clock.ElapsedMilliseconds - lastDraw < 125)) return true;
 
                 if (output == null) output = new LightSwap(destination, gpu.Device, client.Width, client.Height);
                 else if (painted.Size != client.Size) output.Resize(client.Width, client.Height);
-                gpu.Painter.PaintInk(texture, output.RenderTargetView, client, expected, client.Size, argb);
+                long now = clock.ElapsedMilliseconds;
+                gpu.Painter.PaintInk(texture, output.RenderTargetView, client, expected, client.Size, argb,
+                    history, (int)Math.Min(1000L, now - lastDraw));
+                settle = !painted.IsEmpty && (fresh || (settle && now - lastDraw < 125));
+                lastDraw = now;
                 Verify();
                 output.Present();
                 painted = client;
@@ -188,6 +197,7 @@ namespace LumaPane
             {
                 try
                 {
+                    history.Dispose();
                     DropTexture();
                     if (oldCapture != null) oldCapture.Dispose();
                 }

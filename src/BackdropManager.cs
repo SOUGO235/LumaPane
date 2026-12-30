@@ -564,6 +564,7 @@ namespace LumaPane
                     Warning = "窗口合成暂不可用 · " + ex.Message;
                 }
             }
+            SyncDeepSeekTone();
             foreach (var s in pool.Values)
             {
                 if (!s.NeedGpu || s.GpuFailed)
@@ -656,6 +657,7 @@ namespace LumaPane
         {
             if (disposed) return;
             disposed = true;
+            deepSeekTone.Dispose();
             adaptive.Dispose();
             SourceReady = null;
             foreach (var key in pages.Keys.ToArray()) EndPage(key, false);

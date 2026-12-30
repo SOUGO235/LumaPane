@@ -9,7 +9,9 @@
 - 新增 **DeepSeek Harness** Windows 桌面支持。右上角抽屉可直接换壁纸。在桌面伴侣中安装本地插件后，还能从 DeepSeek 侧栏底部打开右侧面板。四端独立保存壁纸、分区和文字颜色。
 - 修复普通模式选色后只保存、不显示的问题。**普通模式和浅色增强** 支持独立的文字着色授权。选择预设或确认拾色后，已授权且可见的客户端可直接显示自选色，无需打底或调试启动。
 - 桌面伴侣、快捷抽屉和面板显示授权、等待、暂停和实际着色状态。**恢复默认** 停止着色，**撤销着色授权** 同时取消该客户端普通模式的权限。清空、暂停、最小化或完全遮挡时停止处理窗口。
-- 着色只在本机 GPU 上处理经授权的主窗口，不读取会话文本，不保存或上传画面。算法按对比度识别近灰色笔画，可能漏掉小字、影响同色图标并增加显卡负载。
+- 修复密集中文和 ClearType 字体出现断笔、彩边的问题，减少滚动时的重影。显卡着色在移动区域暂时保留原字色，停稳后自动恢复，减少叠字和跳动。
+- 在 DeepSeek Harness 中，内嵌插件优先使用客户端自己的文字样式，文字随内容一起滚动。看到 **已由 DeepSeek 原生文字样式着色** 时，额外的 GPU 文字层已关闭。插件未连接时可回退到获准的本机 GPU 着色。
+- GPU 着色只在本机处理已授权的主窗口。近灰色图标也可能变色，部分小字可能漏色。LumaPane 不读取会话文本，不保存或上传画面。
 
 ## [0.2.4](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4) · 2026-12-30 · Windows x64
 
@@ -133,7 +135,9 @@
 - Added **DeepSeek Harness** for Windows. Use the quick drawer or install the local bundle from the companion to open a right-hand panel from the DeepSeek sidebar. Each of the four clients retains its own wallpaper, regions and text color.
 - Fixed color selections being saved with no visible effect in standard mode. **Standard and light-enhanced modes** now support per-client text tinting. Approve once, then pick a preset or confirm a color while the wallpaper is visible. No underlay or debugging session is required.
 - The companion, drawer and embedded panels report permission, first-frame wait, pause and active tinting states. Restore the default to stop tinting, or revoke the client's permission separately. Clearing, pausing, minimizing or fully covering a window stops processing.
-- Tinting processes authorized main windows on the local GPU. LumaPane does not read conversation text or store or upload frames. Contrast detection can miss small text, tint neutral icons and increase GPU use.
+- Improved stroke coverage for dense CJK text and ClearType fonts. While an area scrolls, GPU tinting lets the client draw its original text there. Tinting resumes once the area settles to reduce ghosting.
+- In DeepSeek Harness the installed plugin applies the client’s own label colors so text scrolls with the page. **已由 DeepSeek 原生文字样式着色** confirms that the separate GPU tint layer has stopped. The approved local GPU method is available as a fallback when the plugin is disconnected.
+- GPU tinting processes authorized main windows locally. Small text may be missed, neutral icons can change color and GPU use can increase. LumaPane does not read conversation text or store or upload frames.
 
 ## [0.2.4](https://github.com/SOUGO235/LumaPane/releases/tag/v0.2.4) · 2026-12-30 · Windows x64
 

@@ -12,7 +12,7 @@
 <p align="center">
   <img src="assets/screenshots/hero.png" width="100%" alt="LumaPane 概念图，展示三个客户端窗口右上角的快捷按钮和壁纸抽屉" />
 </p>
-<p align="center"><sub>概念展示图 · 普通模式不注入页面 DOM · 实验性页面分层会添加临时样式和背景元素</sub></p>
+<p align="center"><sub>概念展示图 · 普通壁纸由 Windows 合成 · 实验性页面分层会添加临时样式和背景元素</sub></p>
 
 在 **Codex、Antigravity、Claude 桌面版和 DeepSeek Harness** 窗口右上角点一下，就能从本机 **Wallpaper Engine** 壁纸库里换背景。每个客户端都能单独选图和调节不透明度。LumaPane 保留桌面壁纸的选择，不修改客户端程序文件。
 
@@ -105,7 +105,9 @@ if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'LumaPane\App') -ErrorAc
 
 在桌面伴侣或窗口右上角的抽屉里，选中已应用的壁纸，展开 **客户端文字颜色**，点 **允许着色**。每个客户端只需单独确认一次。点预设、确定拾色器选色，或输入 `#RRGGBB` 后点 **应用**。看到 **正在着色** 表示窗口已经显示结果。普通模式和浅色增强都支持，无需打底或分层启动。
 
-着色时，Windows 会把获准客户端的可见主窗口画面交给本机 GPU。LumaPane 按局部对比度识别近灰色笔画，可能漏掉细字或影响同色图标。不会读取对话文本、保存或上传画面。**恢复默认** 停止着色并保留授权，**撤销着色授权** 立即停止并取消该客户端的普通模式授权。
+在 DeepSeek Harness 中，内嵌插件优先使用客户端自己的文字样式，文字随内容一起滚动。看到 **已由 DeepSeek 原生文字样式着色** 时，额外的 GPU 文字层已关闭。
+
+使用显卡着色时，Windows 会把获准客户端的可见主窗口画面交给本机 GPU。显卡着色在移动区域暂时保留原字色，停稳后自动恢复，减少叠字和跳动。LumaPane 按局部对比度识别近灰色笔画，可能漏掉细字或影响同色图标。不会读取对话文本、保存或上传画面。**恢复默认** 停止着色并保留授权，**撤销着色授权** 立即停止并取消该客户端的普通模式授权。
 
 内置面板操作详见 [Codex](clients/codex/README.md)、[Antigravity](clients/antigravity/README.md)、[Claude Code](clients/claude/README.md) 和 [DeepSeek Harness](clients/deepseek/README.md#中文)。
 
