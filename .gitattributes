@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.ttf binary
+*.woff2 binary
+*.ps1 text eol=lf
+# Keep the upstream font license byte-for-byte, including its line endings.
+assets/fonts/OFL.txt -text -diff
+assets/fonts/TRADEMARKS.md -text -diff

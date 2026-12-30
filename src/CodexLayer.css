@@ -1,0 +1,186 @@
+/* The host owns the canvas, the root switch and the --lp-* controls.
+   Keep the application palette intact, including portalled menus and alerts. */
+:root[data-lumapane] {
+    --lp-paper-fallback: #fff;
+}
+
+:root[data-lumapane][data-theme="dark"] {
+    --lp-paper-fallback: #181818;
+}
+
+:root[data-lumapane] body {
+    --lp-paper: rgb(from var(--color-surface, var(--lp-paper-fallback)) r g b / 1);
+    --lp-side-paper: rgb(from var(--color-surface-secondary, var(--lp-paper)) r g b / 1);
+    --lp-editor-paper: rgb(from var(--color-surface-elevated-secondary, var(--lp-paper)) r g b / 1);
+    --lp-main-fill: color-mix(in srgb, var(--lp-paper) clamp(0%, var(--lp-main, 64%), 100%), transparent);
+    --lp-side-fill: color-mix(in srgb, var(--lp-side-paper) clamp(0%, var(--lp-panel, 76%), 100%), transparent);
+    --lp-header-fill: color-mix(in srgb, var(--lp-paper) clamp(0%, var(--lp-topbar, 38%), 100%), transparent);
+    --lp-editor-fill: color-mix(in srgb, var(--lp-editor-paper) clamp(0%, var(--lp-composer, var(--lp-bubble, 54%)), 100%), transparent);
+    isolation: isolate !important;
+    background-color: var(--lp-paper) !important;
+    background-image: none !important;
+}
+
+/* The native light or dark paper shows through the canvas. No ancestor of
+   text, icons or controls receives an opacity, filter or transform. */
+:root[data-lumapane] body > canvas#lumapane-wall {
+    position: fixed !important;
+    inset: calc(-1 * var(--lp-bleed, 0px)) !important;
+    z-index: -1 !important;
+    display: block !important;
+    width: calc(100% + 2 * var(--lp-bleed, 0px)) !important;
+    height: calc(100% + 2 * var(--lp-bleed, 0px)) !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: var(--lp-fit, cover) !important;
+    object-position: center !important;
+    opacity: calc(100% - clamp(0%, var(--lp-dim, 14%), 100%)) !important;
+    filter: blur(clamp(0px, var(--lp-blur, 0px), 64px)) !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    -webkit-app-region: no-drag !important;
+}
+
+/* The shell can disappear between two status checks, for example on sign-out. */
+:root[data-lumapane] body:not(:has(> #root [data-app-shell-frame])) > canvas#lumapane-wall {
+    display: none !important;
+}
+
+/* Clear the structural paint layers only. Codex draws a second, rounded
+   backing on a pseudo-element and a sidebar gradient on the outer frame. */
+:root[data-lumapane] body > #root,
+:root[data-lumapane] body > #root > :has([data-app-shell-frame]),
+:root[data-lumapane] [data-app-shell-frame],
+:root[data-lumapane] [data-app-shell-frame] :is(
+    [data-app-shell-workspace-row],
+    [data-app-shell-workspace],
+    [data-app-shell-surface-backing],
+    [data-app-shell-pane-content-viewport]
+),
+:root[data-lumapane] [data-app-shell-surface-backing]::before {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+
+/* Only structural surfaces get the tint, never the toolbar buttons. Some
+   releases paint a second strip under the native title bar. */
+:root[data-lumapane] [data-app-shell-frame] :is(
+    header[data-app-shell-titlebar], [data-app-shell-inline-titlebar], [data-app-shell-page-header]
+):not(
+    header[data-app-shell-titlebar] *, [data-app-shell-inline-titlebar] *, [data-app-shell-page-header] *,
+    :is(dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"], [popover]) *
+) {
+    background-color: var(--lp-header-fill) !important;
+    background-image: none !important;
+}
+
+:root[data-lumapane] [data-app-shell-frame] header[data-app-shell-titlebar] :is(
+    [data-app-shell-main-titlebar], [data-app-shell-header-toolbar],
+    [class~="bg-(--header-tint)"], [class~="bg-[var(--codex-titlebar-tint,transparent)]"]
+):not(:is(dialog, [role="menu"], [role="dialog"], [aria-modal="true"], [popover]) *),
+:root[data-lumapane] [data-app-shell-frame] [data-app-shell-main-surface="default"] [data-app-shell-fade],
+:root[data-lumapane] [data-app-shell-frame] [class~="electron:before:bg-surface"]:not(
+    :is(dialog, [role="dialog"], [role="menu"], [aria-modal="true"], [popover], [data-composer-request-card]) *
+)::before {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+
+/* Docked navigation receives one coat. The floating navigation and menus
+   keep their own surfaces. Avoid painting the inherited sidebar extension twice. */
+:root[data-lumapane] [data-app-shell-frame] :is(
+    [data-app-shell-leading-sidebar], .app-shell-left-panel
+):not([data-app-shell-floating-left-panel], [data-app-shell-floating-left-panel] *) {
+    background-color: var(--lp-side-fill) !important;
+    background-image: none !important;
+}
+
+:root[data-lumapane] [data-app-shell-frame] .app-shell-left-panel::after,
+:root[data-lumapane] [data-app-shell-leading-sidebar] [data-sidebar-navigation-root] {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+
+/* Tool pane and its backing use a shared token. Paint its outside edge once.
+   Child popovers and embedded web contents retain the application's theme. */
+:root[data-lumapane] [data-app-shell-frame] aside[data-app-shell-focus-area="right-panel"]:not(
+    :is(dialog, [role="dialog"], [role="menu"], [aria-modal="true"], [popover]) *
+) {
+    --app-shell-panel-background: transparent !important;
+    background-color: color-mix(in srgb, var(--lp-side-paper) clamp(0%, var(--lp-tools, 56%), 100%), transparent) !important;
+    background-image: none !important;
+}
+
+/* A shell can put both attributes on one element or nest the panes.
+   Paint only the outer conversation surface, never an embedded browser. */
+:root[data-lumapane] [data-app-shell-frame] :is(
+    [data-app-shell-main-surface], [data-app-shell-main-pane]
+):not(
+    [data-app-shell-main-surface="browser"],
+    [data-app-shell-main-surface] *,
+    [data-app-shell-main-pane] *,
+    :is(dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]) *
+) {
+    background-color: var(--lp-main-fill) !important;
+    background-image: none !important;
+}
+
+/* Split layouts can give the inner pane an opaque native fill. Only clear
+   direct shell pairs; an embedded browser and dialogs keep their own paper. */
+:root[data-lumapane] [data-app-shell-frame] :is(
+    [data-app-shell-main-surface] > [data-app-shell-main-pane],
+    main[data-app-shell-main-surface="default"] > div:has(> [data-app-shell-main-pane]),
+    main[data-app-shell-main-surface="default"] > div > [data-app-shell-main-pane],
+    [data-app-shell-main-pane] > [data-app-shell-main-surface]
+):not(
+    [data-app-shell-main-surface="browser"], [data-app-shell-main-surface="browser"] *,
+    :is(dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [popover]),
+    :is(dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [popover]) *
+) {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+
+/* Keep fixed footer gradients from painting an opaque strip across the page. */
+:root[data-lumapane] [data-app-shell-main-pane] :is(
+    .thread-scroll-container,
+    [data-thread-scroll-footer],
+    [data-thread-footer-background],
+    [data-thread-composer-backdrop]
+):not(:is(dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [popover]) *),
+:root[data-lumapane] [data-app-shell-main-pane] [data-thread-scroll-footer]::before,
+:root[data-lumapane] [data-app-shell-main-pane] [data-thread-scroll-footer]::after {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+
+/* Preserve the original message hue, whether neutral or accent-colored.
+   Leave approvals, security cards, menus and modal composers alone. */
+:root[data-lumapane] [data-app-shell-frame] [data-user-message-bubble]:not(
+    :is(dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="alert"],
+        [aria-modal="true"], [popover], [data-composer-request-card], [data-auto-review-denied]),
+    :is(dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="alert"],
+        [aria-modal="true"], [popover], [data-composer-request-card], [data-auto-review-denied]) *
+) {
+    --lp-message-paper: rgb(from var(--color-background-user-message, var(--lp-side-paper)) r g b / 1);
+    background-color: color-mix(in srgb, var(--lp-message-paper) clamp(0%, var(--lp-bubble, 86%), 100%), transparent) !important;
+}
+
+/* The composer uses its own fill on an inner element. Changing the two local
+   tokens retains native corners, focus outlines, shadows and pointer handling. */
+:root[data-lumapane] [data-app-shell-frame] [data-composer-surface-variant]:not(
+    [data-composer-surface-variant="inline"],
+    [data-composer-drag-active],
+    :is(dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="alert"],
+        [aria-modal="true"], [popover], [data-composer-request-card], [data-auto-review-denied]),
+    :is(dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="alert"],
+        [aria-modal="true"], [popover], [data-composer-request-card], [data-auto-review-denied]) *
+) {
+    --composer-layout-surface-background: var(--lp-editor-fill) !important;
+    --composer-layout-surface-fill: var(--lp-editor-fill) !important;
+    --composer-layout-surface-backdrop-filter: none !important;
+}
+
+:root[data-lumapane] [data-app-shell-main-pane] [data-thread-composer-backdrop] {
+    --composer-surface-overlay-background: transparent !important;
+}

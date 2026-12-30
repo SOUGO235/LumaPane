@@ -1,0 +1,726 @@
+// A local Claude Code mod. No project scripts, external URLs or chat data.
+const PANE = 'lumapane'
+const GLOW = 'lumapane-soft-glow'
+const GLOW_LABEL = '原生柔光 · 封面配色'
+const GLOW_AREAS = { user: '用户消息', reply: 'Claude 回复', glass: '玻璃底色' }
+const BUBBLES = { 0: '0%', 20: '20%', 45: '45%', 70: '70%', 100: '100%' }
+const GLASS = { 0: '0%', 20: '20%', 42: '42%', 70: '70%', 100: '100%' }
+const glowValues = area => area === 'glass' ? GLASS : BUBBLES
+const BASE_AREAS = { panelOpacity: '主区', regionSide: '侧栏', regionTop: '顶部栏', regionBottom: '输入区' }
+const REGION_KEYS = ['regionSide', 'regionTop', 'regionBottom']
+const TARGETS = { claude: 'Claude 桌面', terminal: '终端窗口' }
+const KINDS = { all: '全部', desktop: '桌面在用', star: '我的收藏', scene: '场景', video: '视频', web: '网页', preset: '预设' }
+const FITS = { cover: '填满', contain: '完整', stretch: '拉伸' }
+const REVISION = /^[a-fA-F0-9]{64}$/
+const has = (map, key) => typeof key === 'string' && Object.keys(map).includes(key)
+const validId = id => typeof id === 'string' && REVISION.test(id)
+const defaultOpacity = target => target === 'claude' ? 36 : 18
+const validOpacity = text => /^[0-9]{1,2}$/.test(text) && Number(text) <= 85
+const validPanel = text => /^(?:[0-9]{1,2}|100)$/.test(text)
+const adjusting = action => action === 'opacity' || action === 'lighting' || action === 'base'
+const completeRegions = value => REGION_KEYS.every(key => Number.isInteger(value[key]) && validPanel(value[key]))
+const regionalValues = value => ({
+  regionSide: value.regionSide, regionTop: value.regionTop, regionBottom: value.regionBottom
+})
+const baseSettings = value => ({
+  baseMode: value.baseMode === true,
+  panelOpacity: Number.isInteger(value.panelOpacity) && validPanel(value.panelOpacity) ? value.panelOpacity : 20,
+  darkBase: value.darkBase === true,
+  ...(value.baseAllowed === true && value.baseRegions === true && completeRegions(value) ? regionalValues(value) : {})
+})
+// Region geometry and grants belong to the desktop companion. Only send the
+// three extra opacities as a complete group on an enabled, supported underlay.
+function baseRequest(state, base) {
+  if (state.target !== 'claude' || !state.baseAllowed) return {}
+  return {
+    baseMode: base.baseMode, panelOpacity: base.panelOpacity, darkBase: base.darkBase,
+    ...(base.baseMode && state.baseRegions && completeRegions(state.savedBase) && completeRegions(base)
+      ? regionalValues(base) : {})
+  }
+}
+const clean = text => typeof text === 'string'
+  ? text.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, ' ').trim() : ''
+const shorten = (text, n) => {
+  const chars = Array.from(text)
+  return chars.length <= n ? text : chars.slice(0, n - 1).join('') + '…'
+}
+const safeText = (text, fallback) => {
+  const value = clean(text)
+  return !value || /\\|[a-zA-Z]:\/|\/\/|(?:^|\s)(?:\.\.?|~)?\/\S|%[A-Za-z_][A-Za-z_0-9]*%/.test(value)
+    ? fallback : shorten(value, 144)
+}
+const options = map => Object.keys(map).map(value => ({ value, label: map[value] }))
+
+function initial(target) {
+  return {
+    target, query: '', kind: 'all', page: 0, pages: 1, total: 0,
+    selected: '', items: [], active: '', enabled: false, paused: false, icon: '', preview: null,
+    engine: false, ready: false, busy: false, notice: '', error: false,
+    strength: defaultOpacity(target), savedOpacity: defaultOpacity(target), draft: null,
+    lightBoost: false, savedBoost: false, queuedBoost: null,
+    baseAllowed: false, baseRegions: false, baseHidden: false,
+    base: baseSettings({}), savedBase: baseSettings({}), baseArea: 'panelOpacity', panelDraft: null,
+    fit: 'cover', savedFit: 'cover', focusOnly: false, savedFocusOnly: false, still: false
+  }
+}
+
+function itemFrom(row) {
+  return {
+    id: row.id, title: safeText(row.title, '未命名壁纸'),
+    category: has(KINDS, row.kind) ? KINDS[row.kind] : '其他',
+    png: typeof row.png === 'string' && row.png.length <= 720000 &&
+      /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(row.png) ? row.png : '',
+    hasCover: row.hasCover === true || (row.hasCover === undefined && !!row.png),
+    favorite: row.favorite === true, desktop: row.desktop === true, web: row.web === true,
+    canPlay: row.canPlay === true, reason: safeText(row.reason, '这张壁纸暂时无法动态播放。')
+  }
+}
+
+function update(state, result, action, loadSettings) {
+  if (action === 'library') {
+    if (!Array.isArray(result.items) || result.items.length > 6 ||
+        !Number.isInteger(result.page) || !Number.isInteger(result.pages) ||
+        !Number.isInteger(result.total) || result.total < 0 ||
+        result.page < 0 || result.page >= result.pages) throw new Error()
+    const items = result.items.filter(row => row && validId(row.id)).map(itemFrom)
+    state.icon = typeof result.brand === 'string' && result.brand.length < 40000 &&
+      /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(result.brand) ? result.brand : ''
+    state.items = items
+    state.page = result.page
+    state.pages = result.pages
+    state.total = result.total
+    if (!items.some(item => item.id === state.selected)) {
+      state.selected = items.some(item => item.id === result.active) ? result.active : ''
+      // A filter or page change can select the live wallpaper automatically.
+      // Do not let the previous card's draft become a live edit.
+      if (state.selected) loadSettings = true
+    }
+  }
+  state.engine = result.engine === true
+  state.enabled = result.enabled === true
+  state.paused = result.paused === true
+  state.still = result.still === true
+  state.active = validId(result.active) ? result.active : ''
+  // Consent belongs to the host. Absence or revocation removes all live base controls.
+  const wasAllowed = state.baseAllowed, wasRegional = state.baseRegions
+  state.baseAllowed = state.target === 'claude' && result.baseAllowed === true
+  state.baseRegions = state.baseAllowed && result.baseRegions === true
+  state.savedBase = baseSettings(state.baseAllowed ? result : {})
+  // Only the host knows whether the other regions have nonzero area.
+  state.baseHidden = state.savedBase.baseMode && (state.baseRegions
+    ? result.baseHidden === true : state.savedBase.panelOpacity === 100)
+  if (!state.baseAllowed || !wasAllowed || wasRegional !== state.baseRegions ||
+      completeRegions(state.base) !== completeRegions(state.savedBase) ||
+      loadSettings || action === 'base' || action === 'clear' ||
+      (state.enabled && state.selected === state.active)) {
+    state.base = state.savedBase
+    state.panelDraft = null
+  }
+  if (!state.base.baseMode || !completeRegions(state.base)) state.baseArea = 'panelOpacity'
+  state.savedBoost = result.lightBoost === true
+  if (loadSettings || !state.ready || action === 'clear' ||
+      (state.enabled && state.selected === state.active)) state.lightBoost = state.savedBoost
+  state.savedOpacity = Number.isInteger(result.strength) && validOpacity(result.strength)
+    ? result.strength : defaultOpacity(state.target)
+  if (loadSettings || !state.ready || action === 'opacity') {
+    state.strength = state.savedOpacity
+    state.draft = null
+  }
+  state.savedFit = has(FITS, result.fit) ? result.fit : 'cover'
+  state.savedFocusOnly = result.focusOnly === true
+  if (loadSettings || !state.ready) {
+    state.fit = state.savedFit
+    state.focusOnly = state.savedFocusOnly
+  }
+  state.ready = true
+}
+
+// The executable path and argv are fixed. Search terms and revision IDs go via stdin.
+async function send($, request) {
+  const response = await $.process.run([$.plugin.root + '/bin/LumaPane.exe', '--native', 'claude'], {
+    stdin: JSON.stringify(request), timeoutMs: 15000
+  })
+  if (response.isStdoutTruncated) throw new Error()
+  const result = JSON.parse(response.stdout.trim())
+  if (result.ok !== false && (response.exitCode !== 0 || result.ok !== true)) throw new Error()
+  return result
+}
+
+let state = initial('claude')
+// The session has a single shared theme, with no owner lookup or restore stack.
+// Keep this separate from the target's form so reopening the pane cannot lose it.
+const glow = { art: null, owner: 'unknown', revision: 0, levels: { user: '45', reply: '45', glass: '42' } }
+const redraw = $ => $.ui.invalidate('ui.render')
+const report = ($, text, error = false) => {
+  state.notice = text
+  state.error = error
+  redraw($)
+}
+
+function forgetGlow(owner) {
+  glow.revision++
+  glow.owner = owner
+  glow.art = null
+  state.preview = null
+}
+
+function paletteArt(rgb) {
+  // Only fixed-size RGB swatches can enter the drawing. Reduce the 20 x 12
+  // sample to 15 broad color anchors, with no picture, URL or external markup.
+  if (!Array.isArray(rgb) || rgb.length !== 240 ||
+      !rgb.every(c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c))) return null
+  const colors = []
+  for (let y = 0; y < 12; y += 4) {
+    for (let x = 0; x < 20; x += 4) {
+      const sum = [0, 0, 0]
+      for (let j = 0; j < 4; j++) {
+        for (let i = 0; i < 4; i++) {
+          const c = rgb[(y + j) * 20 + x + i]
+          for (let k = 0; k < 3; k++) sum[k] += parseInt(c.slice(1 + k * 2, 3 + k * 2), 16)
+        }
+      }
+      colors.push('#' + sum.map(v => Math.round(v / 16).toString(16).padStart(2, '0')).join(''))
+    }
+  }
+  const gradients = colors.map((c, i) => '<radialGradient id="g' + i + '"><stop offset="0" stop-color="' + c +
+    '"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></radialGradient>').join('')
+  const spots = colors.map((_, i) => '<circle cx="' + (i % 5 * 200 + 100) +
+    '" cy="' + (Math.floor(i / 5) * 200 + 100) + '" r="348" fill="url(#g' + i + ')"/>').join('')
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">' +
+    '<defs>' + gradients + '</defs><rect width="1000" height="600" fill="' + colors[7] + '"/>' + spots + '</svg>'
+}
+
+async function editGlow($, surface, action, selected, area, value) {
+  if (state.busy || surface !== 'desktop' || state.target !== 'claude' || glow.owner === 'other') return
+  const ticket = glow.revision
+  state.busy = 'glow'
+  state.error = false
+  state.notice = ''
+  try {
+    if (action === 'stop') {
+      // Require a matching rendered scene, not just a successful set request.
+      if (glow.owner !== 'ours' || !glow.art) return
+      await $.theme.clear()
+      if (ticket === glow.revision) {
+        forgetGlow('none')
+        state.notice = '已停用本会话的原生柔光。'
+      }
+      return
+    }
+    if (state.enabled || !state.ready) return
+    if (action === 'sample') {
+      if (glow.art || !selected || !validId(selected.id) || state.selected !== selected.id) return
+      const result = await send($, { action: 'palette', target: 'claude', id: selected.id })
+      if (ticket !== glow.revision) return
+      const source = result.ok && paletteArt(result.colors)
+      if (!source) {
+        state.error = true
+        state.notice = safeText(result.message, '无法从这张封面取色，请选择其他项目。')
+        return
+      }
+      state.preview = { id: selected.id, source }
+      return
+    }
+    const art = action === 'confirm' ? state.preview : glow.art
+    if (!art) return
+    if (action === 'confirm' ? state.selected !== art.id || glow.art : glow.owner !== 'ours') return
+    // Each theme.set replaces the whole look. Preserve the other two levels
+    // and commit the new selection only after the host accepts this update.
+    const levels = { ...glow.levels }
+    if (action === 'adjust') {
+      if (!has(GLOW_AREAS, area) || !has(glowValues(area), value) || levels[area] === value) return
+      levels[area] = value
+    } else if (action !== 'confirm') return
+    // A separate window may have enabled rendering since the preview was made.
+    const status = await send($, { action: 'status', target: 'claude' })
+    if (ticket !== glow.revision) return
+    if (!status.ok || status.enabled !== false) {
+      state.preview = null
+      state.error = true
+      state.notice = '请先确认 Claude 的窗口背景已清除，再刷新壁纸库。'
+      if (status.ok) update(state, status, 'status', true)
+      return
+    }
+    const previous = glow.art
+    glow.art = art
+    if (!previous) glow.owner = 'waiting'
+    try {
+      const result = await $.theme.set({
+        backdrop: { scene: GLOW, glass: { blur: 14, opacity: Number(levels.glass) / 100 } },
+        style: {
+          UserMessage: { backgroundColor: 'rgba(161,143,130,' + Number(levels.user) / 100 + ')', radius: 12, padding: 8 },
+          AssistantMessage: { backgroundColor: 'rgba(140,149,160,' + Number(levels.reply) / 100 + ')', radius: 10, padding: 6 }
+        }
+      })
+      if (ticket !== glow.revision) return
+      state.preview = null
+      glow.levels = levels
+      if (!result.isDrawn) state.notice = '当前客户端暂未显示背景。请检查 Code 版本和本机会话。'
+    } catch {
+      if (ticket === glow.revision && !previous) forgetGlow('unknown')
+      throw new Error()
+    }
+  } catch {
+    state.error = true
+    state.notice = '原生柔光操作未完成。请检查本机 Code 版本及 LumaPane 插件。'
+  } finally {
+    state.busy = false
+    redraw($)
+  }
+}
+
+function library(surface) {
+  const request = {
+    action: 'library', target: state.target, query: state.query,
+    page: state.page, count: 6, kind: state.kind
+  }
+  // The view receiving the response is independent of the window being decorated.
+  if (surface === 'terminal') request.thumbnails = false
+  return request
+}
+
+async function run($, surface, request, loadSettings = false) {
+  if (state.busy) return
+  if (request.action === 'apply' && request.target === 'claude' && glow.art) {
+    return report($, '请先在 Claude 桌面停用本会话的原生柔光。', true)
+  }
+  state.preview = null
+  state.busy = request.action
+  state.notice = ''
+  state.error = false
+  // Keep focus and the current cards in place during display adjustments.
+  if (!adjusting(request.action)) redraw($)
+  let saved = false
+  try {
+    const result = await send($, request)
+    if (!result.ok) {
+      state.notice = safeText(result.message, '操作未完成，请重试。')
+      state.error = true
+      return
+    }
+    update(state, result, request.action, loadSettings)
+    state.notice = request.action === 'resume' && !state.paused
+      ? '已解除全部暂停。' : safeText(result.message, '')
+    // A click during an opacity request waits for the authoritative active ID.
+    // Discard it if the project was cleared or changed while waiting.
+    if (request.action === 'opacity' && state.queuedBoost !== null &&
+        state.queuedBoost !== state.savedBoost && state.enabled && state.target === request.target &&
+        state.selected === request.id && state.active === request.id) {
+      state.busy = 'lighting'
+      const light = await send($, {
+        action: 'lighting', target: request.target, id: request.id, lightBoost: state.queuedBoost
+      })
+      if (light.ok) update(state, light, 'lighting', false)
+      state.error = !light.ok
+      state.notice = safeText(light.message, light.ok ? '' : '未能切换浅色增强，请刷新后重试。')
+    }
+    if (request.action === 'favorite') {
+      // A favorite can move to a different page or disappear from the filter.
+      saved = true
+      const page = await send($, library(surface))
+      if (!page.ok) throw new Error()
+      update(state, page, 'library', false)
+    }
+  } catch {
+    state.error = true
+    state.notice = saved ? '收藏已更改，请刷新壁纸库。' : '无法连接 LumaPane，请刷新或重新安装插件。'
+  } finally {
+    state.queuedBoost = null
+    state.busy = false
+    redraw($)
+  }
+}
+
+async function browse($, surface, changes, loadSettings = false) {
+  if (state.busy) return
+  Object.assign(state, changes)
+  state.items = []
+  state.total = 0
+  state.pages = 1
+  await run($, surface, library(surface), loadSettings)
+}
+
+export function register(on) {
+  // Observe later changes, but never block or rewrite a different mod's theme.
+  on('theme.set', ($, e, next) => {
+    if (next.origin.plugin !== $.plugin.name) { forgetGlow('other'); redraw($) }
+    return next(e)
+  })
+  on('theme.clear', ($, e, next) => {
+    if (next.origin.plugin !== $.plugin.name) { forgetGlow('none'); redraw($) }
+    return next(e)
+  })
+  on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
+    if (e.surface !== 'desktop') return next(e)
+    if (e.props.plugin !== $.plugin.name || e.props.scene !== GLOW) {
+      if (glow.owner !== 'other') { forgetGlow('other'); redraw($) }
+      return next(e)
+    }
+    if (!glow.art) return next(e)
+    if (glow.owner === 'waiting') { glow.owner = 'ours'; redraw($) }
+    const { Svg } = $.ui.resolve(e)
+    return Svg({ source: glow.art.source, alt: GLOW_LABEL })
+  })
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: PANE, description: '选择并应用 Wallpaper Engine 动态壁纸', immediate: true
+    })
+    return next(e)
+  })
+
+  on('command.run', { command: PANE }, async $ => {
+    const surfaces = await $.session.surfaces()
+    const surface = surfaces.find(s => s === 'terminal' || s === 'desktop')
+    if (!surface) return { text: '请在本机 Claude Code 终端或桌面端 Code 标签页中使用 /lumapane。' }
+    if (!state.busy) state = initial(surface === 'terminal' ? 'terminal' : 'claude')
+    const opened = await $.ui.open({
+      id: PANE, title: 'LumaPane', focus: true, closeOnEscape: true, rows: 24, columns: 64
+    })
+    if (opened.isPlaced) await run($, surface, library(surface), true)
+    return {}
+  })
+
+  on('ui.render', { component: 'Pane' }, ($, e, next) => {
+    if (e.requestId !== PANE) return next(e)
+    const { Box, Text, Image, Button, Input, Select } = $.ui.resolve(e)
+    const title = text => Text({ children: [text], size: 'heading', weight: 'semibold' })
+    const muted = text => Text({ children: [text], size: 'footnote', dimColor: true })
+    const accent = text => Text({ children: [text], color: 'claude', weight: 'semibold' })
+    const row = children => Box({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, children })
+    const column = children => Box({ flexDirection: 'column', children })
+    const button = (key, label, action, props = {}) => Button({
+      key, label, ...props, onPress: () => { if (!state.busy) return action() }
+    })
+    const select = (key, label, choices, onSelect) => Select({
+      key, label, options: options(choices), value: state[key],
+      onSelect: value => {
+        if (!state.busy && has(choices, value) && value !== state[key]) return onSelect(value)
+      }
+    })
+    if (e.surface !== 'desktop' && e.surface !== 'terminal') return muted('请在本机使用 LumaPane。')
+    const surface = e.surface
+    const desktop = surface === 'desktop'
+    const desktopClient = desktop && state.target === 'claude'
+    const canBase = desktopClient && state.baseAllowed
+    // A terminal can select a wallpaper for Claude Desktop, but its controls
+    // must reflect the actual mode without modifying the desktop's underlay.
+    const readOnlyBase = !desktop && state.baseAllowed && state.savedBase.baseMode
+    const inBase = readOnlyBase || (canBase && state.base.baseMode)
+    const width = e.props.bodyColumns || 54
+    const tight = width < 39
+    const close = Button({
+      key: 'close', label: '关闭', role: 'dismiss', plain: true, dimColor: true,
+      onPress: () => $.ui.close({ id: PANE })
+    })
+    const hidden = state.savedBase.baseMode ? state.baseHidden : state.savedOpacity === 0
+    const selection = !state.enabled ? '未选择' : hidden ? '已隐藏' : state.still ? '已选静态封面' : '已选择'
+    const name = state.paused ? '全部已暂停' : selection
+    if (e.props.placement === 'widget') return row([accent('LumaPane'), muted(TARGETS[state.target] + ' · ' + name)])
+    const brand = Text({ size: 'title', weight: 'semibold', color: 'claude', children: ['LumaPane'] })
+    const nameplate = [brand, muted('Wallpaper Engine  ·  本机壁纸库')]
+    const heading = desktop ? state.icon ? Box({
+      flexDirection: 'row', alignItems: 'center', columnGap: 1,
+      children: [Image({ columns: 4, rows: 2, alt: 'Claude', source: { png: state.icon } }), column(nameplate)]
+    }) : column(nameplate) : brand
+    const head = Box({
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+      children: [heading, row([muted(state.ready ? name : '壁纸库'), close])]
+    })
+    if (state.busy && !adjusting(state.busy)) return column([head, muted('正在连接本机壁纸库…')])
+
+    const controls = row([
+      select('target', '窗口', TARGETS, target => {
+        state = initial(target)
+        return run($, surface, library(surface), true)
+      }),
+      select('kind', '分类', KINDS, kind => browse($, surface, { kind, page: 0 })),
+      button('refresh', '刷新', () => browse($, surface, {}, true), { plain: true })
+    ])
+    const search = Input({
+      key: 'search', label: '搜索', placeholder: '壁纸名称或关键词', value: state.query, submitLabel: '查找',
+      onSubmit: text => {
+        if (state.busy) return
+        if (text.length > 160 || /[\u0000-\u001f\u007f-\u009f]/.test(text)) {
+          return report($, '请输入不超过 160 个字符的单行关键词。', true)
+        }
+        return browse($, surface, { query: text.trim(), page: 0 })
+      }
+    })
+    const content = [head, column([controls, search])]
+    if (state.notice) content.push(Text({ color: state.error ? 'warning' : 'success', children: [state.notice] }))
+    if (state.ready && !state.engine) content.push(muted('Wallpaper Engine 未运行，请先启动。'))
+    if (state.paused) content.push(muted('暂停期间只保存选择。准备好后，点“恢复全部”。'))
+    if (desktopClient && state.ready && !canBase) {
+      content.push(row([
+        muted('壁纸打底需先在 LumaPane 桌面版允许，授权后点“刷新”。'),
+        button('open', '打开桌面版', () => run($, surface, { action: 'open', target: 'claude' }))
+      ]))
+    }
+
+    if (state.items.length) {
+      const cards = []
+      const count = width >= 64 ? 3 : tight ? 1 : 2
+      const columns = Math.max(10, Math.min(34, Math.floor((width - 2) / count) - 3))
+      state.items.forEach((item, index) => {
+        const picked = state.selected === item.id
+        const current = state.enabled && state.active === item.id
+        const mark = (picked ? '● ' : '') + (item.favorite ? '★ ' : '')
+        const label = mark + shorten(item.title, Math.max(6, Math.floor((desktop ? columns : width - 16) / 2)))
+        const meta = [item.category, current ? '已选择' : '', item.desktop ? '桌面' : '', item.canPlay ? '' : '不可用'].filter(Boolean).join(' · ')
+        const pick = () => {
+          if (state.selected !== item.id || current) state.base = state.savedBase
+          if (!state.base.baseMode || !completeRegions(state.base)) state.baseArea = 'panelOpacity'
+          state.selected = item.id
+          state.preview = null
+          state.draft = null
+          state.panelDraft = null
+          if (current) {
+            state.strength = state.savedOpacity
+            state.lightBoost = state.savedBoost
+            state.fit = state.savedFit
+            state.focusOnly = state.savedFocusOnly
+          }
+          report($, '')
+        }
+        const key = 'pick-' + (index + 1)
+        if (!desktop) {
+          cards.push(button(key, label + (tight ? '' : '  ·  ' + meta), pick,
+            { plain: true, hotkey: String(index + 1), dimColor: !item.canPlay }))
+        } else {
+          const photo = item.png ? Image({
+            columns, rows: Math.round(columns * 0.29), alt: item.title, source: { png: item.png }
+          }) : Box({ height: Math.round(columns * 0.29), alignItems: 'center', justifyContent: 'center', children: [muted('暂无封面')] })
+          const card = Box({
+            width: columns, flexDirection: 'column',
+            children: [photo, picked ? accent(label) : Text({ children: [label], weight: 'medium' }), muted(meta)]
+          })
+          cards.push(button(key, item.title, pick, { plain: true, children: [card] }))
+        }
+      })
+      content.push(desktop ? Box({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1, children: cards }) : column(cards))
+    } else if (!state.error) {
+      content.push(muted(state.query || state.kind !== 'all' ? '没有匹配的壁纸。' : '尚未找到本机壁纸，请检查 Wallpaper Engine 壁纸库。'))
+    }
+    const nav = []
+    if (state.page > 0) nav.push(button('prev', '上一页', () => browse($, surface, { page: state.page - 1 }), { plain: true }))
+    if (state.items.length) nav.push(muted((state.page + 1) + ' / ' + state.pages + '  ·  ' + state.total + ' 张'))
+    if (state.page + 1 < state.pages) nav.push(button('next', '下一页', () => browse($, surface, { page: state.page + 1 }), { plain: true }))
+    if (state.query || state.kind !== 'all') nav.push(button('reset', '清空筛选', () => browse($, surface, { query: '', kind: 'all', page: 0 }), { plain: true }))
+    if (nav.length) content.push(row(nav))
+
+    const selected = state.items.find(item => item.id === state.selected)
+    if (desktopClient && (glow.art || selected)) {
+      const glowButton = (key, label, action) => Button({
+        key, label, onPress: press => editGlow($, press.surface, action, selected)
+      })
+      const section = [accent(GLOW_LABEL)]
+      if (glow.owner === 'other') {
+        section.push(muted('已有其他主题，请先在原插件中停用。'))
+      } else if (glow.art) {
+        if (glow.owner === 'ours') {
+          const controls = Object.keys(GLOW_AREAS).map(area => Select({
+            key: 'glow-' + area, label: GLOW_AREAS[area], options: options(glowValues(area)), value: glow.levels[area],
+            onSelect: (value, event) => editGlow($, event.surface, 'adjust', selected, area, value)
+          }))
+          section.push(row([muted('分区不透明度'), glowButton('glow-stop', '停用柔光', 'stop')]))
+          section.push(width < 52 ? column(controls) : row(controls))
+          section.push(muted('仅本会话使用封面配色。要应用动态壁纸，请先停用柔光。'))
+        } else {
+          section.push(muted('等待 Code 显示背景。未确认主题归属时不会清除主题，结束会话即可停用。'))
+        }
+      } else if (state.enabled) {
+        section.push(muted('请先清除 Claude 窗口背景，再启用柔光。'))
+      } else if (state.preview) {
+        const { Svg } = $.ui.resolve(e)
+        section.push(Svg({ source: state.preview.source, alt: GLOW_LABEL, width: tight ? 148 : 208, height: tight ? 88 : 124 }))
+        section.push(muted('仅为封面配色。确认将替换本会话的原主题（含样式和声音），停用后无法自动还原。'))
+        section.push(row([
+          glowButton('glow-confirm', '确认替换主题', 'confirm'),
+          button('glow-cancel', '取消', () => { state.preview = null; report($, '') })
+        ]))
+      } else if (selected.hasCover) {
+        section.push(row([glowButton('glow-sample', '从封面取色', 'sample'), muted('仅生成配色，不显示原图或动画。')]))
+      } else {
+        section.push(muted('此项目没有可用封面。'))
+      }
+      content.push(column(section))
+    }
+    if (selected && !(desktopClient && (glow.art || state.preview))) {
+      content.push(row([title(shorten(selected.title, 32)), button('favorite', selected.favorite ? '取消收藏' : '收藏',
+        () => run($, surface, { action: 'favorite', target: state.target, id: selected.id }), { plain: true })]))
+      const active = state.enabled && selected.id === state.active
+      const adjustable = selected.canPlay || active
+      const change = patch => { Object.assign(state, patch); report($, '') }
+      const invalidOpacity = () => report($, '壁纸不透明度需为 0 至 85 的整数。', true)
+      const regions = canBase && inBase && state.baseRegions && completeRegions(state.savedBase) && completeRegions(state.base)
+      const area = regions ? state.baseArea : 'panelOpacity'
+      const panelLabel = state.baseRegions ? BASE_AREAS[area] + '不透明度' : '界面底色不透明度'
+      const invalidPanel = () => report($, panelLabel + '需为 0 至 100 的整数。', true)
+      if (adjustable && readOnlyBase) content.push(muted('Claude 桌面已启用壁纸打底。请在桌面端切换模式或调节底色。'))
+      if (adjustable && canBase) {
+        const editBase = patch => {
+          if (state.busy || !state.baseAllowed || state.target !== 'claude' || state.selected !== selected.id) return
+          if (area !== state.baseArea || (area !== 'panelOpacity' && !completeRegions(state.savedBase))) return
+          const base = { ...state.base, ...patch }
+          if (base.baseMode && state.panelDraft !== null && patch.darkBase !== undefined) {
+            if (!validPanel(state.panelDraft)) return invalidPanel()
+            base[area] = Number(state.panelDraft)
+          }
+          state.draft = null
+          state.panelDraft = null
+          if (state.enabled && selected.id === state.active) {
+            return run($, surface, { action: 'base', target: 'claude', id: selected.id, ...baseRequest(state, base) })
+          }
+          if (!base.baseMode) state.baseArea = 'panelOpacity'
+          change({ base })
+        }
+        const baseControls = [
+          row([button('baseMode', '壁纸打底 · ' + (inBase ? '开' : '关'), () => editBase({ baseMode: !inBase }))]),
+          muted('仅在本机用显卡处理窗口底色，不保存或上传画面。系统可能显示捕获边框。')
+        ]
+        if (inBase) {
+          if (regions) {
+            const chooseArea = async selectedArea => {
+              if (state.selected !== selected.id || area !== state.baseArea) return
+              // Switching controls while typing must neither drop an edit nor
+              // commit the old value to a different region.
+              if (state.panelDraft !== null) {
+                if (!validPanel(state.panelDraft)) return invalidPanel()
+                if (Number(state.panelDraft) !== state.base[area]) {
+                  await editBase({ [area]: Number(state.panelDraft) })
+                  if (state.error) return
+                }
+              }
+              if (state.selected === selected.id && state.base.baseMode && completeRegions(state.base)) {
+                change({ baseArea: selectedArea, panelDraft: null })
+              }
+            }
+            const levels = Object.keys(BASE_AREAS).map(key =>
+              (key === area ? accent : muted)(BASE_AREAS[key] + ' ' + state.base[key] + '%'))
+            baseControls.push(row(levels), select('baseArea', '调节区域', BASE_AREAS, chooseArea))
+          }
+          const panel = Input({
+            key: area, label: panelLabel + ' (%)',
+            value: state.panelDraft ?? String(state.base[area]), submitLabel: active ? '更新' : '预调',
+            onInput: text => {
+              if (!state.busy && state.selected === selected.id && area === state.baseArea) state.panelDraft = text.slice(0, 4)
+            },
+            onSubmit: text => {
+              if (state.busy) return
+              if (!validPanel(text)) return invalidPanel()
+              return editBase({ [area]: Number(text) })
+            }
+          })
+          const option = (value, label) => button('panel-' + value, label, () => editBase({ [area]: value }),
+            { plain: true, dimColor: state.base[area] !== value })
+          const choices = [option(0, state.baseRegions ? '0% ' + BASE_AREAS[area] + '透出' : '0% 纯壁纸'), option(20, '20%'),
+            option(45, '45%'), option(100, state.baseRegions ? '100% ' + BASE_AREAS[area] + '原色' : '100% 原界面')]
+          baseControls.push(panel, width < 48
+            ? column([row(choices.slice(0, 2)), row(choices.slice(2))]) : row(choices))
+          if (state.baseRegions) {
+            baseControls.push(row([
+              muted(regions ? '区域边界请在桌面版调整。' : '其他区域请在 LumaPane 桌面版调节。'),
+              button('open-regions', '打开桌面版', () => run($, surface, { action: 'open', target: 'claude' }))
+            ]))
+          }
+          baseControls.push(row([
+            button('darkBase', '深色客户端 · ' + (state.base.darkBase ? '开' : '关'),
+              () => editBase({ darkBase: !state.base.darkBase })),
+            muted('Claude 使用深色主题时打开。')
+          ]))
+        }
+        content.push(column(baseControls))
+      }
+      if (adjustable && !inBase) {
+        const commit = text => {
+          if (state.busy) return
+          if (!validOpacity(text)) return invalidOpacity()
+          const strength = Number(text)
+          state.draft = null
+          // An opacity edit never replaces a project, grants Web consent or resumes playback.
+          if (state.enabled && state.selected === selected.id && state.active === selected.id) {
+            return run($, surface, { action: 'opacity', target: state.target, id: selected.id, strength })
+          }
+          change({ strength })
+        }
+        const adjust = amount => {
+          const value = validOpacity(state.draft) ? Number(state.draft) : state.strength
+          return commit(Math.min(85, Math.max(0, value + amount)))
+        }
+        const strength = Input({
+          key: 'strength', label: '壁纸不透明度 (%)', value: state.draft ?? String(state.strength),
+          submitLabel: active ? '更新' : '预调',
+          onInput: text => { if (!state.busy) state.draft = text.slice(0, 3) },
+          onSubmit: commit
+        })
+        const preset = (label, value) => button('opacity-' + value, label + ' ' + value + '%',
+          () => commit(value), { plain: true, dimColor: state.strength !== value })
+        const presets = [preset('轻柔', 10), preset('标准', 18), preset('醒目', 36), preset('浓郁', 52)]
+        content.push(column([
+          row([strength, button('less', '− 2', () => adjust(-2)), button('more', '+ 2', () => adjust(2))]),
+          width < 48 ? column([row(presets.slice(0, 2)), row(presets.slice(2))]) : row(presets)
+        ]))
+        if (state.strength === 0) content.push(muted(active ? '壁纸已隐藏，渲染资源已释放。' : '设为 0% 后将隐藏壁纸并释放渲染资源。'))
+        if (state.strength > 40) content.push(muted('不透明度超过 40%，窗口中的小字可能变淡。'))
+        const toggleLighting = () => {
+          if (state.selected !== selected.id) return
+          const live = state.enabled && state.active === selected.id
+          const lightBoost = !(state.queuedBoost ?? state.lightBoost)
+          if (state.busy === 'opacity' && live) {
+            state.queuedBoost = lightBoost
+            return redraw($)
+          }
+          if (state.busy) return
+          if (live) return run($, surface, { action: 'lighting', target: state.target, id: selected.id, lightBoost })
+          change({ lightBoost })
+        }
+        const lighting = state.queuedBoost !== null ? '等待更新' : state.lightBoost ? '开' : '关'
+        content.push(column([
+          row([Button({ key: 'lighting', label: '浅色增强 · ' + lighting, onPress: toggleLighting })]),
+          muted('适合白色界面，帮助保持深色文字清晰。可能增加 GPU 占用，不支持时回到普通叠加。')
+        ]))
+      }
+      if (adjustable && !active) content.push(muted('当前为预调值，确认应用后生效。'))
+      if (selected.canPlay) {
+        const apply = () => {
+          if (state.selected !== selected.id || (canBase && area !== state.baseArea)) return
+          // Desktop users can click Apply while the active field still has focus.
+          if (canBase && inBase && state.panelDraft !== null) {
+            if (!validPanel(state.panelDraft)) return invalidPanel()
+            state.base = { ...state.base, [area]: Number(state.panelDraft) }
+            state.panelDraft = null
+          } else if (!inBase && state.draft !== null) {
+            if (!validOpacity(state.draft)) return invalidOpacity()
+            state.strength = Number(state.draft)
+            state.draft = null
+          }
+          return run($, surface, {
+            action: 'apply', target: state.target, id: selected.id,
+            fit: state.fit, still: false, focusOnly: state.focusOnly,
+            ...(readOnlyBase ? {} : { strength: state.strength, lightBoost: state.lightBoost }),
+            ...(canBase ? baseRequest(state, state.base) : {})
+          })
+        }
+        content.push(column([
+          row([select('fit', '布局', FITS, fit => change({ fit })),
+            button('focus', state.focusOnly ? '仅聚焦时显示' : '始终显示', () => change({ focusOnly: !state.focusOnly }), { plain: true })]),
+          row([button('apply', state.paused ? '保存选择' : '应用动态壁纸', apply, { variant: 'primary' })])
+        ]))
+        if (selected.web) content.push(muted('网页壁纸可能执行脚本。请核对本机提示，确认后刷新状态。'))
+        if (state.target === 'terminal') content.push(muted('首次绑定请按提示在 10 秒内切到目标终端。已绑定时沿用原窗口。'))
+      } else {
+        content.push(muted(selected.reason))
+      }
+    } else if (!selected && state.items.length) {
+      content.push(muted(desktop ? '选择壁纸后调整不透明度和布局。' : '按数字键选择壁纸，再调整不透明度和布局。'))
+    }
+
+    if (state.ready) {
+      const action = state.paused ? 'resume' : 'pause'
+      const footer = [button(action, state.paused ? '恢复全部' : '暂停全部', () => run($, surface, { action, target: state.target }), { plain: true })]
+      if (state.enabled) footer.push(button('clear', '清除当前窗口背景', () => run($, surface, { action: 'clear', target: state.target }), { plain: true }))
+      content.push(row(footer))
+    }
+    return Box({ flexDirection: 'column', paddingX: tight ? 0 : 1, rowGap: desktop ? 1 : 0, children: content })
+  })
+}

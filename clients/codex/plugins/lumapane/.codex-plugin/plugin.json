@@ -1,0 +1,18 @@
+{
+  "name": "lumapane",
+  "version": "0.2.0",
+  "description": "Open the local LumaPane wallpaper picker with open_lumapane only when explicitly requested.",
+  "author": {
+    "name": "LumaPane contributors"
+  },
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "LumaPane",
+    "category": "Productivity",
+    "brandColor": "#3159DA",
+    "shortDescription": "在 Codex 中打开 Wallpaper Engine 壁纸面板",
+    "defaultPrompt": [
+      "请调用 open_lumapane 打开本机壁纸面板。"
+    ]
+  }
+}

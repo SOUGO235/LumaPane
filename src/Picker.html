@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>LumaPane · 壁纸</title>
+<style>
+@font-face {
+  font-family:"Google Sans";font-style:normal;font-weight:400 700;font-display:swap;
+  src:url("data:font/woff2;base64,__LUMAPANE_GOOGLE_SANS__") format("woff2")
+}
+:root {
+  color-scheme:light dark; --bg:light-dark(#fafaf9,#1a1b1e); --surface:light-dark(white,#222327);
+  --soft:light-dark(#f0f1f4,#313237); --ink:light-dark(#181a21,#f7f7f8); --quiet:light-dark(#656b77,#afb2ba);
+  --line:light-dark(#e4e6ea,#393b43); --blue:light-dark(#3255d4,#9cafff); --tint:light-dark(#e9eeff,#283353);
+  --green:light-dark(#0b8d60,#70dcac); --warn:light-dark(#885206,#ffca77);
+  font:13px/1.5 "Google Sans","Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  background:var(--bg);color:var(--ink);font-synthesis:weight
+}
+:root[data-theme="dark"] {color-scheme:dark}
+:root[data-theme="light"] {color-scheme:light}
+* {box-sizing:border-box;min-width:0}
+body {margin:0}
+main {max-width:1170px;padding:clamp(13px,3.5vw,32px);margin:auto}
+h1,h2,p {margin:0}
+h1 {font-size:18px;font-weight:650;letter-spacing:-.4px}
+h2 {font-size:17px;font-weight:650}
+button,input,select {font:inherit;color:inherit}
+button,select {border:0;border-radius:9px;background:transparent;cursor:pointer;padding:8px 11px;line-height:1.4}
+button:hover:not(:disabled),select:hover {background-color:var(--soft)}
+:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+button:disabled {cursor:default;opacity:.42}
+button.solid,button.solid:hover:not(:disabled) {background:var(--ink);color:var(--surface);font-weight:600;padding:11px 15px}
+button.solid:hover:not(:disabled) {opacity:.86}
+button.solid:active {transform:translateY(1px)}
+button.ghost {border:1px solid var(--line);background-color:var(--surface)}
+[hidden] {display:none!important}
+svg {width:17px;height:17px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.row {display:flex;align-items:center;gap:9px}
+.spread {justify-content:space-between}
+.sub {font-size:12px;color:var(--quiet)}
+.ellipsis {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon {width:33px;height:33px;display:inline-grid;place-items:center;padding:0;flex:none}
+.brand {padding:5px;background:white;border:1px solid var(--line);border-radius:10px;width:36px;height:36px;display:grid;place-items:center;flex:none}
+.brand img {width:24px;height:24px;object-fit:contain}
+#status {display:flex;align-items:center;gap:6px}
+#status::before {content:"";display:block;width:6px;height:6px;background:var(--quiet);border-radius:100%}
+#status.online::before {background:var(--green)}
+#status.warn::before {background:#e7a236}
+#notice {position:sticky;top:8px;z-index:8;margin:12px 0 0;padding:10px 12px;background:var(--tint);color:var(--blue);border-radius:10px;overflow-wrap:anywhere}
+#notice.error {color:var(--warn);background:var(--surface);border:1px solid var(--line)}
+#entry {text-align:center;padding:32px 17px 24px;background:var(--surface);border:1px solid var(--line);border-radius:17px;margin:20px auto 0;max-width:540px}
+#entry svg {width:34px;height:34px;margin:0 auto 14px;stroke-width:1.35;color:var(--blue)}
+#entry p {max-width:330px;margin:7px auto 18px;line-height:1.75}
+#entry button {min-width:min(215px,100%)}
+#wall {display:grid;gap:24px;margin-top:21px}
+.head {margin-bottom:13px;gap:6px}
+#total {padding:2px 8px;font-weight:500;border-radius:9px;background:var(--soft);font-variant-numeric:tabular-nums}
+#refresh {margin-left:auto}
+#searchbox {border-radius:11px;background:var(--surface);border:1px solid var(--line);height:39px;padding:0 11px;color:var(--quiet)}
+#searchbox:focus-within {border-color:var(--blue)}
+#search {background:transparent;border:none;width:100%;outline:none;height:36px;color:var(--ink)}
+#search::placeholder {color:var(--quiet)}
+#filters {gap:4px;flex-wrap:wrap;margin:12px 0 13px}
+#filters button {font-size:12px;color:var(--quiet);padding:6px 9px;border-radius:18px}
+#filters [aria-pressed="true"] {background:var(--ink);color:var(--surface)}
+#cards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+#cards[aria-busy="true"] {opacity:.6}
+.card {position:relative}
+.tile {display:block;width:100%;padding:0;text-align:left}
+button.tile:hover:not(:disabled) {background:none}
+.picture {display:grid;place-items:center;aspect-ratio:16/10;width:100%;border-radius:11px;background:var(--soft);overflow:hidden}
+.picture img,#preview img {width:100%;height:100%;object-fit:cover;display:block;min-height:0}
+.tile:hover .picture {filter:brightness(1.06)}
+.tile[aria-pressed="true"] .picture {outline:2px solid var(--blue);outline-offset:2px}
+.title {display:block;padding:7px 1px 0;font-weight:550;font-size:12px}
+.title,#chosen {font-family:"Noto Sans SC","Google Sans","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+.tile[aria-pressed="true"] .title {color:var(--blue)}
+button.heart {position:absolute;right:6px;top:6px;width:25px;height:25px;background:#12141c88;color:#fff;border-radius:100%}
+button.heart:hover:not(:disabled) {background:#12141ccc}
+.heart svg {width:14px;height:14px}
+.heart[aria-pressed="true"] svg {fill:#ff8ea8;color:#ff8ea8}
+.badge {position:absolute;left:6px;top:7px;background:#131724b8;border-radius:6px;color:#fff;font-size:10px;padding:2px 6px;pointer-events:none}
+#empty {text-align:center;padding:20px 0}
+#pager {margin-top:13px;justify-content:center}
+#pageno {min-width:56px;text-align:center;font-variant-numeric:tabular-nums}
+#inspector {border:1px solid var(--line);background:var(--surface);border-radius:16px;padding:17px;align-self:start;container-type:inline-size}
+#preview {position:relative;background:var(--bg);border-radius:11px;aspect-ratio:16/9;overflow:hidden;display:grid;place-items:center;margin-bottom:14px}
+#preview-art {position:absolute;inset:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
+#preview.boost {background:#fff}
+#preview.boost img {filter:saturate(1.6) contrast(1.08)}
+#preview.boost:not(.zero)::after {content:"白底模拟预览";position:absolute;left:8px;bottom:8px;padding:2px 6px;
+  color:#25272c;background:#ffffffd9;border-radius:5px;font-size:11px}
+#preview.zero::after {content:"0% · 隐藏并休眠";position:absolute;inset:0;background:var(--bg);display:grid;place-items:center;color:var(--quiet)}
+/* Only the selected cover is blurred. The sample controls are independent
+   foreground layers, never a capture of the host or an interactive form. */
+#preview:is(.base,.surface) {--glass:255 255 255;--edge:16 25 42;background:#fff;color:#1c2330;isolation:isolate}
+#preview:is(.base,.surface).dark {--glass:28 29 32;--edge:240 245 255;background:#1c1d20;color:#f7f8fb}
+#preview.base #preview-art img {filter:blur(3px);transform:scale(1.06)}
+.prism {display:none;pointer-events:none;user-select:none}
+#preview:is(.base,.surface) .prism {position:absolute;inset:0;display:grid;grid-template-columns:30px minmax(0,1fr);
+  grid-template-rows:auto 1fr auto;gap:4px 8px;padding:8px;
+  background:linear-gradient(135deg,rgb(var(--glass)/.17),rgb(var(--glass)/.04) 62%,rgb(var(--glass)/.12));
+  box-shadow:inset 0 0 0 1px rgb(var(--edge)/.08);border-radius:inherit;font-size:11px}
+.prism svg {width:14px;height:14px;flex:none;stroke-width:1.9}
+.prism-rail,.prism-composer {display:flex;align-items:center;border:1px solid rgb(var(--edge)/.12);
+  box-shadow:inset 0 1px 0 #ffffff24,0 2px 7px #11182b10}
+.prism-rail {grid-row:1/-1;flex-direction:column;justify-content:space-between;border-radius:8px;
+  padding:9px 0;background:rgb(var(--glass)/.51)}
+.prism-caption {justify-self:start;align-self:start;font-weight:600;border-radius:6px;
+  padding:3px 7px;background:rgb(var(--glass)/.64)}
+.prism-composer {grid-column:2;grid-row:3;height:31px;gap:7px;padding:0 5px 0 8px;
+  border-radius:10px;background:rgb(var(--glass)/.79)}
+.prism-send {margin-left:auto;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;
+  background:rgb(var(--edge));color:rgb(var(--glass))}
+.prism-send svg {width:12px;height:12px;stroke-width:2.3}
+#preview.surface #preview-art img {filter:blur(var(--blur));transform:scale(var(--zoom))}
+#preview.surface .prism {background:rgb(var(--glass)/var(--shade))}
+#preview.surface .prism::before {content:"";grid-column:2;grid-row:2;border-radius:7px;
+  background:rgb(var(--glass)/var(--area))}
+#preview.surface .prism-rail {grid-column:1;background:rgb(var(--glass)/var(--sidebar))}
+#preview.surface .prism-caption {grid-column:2;grid-row:1;justify-self:stretch;display:flex;justify-content:space-between;
+  background:rgb(var(--glass)/var(--topbar))}
+#preview.surface .prism-caption::after {content:"•••";letter-spacing:1px}
+.prism-bubble,.prism-tools {display:none}
+#preview.surface .prism-bubble {display:block;grid-column:2;grid-row:2;place-self:center end;position:relative;
+  padding:2px 9px;margin-right:4px;border-radius:9px 9px 3px 9px;background:rgb(var(--glass)/var(--bubble))}
+#preview.surface .prism-composer {background:rgb(var(--glass)/var(--composer))}
+/* A separate schematic for GPU regions. The panel receives opacities only,
+   never window sizes, region boundaries or a client image. */
+#preview.base.regions .prism {background:none;grid-template-columns:clamp(32px,24%,72px) minmax(0,1fr);
+  grid-template-rows:26px 1fr 34px;gap:0;padding:0}
+#preview.base.regions .prism::before {content:"";grid-column:2;grid-row:2;background:rgb(var(--glass)/var(--panelOpacity))}
+#preview.base.regions .prism>span {border:none;box-shadow:none;border-radius:0}
+#preview.base.regions .prism-rail {grid-column:1;background:rgb(var(--glass)/var(--regionSide))}
+#preview.base.regions .prism-caption {grid-area:1/2;place-self:stretch;display:flex;align-items:center;
+  background:rgb(var(--glass)/var(--regionTop))}
+#preview.base.regions .prism-composer {height:auto;background:rgb(var(--glass)/var(--regionBottom))}
+#preview.surface .prism-tools {display:flex;grid-column:3;grid-row:1/-1;flex-direction:column;align-items:center;
+  width:42px;padding:9px 4px;gap:5px;border-radius:8px;background:rgb(var(--glass)/var(--toolsOpacity));
+  border:1px solid rgb(var(--edge)/.12)}
+.prism-tools::after {content:"";width:70%;height:2px;margin-top:3px;border-radius:2px;
+  background:currentColor;box-shadow:0 6px currentColor,0 12px currentColor;opacity:.35}
+@container(max-width:220px) {
+  #preview:is(.base,.surface) .prism {padding:6px;column-gap:6px;grid-template-columns:25px minmax(0,1fr)}
+  .prism-rail {padding:6px 0}
+  .prism-composer {gap:4px;padding-left:5px}
+  #preview.surface .prism-tools {width:32px;padding:7px 2px}
+}
+@container(max-width:180px) {
+  #preview.surface .prism:has(.prism-tools:not([hidden])) .prism-caption::after,
+  #preview.surface .prism:has(.prism-tools:not([hidden])) .prism-composer>svg {display:none}
+}
+#chosen {font-size:15px;font-weight:600}
+#details {margin-top:3px}
+#details.warn,#hint.warn {color:var(--warn)}
+.rule {border:none;height:1px;background:var(--line);margin:16px 0}
+#value,#panel-value {font-weight:600;color:var(--blue);font-variant-numeric:tabular-nums}
+input[type="range"] {width:100%;accent-color:var(--blue);cursor:pointer;margin:9px 0 12px;height:18px}
+.presets {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+@container (min-width:280px) {.presets {grid-template-columns:repeat(4,minmax(0,1fr))}}
+.presets button {font-size:12px;padding:5px 0;border:1px solid var(--line)}
+.presets [aria-pressed="true"] {border-color:var(--blue);color:var(--blue);background:var(--tint)}
+#opacity-state,#base-state {margin:6px 0 12px}
+#base-settings {margin:-6px 0 13px}
+#base-access {flex-wrap:wrap;gap:3px 8px;margin-top:4px}
+#base-open {color:var(--blue);font-weight:600;padding:3px 0}
+#base-controls {margin-bottom:8px}
+#base-regions {margin:7px 0 2px}
+#region-sliders {display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;align-items:center;
+  gap:7px 8px;margin:12px 0 6px;font-size:12px}
+#region-sliders input {display:block;min-width:0;margin:0}
+#region-sliders output {color:var(--blue);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+#base-controls .presets {grid-template-columns:repeat(4,minmax(0,1fr))}
+#base-range {margin:0 0 6px}
+#surface-controls,#surface-tip {margin-bottom:13px}
+#surface-controls h3 {font-size:14px;font-weight:650;margin:0}
+#surface-head {margin-bottom:4px}
+#surface-reset {padding:4px 6px;color:var(--blue);font-size:12px;white-space:nowrap}
+#surface-controls label {font-size:12px}
+#surface-controls output {color:var(--blue);font-weight:600;font-variant-numeric:tabular-nums}
+#surface-sliders {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 16px;margin-bottom:9px}
+#surface-sliders label {gap:3px}
+#surface-sliders input {display:block;margin:1px 0 0}
+@container(max-width:240px) {
+  #tools-control .suffix {display:none}
+}
+@container(max-width:220px) {
+  #surface-sliders {column-gap:10px}
+  #surface-sliders .suffix {display:none}
+}
+@container(max-width:175px) {
+  #surface-sliders {grid-template-columns:minmax(0,1fr)}
+}
+#fps {padding:5px 8px;background:var(--soft);font-size:12px;font-variant-numeric:tabular-nums}
+#surface-state {margin-top:5px}
+.fits {padding:3px;display:flex;background:var(--soft);border-radius:10px;margin-bottom:15px}
+.fits button {flex:1;color:var(--quiet);font-size:12px;padding:6px 0;border-radius:8px}
+.fits [aria-pressed="true"],.fits [aria-pressed="true"]:hover:not(:disabled) {background:var(--surface);color:var(--ink);box-shadow:0 1px 2px #0001}
+.toggle {padding:6px 0;cursor:pointer}
+.toggle input {appearance:none;display:inline-block;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line);margin:0;width:34px;height:20px;padding:3px;border-radius:10px;cursor:inherit;flex:none}
+.toggle input::before {content:"";display:block;background:white;box-shadow:0 1px 4px #0003;width:14px;height:14px;border-radius:100%}
+.toggle input:checked {background:var(--blue)}
+.toggle input:checked::before {transform:translateX(14px)}
+.toggle input:disabled {opacity:.55}
+#lighting-info {margin-bottom:6px}
+#lighting-state {color:var(--blue);margin-bottom:5px}
+#apply {display:block;width:100%;margin-top:15px}
+#reset {margin:4px auto -7px;display:block}
+#hint {margin-top:7px}
+footer {margin-top:13px;padding-top:11px;border-top:1px solid var(--line);flex-wrap:wrap}
+footer button {font-size:12px;color:var(--quiet)}
+#font-license {margin-top:7px;color:var(--quiet);font-size:12px}
+#font-license summary {cursor:pointer;width:fit-content;padding:4px 7px}
+#font-license pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;margin:5px 0 0;
+  max-height:18rem;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:9px;color:var(--ink)}
+#mode {padding:5px 7px;background:var(--soft);font-size:12px;max-width:48%}
+@media(min-width:430px) {#cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:760px) {#wall{grid-template-columns:minmax(0,1fr) clamp(265px,30%,318px)}#inspector{position:sticky;top:12px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px}.title{font-size:13px}}
+@media(min-width:760px) and (max-height:810px) {
+  #preview.surface,#preview.base.regions {aspect-ratio:auto;height:108px;margin-bottom:8px}
+  #inspector:has(#surface-controls:not([hidden]),#region-sliders:not([hidden])) .rule {margin:9px 0}
+}
+@media(min-width:900px) {#cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:759px) {#preview{aspect-ratio:auto;height:clamp(68px,24vw,112px);margin-bottom:10px}#wall{gap:14px}#inspector{padding:13px}.rule{margin:11px 0}.toggle{padding:5px 0}#apply{margin-top:10px}.fits{margin-bottom:8px}#pager{margin-top:5px}}
+@media(max-width:759px) {#preview:is(.base,.surface){height:clamp(106px,32vw,148px)}}
+@media(max-width:330px) {#searchbox{padding:0 8px}#filters button{padding:5px 7px}#filters{gap:2px}#pause{padding:7px;font-size:12px}#entry{padding:20px 9px}.row{gap:6px}}
+</style>
+</head>
+<body>
+<main>
+  <header class="row spread">
+    <div class="row">
+      <span id="brand" class="brand" hidden><img id="logo" alt=""></span>
+      <div><h1 id="name">LumaPane</h1><div id="status" class="sub" role="status">正在连接本机</div></div>
+    </div>
+    <button id="pause" class="ghost" disabled>暂停全部</button>
+  </header>
+  <div id="notice" aria-live="polite" hidden></div>
+  <p id="page-wait" class="sub warn" role="status" hidden>正在等待页面分层。可以先保存壁纸，再到桌面版 __LUMAPANE_LABEL__ 页选择「分层启动」或「改用兼容模式」，然后刷新面板。</p>
+  <section id="entry">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="m3 15 5-5 5 5 3-3 5 4M8 21h8"/><circle cx="16" cy="8" r="1"/></svg>
+    <h2>Wallpaper Engine</h2>
+    <p class="sub" id="welcome">打开后，此面板将显示本机壁纸的名称和封面。</p>
+    <button id="browse" class="solid" disabled>浏览本机壁纸</button>
+  </section>
+  <div id="wall" hidden>
+    <section>
+      <div class="row head">
+        <h2>壁纸库</h2><span id="total" class="sub"></span>
+        <button id="refresh" class="icon" title="刷新壁纸库" aria-label="刷新壁纸库">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+        </button>
+        <button id="hide" title="收起封面" class="sub">收起</button>
+      </div>
+      <label class="row" id="searchbox">
+        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" placeholder="搜索名称或创意工坊 ID" aria-label="搜索壁纸" maxlength="160" autocomplete="off" spellcheck="false">
+      </label>
+      <nav class="row" id="filters" aria-label="壁纸分类"></nav>
+      <div id="cards" aria-label="本机壁纸"></div>
+      <div class="sub" id="empty" hidden>没有匹配的壁纸</div>
+      <div id="pager" class="row">
+        <button class="icon" id="prev" aria-label="上一页"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+        <span class="sub" id="pageno"></span>
+        <button class="icon" id="next" aria-label="下一页"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+      </div>
+    </section>
+    <section id="inspector" hidden>
+      <div id="preview" role="img" aria-label="所选壁纸的封面预览">
+        <div id="preview-art"></div>
+        <div class="prism" aria-hidden="true">
+          <span class="prism-rail">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M8 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2M9 15l1-4 9-9 3 3-9 9-4 1Z"/></svg>
+            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          </span>
+          <span class="prism-caption">封面模拟预览</span>
+          <span class="prism-bubble" id="prism-bubble">消息示例</span>
+          <span class="prism-tools" id="prism-tools">
+            <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M15 4v16M6 9h5M6 13h3"/></svg>
+            工具
+          </span>
+          <span class="prism-composer">
+            <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>
+            输入消息
+            <span class="prism-send"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></span>
+          </span>
+        </div>
+      </div>
+      <h2 id="chosen" class="ellipsis"></h2>
+      <p class="sub" id="details"></p>
+      <hr class="rule">
+      <div id="surface-controls" hidden>
+        <div class="row spread" id="surface-head">
+          <h3>__LUMAPANE_LABEL__ 真分层</h3>
+          <button id="surface-reset" aria-label="重置分层设置和帧率上限" title="恢复默认分层设置和 30 fps 帧率上限">重置</button>
+        </div>
+        <div id="surface-sliders">
+          <div>
+            <label class="row spread" for="shade">壁纸遮罩<output id="shade-value" for="shade">28%</output></label>
+            <input type="range" id="shade" min="0" max="100" step="1" value="28">
+          </div>
+          <div>
+            <label class="row spread" for="blur">壁纸柔化<output id="blur-value" for="blur">3 px</output></label>
+            <input type="range" id="blur" min="0" max="16" step="1" value="3">
+          </div>
+          <div>
+            <label class="row spread" for="area" title="会话区底色"><span>会话区<span class="suffix">底色</span></span><output id="area-value" for="area">18%</output></label>
+            <input type="range" id="area" min="0" max="100" step="1" value="18">
+          </div>
+          <div>
+            <label class="row spread" for="sidebar">侧栏底色<output id="sidebar-value" for="sidebar">56%</output></label>
+            <input type="range" id="sidebar" min="0" max="100" step="1" value="56">
+          </div>
+          <div>
+            <label class="row spread" for="topbar" title="顶部栏底色"><span>顶部栏<span class="suffix">底色</span></span><output id="topbar-value" for="topbar">38%</output></label>
+            <input type="range" id="topbar" min="0" max="100" step="1" value="38">
+          </div>
+          <div>
+            <label class="row spread" for="composer" title="输入框底色"><span>输入框<span class="suffix">底色</span></span><output id="composer-value" for="composer">54%</output></label>
+            <input type="range" id="composer" min="0" max="100" step="1" value="54">
+          </div>
+          <div id="bubble-control">
+            <label class="row spread" for="bubble" title="用户消息气泡底色">用户气泡<output id="bubble-value" for="bubble">54%</output></label>
+            <input type="range" id="bubble" min="0" max="100" step="1" value="54">
+          </div>
+          <div id="tools-control">
+            <label class="row spread" for="toolsOpacity" title="工具面板底色"><span>工具面板<span class="suffix">底色</span></span><output id="toolsOpacity-value" for="toolsOpacity">56%</output></label>
+            <input type="range" id="toolsOpacity" min="0" max="100" step="1" value="56">
+          </div>
+        </div>
+        <div class="row spread">
+          <label for="fps">帧率上限</label>
+          <select id="fps" title="动态壁纸的实际帧率取决于内容和设备性能">
+            <option value="15">15 fps</option>
+            <option value="24">24 fps</option>
+            <option value="30" selected>30 fps</option>
+            <option value="45">45 fps</option>
+            <option value="60">60 fps</option>
+          </select>
+        </div>
+        <p class="sub" id="surface-state" role="status"></p>
+      </div>
+      <p class="sub" id="surface-tip" hidden>如需分别调节会话区和侧栏，请在桌面版 __LUMAPANE_LABEL__ 页选择「分层启动」。</p>
+      <div id="base-settings" hidden>
+        <label class="row spread toggle">壁纸打底<input id="baseMode" type="checkbox" role="switch" disabled aria-describedby="base-info"></label>
+        <p class="sub" id="base-info">仅桌面客户端支持打底。显卡只处理本窗口的底色，不保存或上传窗口画面。系统可能显示捕获边框。</p>
+        <div class="row sub" id="base-access" hidden>
+          <span>先在桌面版允许该客户端</span><button id="base-open">前往设置</button>
+        </div>
+      </div>
+      <div id="base-controls" hidden>
+        <label class="row spread" for="panelOpacity"><span id="panel-label">界面底色不透明度</span><span id="panel-value">20%</span></label>
+        <input type="range" id="panelOpacity" min="0" max="100" step="1" value="20" aria-describedby="base-range base-state">
+        <div class="row spread sub" id="base-range"><span>0% 纯壁纸</span><span>100% 原界面</span></div>
+        <div class="presets" id="panel-presets" role="group" aria-label="快速调整界面底色不透明度"></div>
+        <div id="region-sliders" role="group" aria-label="其他分区底色不透明度" hidden>
+          <label for="regionSide">侧栏</label>
+          <input type="range" id="regionSide" min="0" max="100" step="1" value="56" aria-describedby="base-regions base-state">
+          <output id="regionSide-value" for="regionSide">56%</output>
+          <label for="regionTop">顶部栏</label>
+          <input type="range" id="regionTop" min="0" max="100" step="1" value="38" aria-describedby="base-regions base-state">
+          <output id="regionTop-value" for="regionTop">38%</output>
+          <label for="regionBottom">输入区</label>
+          <input type="range" id="regionBottom" min="0" max="100" step="1" value="54" aria-describedby="base-regions base-state">
+          <output id="regionBottom-value" for="regionBottom">54%</output>
+        </div>
+        <p class="sub" id="base-regions" hidden>分区边界和其他区域的底色请在桌面版调整。</p>
+        <label class="row spread toggle">深色客户端<input id="darkBase" type="checkbox" role="switch"></label>
+        <p class="sub" id="base-state" role="status"></p>
+      </div>
+      <div id="opacity-controls">
+        <label class="row spread" for="level">壁纸不透明度 <span id="value">18%</span></label>
+        <input type="range" id="level" min="0" max="85" step="1" value="18" aria-describedby="opacity-state">
+        <div class="presets" id="presets" role="group" aria-label="快速调整不透明度"></div>
+        <p class="sub" id="opacity-state"></p>
+      </div>
+      <div class="fits" id="fits" role="group" aria-label="画面布局"></div>
+      <div id="lighting-controls">
+        <label class="row spread toggle">浅色增强<input id="lightBoost" type="checkbox" role="switch" aria-describedby="lighting-info"></label>
+        <p class="sub" id="lighting-info">适合白色界面，保留深色文字的对比度。可能增加 GPU 占用，不支持时回退到普通叠加。</p>
+        <p class="sub" id="lighting-state" role="status" hidden></p>
+      </div>
+      <label class="row spread toggle">仅在前台显示<input id="focus" type="checkbox"></label>
+      <label class="row spread toggle">改用静态封面<input id="still" type="checkbox"></label>
+      <p class="sub" id="hint"></p>
+      <button class="solid" id="apply">应用壁纸</button>
+      <button class="sub" id="reset">恢复默认背景</button>
+    </section>
+  </div>
+  <footer class="row spread">
+    <select id="mode" aria-label="目标应用" disabled><option id="desktop" value="desktop"></option><option value="terminal">终端窗口</option></select>
+    <button id="open" class="row" disabled>打开桌面版 <svg viewBox="0 0 24 24"><path d="m5 19 14-14M6 5h13v13"/></svg></button>
+  </footer>
+  <details id="font-license">
+    <summary>Google Sans 字体许可</summary>
+    <pre lang="en" tabindex="0">__LUMAPANE_OFL__</pre>
+  </details>
+</main>
+<template id="heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.8 13a5.7 5.7 0 0 1 8.2-8 5.7 5.7 0 0 1 8.2 8Z"/></svg></template>
+<script>
+"use strict";
+(() => {
+  const host="__LUMAPANE_HOST__", nonce="__LUMAPANE_NONCE__", icon="__LUMAPANE_ICON__";
+  const label="__LUMAPANE_LABEL__";
+  const $=id=>document.getElementById(id);
+  const pageSize=6;
+  const kindNames={all:"全部",desktop:"桌面同款",star:"收藏",scene:"场景",video:"视频",web:"网页",preset:"预设"};
+  const fitNames={cover:"填充",contain:"适应",stretch:"拉伸"};
+  let nextId=0, closed=false, connected=false, initPending=false, origin=null, timer, toast;
+  let target=host, prefs={}, page=0, pages=1, filter="all", fit="cover", lastStill=false;
+  let chosen=null, entries=[], generation=0, busy=false, nextQuery=null, querying=false;
+  let liveEpoch=0, liveTimer=null, liveFlight=null;
+  const queued=new Map();
+  const codexLayers=host==="codex";
+  for(const key of ["bubble-control","tools-control","prism-bubble","prism-tools"]) $(key).hidden=!codexLayers;
+  const surfaceSliders=["shade","area","sidebar","bubble","composer","topbar","blur"];
+  if(codexLayers) surfaceSliders.push("toolsOpacity");
+  const regionSliders=["regionSide","regionTop","regionBottom"];
+  const frameRates=Array.from($("fps").options,option=>Number(option.value));
+  const frameRate=value=>frameRates.includes(value)?value:30;
+  const settings={
+    opacity:{keys:["strength"],edits:0,delay:210,read:()=>({strength:Number($("level").value)}),
+      write:data=>$("level").value=data.strength},
+    lighting:{keys:["lightBoost"],edits:0,delay:0,read:()=>({lightBoost:$("lightBoost").checked}),
+      write:data=>$("lightBoost").checked=!!data.lightBoost},
+    surface:{keys:[...surfaceSliders,"fps"],edits:0,delay:210,
+      read(){
+        const values={fps:frameRate(Number($("fps").value))};
+        for(const key of surfaceSliders) values[key]=Number($(key).value);
+        // Antigravity keeps its existing hidden value, even on reset.
+        if(!codexLayers) values.bubble=prefs.bubble ?? 54;
+        return values;
+      },
+      write(data){
+        $("fps").value=frameRate(data.fps);
+        for(const key of surfaceSliders) $(key).value=data[key] ?? $(key).defaultValue;
+      }},
+    base:{keys:["baseMode","panelOpacity","darkBase",...regionSliders],edits:0,delay:210,
+      read(){
+        const values={baseMode:$("baseMode").checked,panelOpacity:Number($("panelOpacity").value),darkBase:$("darkBase").checked};
+        // Only the desktop can grant access or change region geometry. Older
+        // versions may advertise baseRegions without exposing the opacities.
+        if(values.baseMode && canAdjustRegions())
+          for(const key of regionSliders) values[key]=Number($(key).value);
+        return values;
+      },
+      write:data=>{
+        $("baseMode").checked=canBase(data) && data.baseMode===true;
+        $("panelOpacity").value=data.panelOpacity ?? 20;
+        $("darkBase").checked=data.darkBase===true;
+        if(canAdjustRegions(data))
+          for(const key of regionSliders) $(key).value=data[key];
+      }}
+  };
+  const pending=new Map();
+  $("desktop").textContent=label;
+  $("name").textContent="LumaPane";
+  if(icon){ $("logo").src="data:image/png;base64,"+icon; $("brand").hidden=false; }
+  function send(envelope) {
+    if (window.parent===window || closed) return;
+    window.parent.postMessage({jsonrpc:"2.0",...envelope}, origin && origin!=="null"?origin:"*");
+  }
+  function rpc(method,params,timeout=24000) {
+    return new Promise((resolve,reject)=>{
+      if (closed) return reject(new Error("面板已关闭。"));
+      const id=++nextId;
+      const expire=setTimeout(()=>{
+        pending.delete(id);
+        reject(new Error("本机响应超时，请检查插件权限并刷新。"));
+      },timeout);
+      pending.set(id,{resolve,reject,expire});
+      send({id,method,params});
+    });
+  }
+  async function invoke(action,args={}) {
+    const reply=await rpc("tools/call",{name:"lumapane_view",arguments:{nonce,action,target,...args}});
+    const data=reply?._meta?.lumapane;
+    if(!data?.ok) throw new Error(data?.message || (reply?.isError?"连接已过期或操作未获允许，请重新打开面板。":"客户端没有传递面板数据，请更新客户端后重试。"));
+    return data;
+  }
+  function message(text,error=false) {
+    clearTimeout(toast);
+    $("notice").classList.toggle("error",error);
+    $("notice").textContent=text;
+    $("notice").hidden=!text;
+    if(text&&!error) toast=setTimeout(()=>$("notice").hidden=true,4600);
+  }
+  function context(data) {
+    if(["dark","light"].includes(data?.theme)) {
+      document.documentElement.dataset.theme=data.theme;
+      if(chosen && layered()) detail();
+    }
+  }
+  function clearGallery(){
+    cancelLive();
+    ++generation; clearTimeout(timer); nextQuery=null;
+    entries=[]; chosen=null; $("cards").replaceChildren(); $("preview-art").replaceChildren();
+    $("preview").className="";
+    $("search").value=""; $("chosen").textContent=""; $("chosen").title="";
+    $("details").textContent=""; $("wall").hidden=true; $("entry").hidden=false;
+    $("page-wait").hidden=true;
+    filter="all"; page=0; $("inspector").hidden=true;
+  }
+  window.addEventListener("message",event=>{
+    const d=event.data;
+    if(closed || window.parent===window || event.source!==window.parent || !d || d.jsonrpc!=="2.0" ||
+       (origin!==null && event.origin!==origin)) return;
+    if(!d.method && pending.has(d.id)) {
+      const req=pending.get(d.id);
+      if(origin===null) origin=event.origin;
+      pending.delete(d.id);clearTimeout(req.expire);
+      if(d.error) req.reject(new Error("客户端未允许这项操作，请检查插件连接和授权。"));
+      else req.resolve(d.result);
+      return;
+    }
+    if(d.method==="ping" && d.id!=null) send({id:d.id,result:{}});
+    if(d.method==="ui/notifications/host-context-changed") context(d.params);
+    if(d.method==="ui/resource-teardown"){
+      clearGallery();
+      if(d.id!=null) send({id:d.id,result:{}});
+      closed=true;
+      for(const r of pending.values()){clearTimeout(r.expire);r.reject(new Error("面板已关闭。"));}
+      pending.clear();
+    }
+  });
+  let lastSize="";
+  function measure(){
+    if(!connected || closed) return;
+    const height=Math.ceil(document.querySelector("main").getBoundingClientRect().height);
+    const width=document.documentElement.clientWidth;
+    if(width+"x"+height===lastSize) return;
+    lastSize=width+"x"+height;
+    send({method:"ui/notifications/size-changed",params:{height}});
+  }
+  new ResizeObserver(measure).observe(document.querySelector("main"));
+  function group(id,labels,onselect){
+    for(const [key,label] of Object.entries(labels)){
+      const b=document.createElement("button");
+      b.textContent=label; b.dataset.key=key; b.onclick=()=>onselect(key);
+      $(id).append(b);
+    }
+  }
+  function press(id,key) {
+    for(const el of $(id).children) el.setAttribute("aria-pressed",String(el.dataset.key===key));
+  }
+  function isActive() {
+    return !closed && prefs.enabled && chosen && chosen.id===prefs.active;
+  }
+  function layered(data=prefs) {
+    return target===host && (host==="codex" || host==="antigravity") && data.pageLayer===true;
+  }
+  function pagePending(data=prefs) {
+    return target===host && !layered(data) && data.pagePending===true;
+  }
+  function canBase(data=prefs) {
+    return target===host && !layered(data) && !pagePending(data) && data.baseAllowed===true;
+  }
+  function canAdjustRegions(data=prefs) {
+    return canBase(data) && data.baseRegions===true &&
+      regionSliders.every(key=>Number.isInteger(data[key]) && data[key]>=0 && data[key]<=100);
+  }
+  function baseAccessChanged(data) {
+    return canBase(data)!==canBase() || canAdjustRegions(data)!==canAdjustRegions() ||
+      (canBase(data) && (data.baseRegions===true)!==(prefs.baseRegions===true));
+  }
+  function currentLive(change) {
+    return change && !pagePending() && change.epoch===liveEpoch && change.target===target && isActive() && change.id===chosen.id &&
+      (change.action==="surface")===layered() && (change.action!=="base" || canBase());
+  }
+  function syncing(action) {
+    return queued.has(action) || (liveFlight?.change.action===action && currentLive(liveFlight.change));
+  }
+  function cancelLive() {
+    ++liveEpoch;
+    clearTimeout(liveTimer);
+    queued.clear();
+  }
+  function restoreLive() {
+    for(const s of Object.values(settings)) s.write(prefs);
+  }
+  // Serialize writes, but keep a separate latest value and deadline for each
+  // control. Toggling light mode never drops a pending slider adjustment.
+  function scheduleLive() {
+    clearTimeout(liveTimer);
+    if(liveFlight || !queued.size) return;
+    const first=[...queued.values()].sort((a,b)=>a.due-b.due)[0];
+    const delay=first.due-performance.now();
+    if(delay<=0) sendLive(first);
+    else liveTimer=setTimeout(()=>sendLive(first),delay);
+  }
+  function changeLive(action,immediate=false) {
+    if(busy || closed || !chosen || pagePending()) return;
+    if((action==="surface")!==layered()) return;
+    if(action==="base" && !canBase()) { settings.base.write(prefs);detail();return; }
+    if(action!=="base" && canBase() && $("baseMode").checked) return;
+    const s=settings[action];
+    ++s.edits;
+    if(isActive()) {
+      const now=performance.now();
+      // Preserve the final adjustment of the previous mode before switching.
+      if(action==="base" && immediate && $("baseMode").checked)
+        for(const job of queued.values()) if(job.action!=="base") job.due=Math.min(job.due,now);
+      queued.set(action,{action,epoch:liveEpoch,target,id:chosen.id,value:s.read(),
+        due:immediate?now:(queued.get(action)?.due ?? now+s.delay)});
+      scheduleLive();
+    }
+    detail();
+  }
+  async function sendLive(change) {
+    const {action,target,id,value}=change;
+    if(queued.get(action)!==change || liveFlight || busy || !currentLive(change)) return;
+    queued.delete(action);
+    const s=settings[action];
+    liveFlight={change,promise:invoke(action,{target,id,...value})};
+    try {
+      const data=await liveFlight.promise;
+      if(!currentLive(change)) return;
+      if(layered(data)!==layered() || pagePending(data)!==pagePending() || baseAccessChanged(data)) {
+        configure(data,true);
+        detail();
+        return;
+      }
+      // A reply contains the whole profile. Acknowledge only this group.
+      ++s.edits;
+      for(const key of s.keys) prefs[key]=data[key] ?? value[key];
+      if(action==="base") {
+        prefs.baseRegions=data.baseRegions===true;
+        prefs.baseHidden=data.baseHidden===true;
+      }
+      if(!queued.has(action)) s.write(prefs);
+    } catch(e) {
+      if(currentLive(change) && !queued.has(action)) {
+        s.write(prefs);
+        message(e.message,true);
+      }
+    } finally {
+      liveFlight=null;
+      scheduleLive();
+      if(!closed && change.epoch===liveEpoch) detail();
+    }
+  }
+  function configure(data,reset=false,snapshot=null) {
+    // The flag is read-only. A response without it ends the page session.
+    data.pageLayer=layered(data);
+    data.pagePending=pagePending(data);
+    $("page-wait").hidden=!data.pagePending;
+    data.baseRegions=target===host && data.baseRegions===true;
+    data.baseHidden=target===host && data.baseHidden===true;
+    // Explicitly discard all three when any value is missing, so a partial
+    // response cannot inherit the missing value from another view.
+    if(!canAdjustRegions(data)) for(const key of regionSliders) data[key]=undefined;
+    if(data.pageLayer) {
+      // Older profiles used the bubble setting for the composer as well.
+      data.bubble??=54;
+      data.composer??=data.bubble;
+      data.topbar??=38;
+      if(codexLayers) data.toolsOpacity??=56;
+    }
+    const switched=data.pageLayer!==layered() || data.pagePending!==pagePending();
+    const baseChanged=baseAccessChanged(data);
+    if(switched || baseChanged || data.active!==prefs.active || !data.enabled) cancelLive();
+    for(const [action,s] of Object.entries(settings)) {
+      // A catalog response can predate an edit or its acknowledgement.
+      if(switched || (action==="base" && (!data.baseAllowed || baseChanged))) s.write(data);
+      else if(snapshot && data.active===prefs.active && snapshot[action]!==s.edits) {
+        for(const key of s.keys) data[key]=prefs[key];
+        if(action==="base") data.baseHidden=prefs.baseHidden;
+      } else if(reset) s.write(data);
+    }
+    prefs={...prefs,...data};
+    delete prefs.items;
+    $("status").textContent=data.paused?"已暂停全部":data.engine?"引擎已连接":"等待引擎启动";
+    $("status").className="sub "+(data.paused?"warn":data.engine?"online":"");
+    $("pause").textContent=data.paused?"恢复全部":"暂停全部";
+    $("browse").textContent="浏览本机壁纸"+(data.items?"":" · "+data.total);
+    if(reset) {
+      fit=data.fit; lastStill=!!data.still;
+      $("focus").checked=!!data.focusOnly;
+    }
+    press("fits",fit);
+    lock(false);
+  }
+  function lock(state) {
+    busy=state;
+    for(const key of ["pause","mode","open","browse","reset","apply"]) $(key).disabled=state;
+    $("reset").disabled=state||!prefs.enabled;
+    $("apply").disabled=state||!chosen||(!chosen.canPlay&&!chosen.png);
+    $("apply").textContent=state?"正在处理…":prefs.paused||pagePending()?"保存选择":"应用到 "+(target==="terminal"?"终端":label);
+    for(const key of ["cards","filters","surface-controls","base-settings","base-controls","opacity-controls","lighting-controls",
+      "fits","pager","focus","still","search","refresh","hide"]) $(key).inert=state;
+  }
+  function detail(){
+    const level=Number($("level").value);
+    $("value").textContent=level+"%";
+    $("level").setAttribute("aria-valuetext",level+"%");
+    press("presets",String(level));
+    if(!chosen) return;
+    const surface=layered(),waiting=pagePending(),base=canBase() && $("baseMode").checked;
+    const overlay=!surface && !waiting && !base;
+    const regions=base && prefs.baseRegions===true;
+    const editable=base && canAdjustRegions();
+    const panel=Number($("panelOpacity").value);
+    $("surface-controls").hidden=!surface;
+    $("surface-tip").hidden=surface || waiting || regions || target!==host;
+    $("base-settings").hidden=surface || waiting || target!==host;
+    $("base-access").hidden=canBase();
+    $("baseMode").disabled=!canBase();
+    $("base-controls").hidden=!base;
+    const baseLabel=regions?"主区底色":"界面底色";
+    $("panel-label").textContent=baseLabel+"不透明度";
+    $("panel-presets").setAttribute("aria-label","快速调整"+baseLabel+"不透明度");
+    $("base-regions").hidden=!regions;
+    $("base-regions").textContent=editable?"预览为分区示意，分区边界请在桌面版调整。":"分区边界和其他区域的底色请在桌面版调整。";
+    $("region-sliders").hidden=!editable;
+    $("panelOpacity").setAttribute("aria-describedby",regions?"base-regions base-range base-state":"base-range base-state");
+    $("opacity-controls").hidden=!overlay;
+    $("lighting-controls").hidden=!overlay;
+    $("panel-value").textContent=panel+"%";
+    $("panelOpacity").setAttribute("aria-valuetext",panel+"%");
+    press("panel-presets",String(panel));
+    const allOpaque=editable && regionSliders.every(key=>Number($(key).value)===100);
+    const hiddenBase=base && panel===100 && (!regions || allOpaque || (isActive() && !syncing("base") && prefs.baseHidden));
+    const syncLabel=editable?"分区底色":baseLabel;
+    $("base-state").textContent=!isActive()?(hiddenBase?"当前设置会隐藏壁纸，应用后生效。":"仅预览，应用后生效。"):
+      syncing("base")?"正在同步"+syncLabel+"…":
+      hiddenBase?(regions?"所有分区都已遮住壁纸，调低主区或其他分区底色即可显示。":"调低底色即可显示壁纸。"):
+      prefs.paused?"已保存底色，保持暂停。":syncLabel+"会随滑块实时调整。";
+    const frame=$("preview"), preview=frame.querySelector("img");
+    frame.setAttribute("aria-label",!preview?"暂无封面":surface?"使用所选封面模拟的 "+label+" 真分层效果":
+      base?"使用所选封面模拟的桌面客户端效果":"所选壁纸的封面预览");
+    if(surface || editable) {
+      const values=surface?settings.surface.read():settings.base.read();
+      for(const key of surface?surfaceSliders:regionSliders) {
+        const value=values[key];
+        const label=value+(key==="blur"?" px":"%");
+        $(key+"-value").textContent=label;
+        $(key).setAttribute("aria-valuetext",label);
+        frame.style.setProperty("--"+key,key==="blur"?value+"px":String(value/100));
+      }
+      if(editable) frame.style.setProperty("--panelOpacity",String(panel/100));
+      else frame.style.setProperty("--zoom",String(1+values.blur*.02));
+    }
+    if(surface) {
+      $("surface-state").textContent=!isActive()?"仅预览，应用后生效。":
+        syncing("surface")?"正在同步分层设置…":prefs.paused?"已保存分层设置，保持暂停。":"实时调整已从桌面版启动的 "+label+"。";
+    }
+    if(preview) {
+      preview.style.opacity=surface || waiting || editable?"1":String((base?100-panel:level)/100);
+      preview.style.objectFit=fit==="stretch"?"fill":fit;
+    }
+    const theme=document.documentElement.dataset.theme;
+    frame.classList.toggle("surface",surface && !!preview);
+    frame.classList.toggle("base",base && !!preview);
+    frame.classList.toggle("regions",editable && !!preview);
+    frame.classList.toggle("dark",surface?(theme?theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches):
+      base && $("darkBase").checked);
+    frame.classList.toggle("zero",overlay && level===0);
+    frame.classList.toggle("boost",overlay && !!preview && $("lightBoost").checked);
+    $("lighting-state").hidden=!syncing("lighting");
+    $("lighting-state").textContent=syncing("lighting")?"正在同步浅色增强…":"";
+    $("opacity-state").textContent=!isActive()?"仅预览，应用后生效。":
+      syncing("opacity")?"正在同步不透明度…":
+      prefs.paused?"仅保存不透明度，保持暂停。":"已应用的壁纸会随滑块实时调整。";
+    const still=$("still").checked;
+    $("details").textContent=[kindNames[chosen.kind]||"其他",chosen.desktop?"桌面同款":"",
+      chosen.id===prefs.active?"已选择":"",still?"静态封面":"动态"].filter(Boolean).join(" · ");
+    const notes=[];
+    if(!chosen.canPlay) notes.push(chosen.reason||"仅支持静态封面。");
+    if(!still && chosen.web) notes.push("网页可能联网，应用后请在本机确认。");
+    if(overlay && level===0) notes.push("0% 会隐藏壁纸并让它休眠。");
+    if((surface || waiting || (base?!hiddenBase:level>0)) && !still && !prefs.engine) notes.push("请启动 Wallpaper Engine。");
+    if(overlay && level>40) notes.push("不透明度超过 40%，可能降低文字可读性。");
+    if(target==="terminal") notes.push("终端不支持壁纸打底。首次绑定时，需在 10 秒内切到指定终端。");
+    if(prefs.paused) notes.push(waiting?"分层启动后还需点「恢复全部」。":"保存后点「恢复全部」开始显示。");
+    $("hint").hidden=!notes.length;
+    $("hint").textContent=notes.join(" ");
+    $("hint").classList.toggle("warn",notes.length>0);
+  }
+  function imageBox(el,item){
+    el.replaceChildren();
+    if(item.png){
+      const img=document.createElement("img");
+      img.alt=""; img.draggable=false; img.src="data:image/png;base64,"+item.png;
+      el.append(img);
+    } else {
+      el.textContent="暂无封面";
+    }
+  }
+  function choose(item,scroll=false){
+    const changed=item?.id!==chosen?.id;
+    if(changed) cancelLive();
+    chosen=item;
+    $("inspector").hidden=!chosen;
+    if(!item) return;
+    if(changed && isActive()) restoreLive();
+    $("chosen").textContent=item.title; $("chosen").title=item.title;
+    $("still").checked=!item.canPlay||!!(lastStill&&item.png);
+    $("still").disabled=!item.canPlay||!item.png;
+    imageBox($("preview-art"),item);
+    for(const [k,el] of Array.from($("cards").querySelectorAll(".tile")).entries())
+      el.setAttribute("aria-pressed",String(entries[k]===item));
+    detail(); lock(busy);
+    if(scroll && window.innerWidth<760) $("inspector").scrollIntoView({block:"nearest"});
+  }
+  function drawCards(){
+    const root=$("cards");root.replaceChildren();
+    for(const item of entries) {
+      const wrap=document.createElement("div"),tile=document.createElement("button");
+      const art=document.createElement("span"),title=document.createElement("span");
+      wrap.className="card";tile.className="tile";art.className="picture sub";title.className="title ellipsis";
+      title.textContent=item.title; tile.title=item.title;tile.setAttribute("aria-label",item.title);
+      imageBox(art,item);tile.append(art,title);wrap.append(tile);
+      tile.onclick=()=>choose(item,true);
+      if(item.id===prefs.active || item.desktop){
+        const mark=document.createElement("span");mark.className="badge";
+        mark.textContent=item.id===prefs.active?"已选择":"桌面";wrap.append(mark);
+      }
+      const heart=document.createElement("button");
+      heart.className="heart icon";heart.append($("heart").content.cloneNode(true));
+      heart.title=item.favorite?"取消收藏":"收藏";heart.setAttribute("aria-label",heart.title+" "+item.title);
+      heart.setAttribute("aria-pressed",String(item.favorite));
+      heart.onclick=()=>mutate("favorite",{id:item.id});
+      wrap.append(heart);root.append(wrap);
+    }
+    $("empty").hidden=!!entries.length;
+    $("empty").textContent=filter==="desktop"?"未匹配到桌面项目，试试「全部」。":filter==="star"?"点封面上的爱心即可收藏。":"未找到壁纸，请尝试其他名称或添加目录。";
+    $("pager").hidden=pages<=1; $("pageno").textContent=(page+1)+" / "+pages;
+    $("prev").disabled=page<1; $("next").disabled=page+1>=pages;
+  }
+  // Single-flight, latest-only catalog calls. Do not retain old page thumbnails.
+  async function load(number=0,reset=false) {
+    if(busy || closed) return;
+    if(reset) cancelLive();
+    const snapshot={};
+    for(const [action,s] of Object.entries(settings)) snapshot[action]=s.edits;
+    nextQuery={number,reset,snapshot,serial:++generation};
+    if(querying) return;
+    querying=true; $("cards").setAttribute("aria-busy","true"); $("browse").disabled=true;
+    try {
+      while(nextQuery && !closed){
+        const q=nextQuery; nextQuery=null;
+        try {
+          if(q.reset && liveFlight?.change.target===target) await liveFlight.promise.catch(()=>{});
+          if(q.serial!==generation || closed || busy) continue;
+          const data=await invoke("library",{query:$("search").value.trim(),kind:filter,page:q.number,count:pageSize});
+          if(q.serial!==generation||closed ||busy) continue;
+          configure(data,q.reset,q.snapshot);
+          page=data.page;pages=data.pages;entries=data.items;
+          $("total").textContent=data.total;
+          $("entry").hidden=true; $("wall").hidden=false;
+          press("filters",filter); drawCards();
+          choose(entries.find(x=>x.id===chosen?.id)||entries.find(x=>x.id===prefs.active)||entries[0]);
+          if($("notice").classList.contains("error")) message("");
+        } catch(e) { if(q.serial===generation) message(e.message,true); }
+      }
+    } finally {querying=false;$("cards").setAttribute("aria-busy","false");$("browse").disabled=busy;}
+  }
+  async function mutate(action,args={}){
+    if(busy||closed) return;
+    cancelLive();
+    ++generation; nextQuery=null; clearTimeout(timer);lock(true);
+    try{
+      if(liveFlight) await liveFlight.promise.catch(()=>{});
+      if(closed) return;
+      const data=await invoke(action,args);
+      if(closed) return;
+      configure(data,action==="apply");
+      if(isActive()) restoreLive();
+      message(data.message||"");
+      // The active wallpaper sorts first. Stay on that item after applying
+      // from later pages, so the next slider change still edits it live.
+      if(! $("wall").hidden && ["apply","clear","favorite"].includes(action))
+        await load(action==="apply" && data.active===args.id?0:page);
+      else detail();
+    } catch(e){
+      if(isActive()) restoreLive();
+      detail();message(e.message,true);
+    }
+    finally{lock(false);}
+  }
+  group("filters",kindNames,key=>{filter=key;press("filters",key);load();});
+  group("fits",fitNames,key=>{fit=key;press("fits",key);detail();});
+  group("presets",{10:"轻柔 10%",18:"标准 18%",36:"醒目 36%",52:"浓郁 52%"},key=>{$("level").value=key;changeLive("opacity");});
+  group("panel-presets",{0:"0%",20:"20%",45:"45%",100:"100%"},key=>{$("panelOpacity").value=key;changeLive("base");});
+  $("baseMode").onchange=()=>changeLive("base",true);
+  $("panelOpacity").oninput=()=>changeLive("base");
+  for(const key of regionSliders) $(key).oninput=()=>{
+    if(canAdjustRegions() && $("baseMode").checked) changeLive("base");
+  };
+  $("darkBase").onchange=()=>changeLive("base",true);
+  $("base-open").onclick=()=>$("open").click();
+  for(const key of surfaceSliders) $(key).oninput=()=>changeLive("surface");
+  $("fps").onchange=()=>changeLive("surface",true);
+  $("surface-reset").onclick=()=>{
+    settings.surface.write({});
+    changeLive("surface",true);
+  };
+  $("level").oninput=()=>changeLive("opacity");
+  $("lightBoost").onchange=()=>changeLive("lighting");
+  $("still").onchange=()=>{lastStill=$("still").checked;detail();};
+  $("search").oninput=()=>{++generation;clearTimeout(timer);timer=setTimeout(()=>load(),260);};
+  $("search").onkeydown=e=>{if(e.key==="Enter"){clearTimeout(timer);load();}};
+  $("prev").onclick=()=>load(page-1);
+  $("next").onclick=()=>load(page+1);
+  $("refresh").onclick=()=>load(page,true);
+  $("hide").onclick=()=>{clearGallery();message("");status();};
+  $("mode").onchange=async()=>{
+    const wasOpen=!$("wall").hidden;
+    target=$("mode").value==="terminal"?"terminal":host;
+    clearGallery(); message("");
+    if(wasOpen) await load(0,true);else await status();
+  };
+  $("browse").onclick=()=>connected?load(0,true):init();
+  $("pause").onclick=()=>mutate(prefs.paused?"resume":"pause");
+  $("open").onclick=()=>mutate("open");
+  $("reset").onclick=()=>mutate("clear");
+  $("apply").onclick=()=>{
+    if(!chosen) return;
+    const appearance=pagePending()?{}:layered()?settings.surface.read():{
+      ...settings.opacity.read(),...settings.lighting.read(),...(canBase()?settings.base.read():{})};
+    mutate("apply",{id:chosen.id,fit,still:$("still").checked,focusOnly:$("focus").checked,...appearance});
+  };
+  async function status() {
+    try{lock(true);const data=await invoke("status");configure(data,true);}
+    catch(e) {message(e.message,true);$("status").textContent="连接异常";$("browse").disabled=false;busy=false;}
+  }
+  async function init(){
+    if(initPending || closed) return;
+    initPending=true;
+    try {
+      const hello=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
+        appInfo:{name:"LumaPane",version:"0.2.0"},appCapabilities:{}},6500);
+      context(hello?.hostContext);
+      connected=true;
+      send({method:"ui/notifications/initialized",params:{}});
+      message("");measure();
+      await status();
+    } catch(e){
+      $("status").textContent="等待客户端连接";$("browse").disabled=false;$("browse").textContent="重新连接";
+      message("请在 "+label+" 内重新打开 LumaPane，或使用桌面版。",true);
+    } finally{initPending=false;}
+  }
+  init();
+})();
+</script>
+</body>
+</html>

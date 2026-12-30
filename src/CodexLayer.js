@@ -1,0 +1,123 @@
+// Runs in one private Javascript world. Only the returned function is kept by
+// the wallpaper host. It accepts numeric appearance options and JPEG bytes.
+// It never looks at a conversation, account, input, history or app state.
+(() => {
+    "use strict";
+    if (window !== window.top || !document.body || !document.head) return null;
+    // The build supplies one of two constant profiles. Check the shell here,
+    // before creating nodes. Never touch an embedded tab or an external page.
+    const ag = __LUMAPANE_IS_ANTIGRAVITY__;
+    if (!ag) {
+        if (location.protocol !== "app:" || location.host !== "-" ||
+            location.pathname !== "/index.html" ||
+            /avatar-overlay|pet-overlay/i.test(location.search)) return null;
+    } else {
+        if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" ||
+            !location.port || !document.getElementById("root")) return null;
+        // Match the bundled shell style tokens, including on initial load.
+        // A localhost tab alone is not an Antigravity shell.
+        let found = false;
+        for (const sheet of document.styleSheets) {
+            try {
+                if (sheet.href && new URL(sheet.href).origin !== location.origin) continue;
+                for (const rule of sheet.cssRules) {
+                    if (rule.style && (rule.style.getPropertyValue("--agy-highlight-ring-stroke") ||
+                        rule.style.getPropertyValue("--agy-bubble-ring"))) { found=true; break; }
+                }
+            } catch {}
+            if (found) break;
+        }
+        if (!found) return null;
+    }
+
+    const root = document.documentElement;
+    const canvas = document.createElement("canvas");
+    const style = document.createElement("style");
+    const id = crypto.randomUUID();
+    canvas.id = "lumapane-wall";
+    canvas.style.display = "none";
+    canvas.inert = true;
+    canvas.setAttribute("aria-hidden", "true");
+    style.id = "lumapane-material";
+    const ctx = canvas.getContext("2d", {alpha:false, desynchronized:true});
+    if (!ctx || root.hasAttribute("data-lumapane")) return null;
+    let css, seen = 0, present = false, generation = 0, timer = 0;
+    const owns = () => root.getAttribute("data-lumapane") === id;
+    const drop = () => {
+        generation++;
+        if (owns()) root.removeAttribute("data-lumapane");
+        canvas.remove();
+        style.remove();
+        canvas.width = canvas.height = 1;
+        present = false;
+        if (timer) clearInterval(timer);
+        timer = 0;
+        return 1;
+    };
+    function renew() {
+        seen = performance.now();
+        if (!timer) timer = setInterval(() => {
+            if (performance.now()-seen > 12000) drop();
+        }, 2500);
+    }
+    function tune(p) {
+        const [shade,main,panel,bubble,blur,fit,composer=bubble,topbar=38,tools=56] = p;
+        if (![shade,main,panel,bubble,composer,topbar,tools].every(v => Number.isInteger(v) && v >= 0 && v <= 100)
+            || !Number.isInteger(blur) || blur < 0 || blur > 16 ||
+            !["cover","contain","fill"].includes(fit)) return 0;
+        style.textContent = css + "\n:root[data-lumapane]{" +
+            "--lp-dim:" + shade + "%;--lp-main:" + main + "%;--lp-panel:" + panel +
+            "%;--lp-bubble:" + bubble + "%;--lp-composer:" + composer + "%;--lp-topbar:" + topbar +
+            "%;--lp-tools:" + tools + "%;--lp-blur:" + blur + "px;--lp-bleed:" + (fit==="cover" ? 2*blur : 0) +
+            "px;--lp-fit:" + fit + "}";
+        return 1;
+    }
+    return async function render(kind, value) {
+        if (kind === 0) return drop();
+        if (kind === 1) { css = value; return 1; }
+        if (kind === 2) return tune(value);
+        if (kind === 5) return ag ? Number(location.port) : 0;
+        if (kind === 6) {
+            // Only a yes/no layout marker. Never inspect content or values.
+            const ready = ag ? document.querySelector("#root .agy-shell .agy-inset-shell") &&
+                !document.querySelector(".onboarding-shell") :
+                document.querySelector("#root [data-app-shell-frame]");
+            return ready ? 2 : 1;
+        }
+        if (kind === 3) {
+            if (!css || (present && !owns())) return 0;
+            const local = generation;
+            const bytes = Uint8Array.fromBase64(value);
+            const image = await createImageBitmap(new Blob([bytes], {type:"image/jpeg"}));
+            try {
+                if (generation !== local || (present && !owns())) return 0;
+                if (canvas.width !== image.width) canvas.width = image.width;
+                if (canvas.height !== image.height) canvas.height = image.height;
+                ctx.drawImage(image, 0, 0);
+                if (!present) {
+                    if (root.hasAttribute("data-lumapane")) return 0;
+                    document.head.append(style);
+                    document.body.prepend(canvas);
+                    root.setAttribute("data-lumapane",id);
+                    const computed = getComputedStyle(canvas);
+                    if (!style.sheet || computed.position !== "fixed" || computed.pointerEvents !== "none") {
+                        drop();
+                        return 0;
+                    }
+                    present = true;
+                }
+                renew();
+                return 2;
+            } finally { image.close(); }
+        }
+        if (kind === 4) {
+            if (present && owns() && canvas.isConnected && style.isConnected) {
+                renew();
+                return 2;
+            }
+            drop();
+            return 1;
+        }
+        return 0;
+    };
+})()

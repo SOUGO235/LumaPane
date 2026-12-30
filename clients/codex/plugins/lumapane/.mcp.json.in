@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "lumapane": {
+      "command": "REPLACE_WITH_ABSOLUTE_LUMAPANE_EXE_PATH",
+      "args": [
+        "--mcp",
+        "codex"
+      ]
+    }
+  }
+}

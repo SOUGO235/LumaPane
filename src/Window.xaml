@@ -1,0 +1,580 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+    Title="LumaPane" Width="1240" Height="900" MinWidth="940" MinHeight="610"
+    Background="#F7F7F8" Foreground="#191B22" FontFamily="Noto Sans SC, Microsoft YaHei UI, Segoe UI"
+    FontSize="13" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
+    WindowStartupLocation="CenterScreen" SnapsToDevicePixels="True">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0"
+                        CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </shell:WindowChrome.WindowChrome>
+  <Window.Resources>
+    <SolidColorBrush x:Key="Ink" Color="#191B22"/>
+    <SolidColorBrush x:Key="Soft" Color="#606775"/>
+    <SolidColorBrush x:Key="Quiet" Color="#747B86"/>
+    <SolidColorBrush x:Key="Accent" Color="#345AD9"/>
+    <SolidColorBrush x:Key="Outline" Color="#E3E6EE"/>
+    <Style TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="Background" Value="#F0F2F6"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="True"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Padding" Value="12,7"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="8"
+                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <Grid>
+                <Border x:Name="Over" Background="#526189" Opacity="0" CornerRadius="7" />
+                <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Over" Property="Opacity" Value="0.07"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Over" Property="Opacity" Value="0.13"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#5076FF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.42"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Soft}"/>
+      <Setter Property="Padding" Value="10,6"/>
+    </Style>
+    <Style x:Key="Glyph" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="15"/><Setter Property="Height" Value="34"/>
+      <Setter Property="Width" Value="34"/><Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0,0,4,0"/>
+      <Setter Property="Padding" Value="13,9"/><Setter Property="FontSize" Value="14"/>
+    </Style>
+    <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="#1D1F26"/><Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="14"/>
+      <Setter Property="Height" Value="44"/>
+    </Style>
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style x:Key="Hint" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Soft}"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="19"/>
+    </Style>
+    <Style x:Key="Row" TargetType="Border">
+      <Setter Property="Background" Value="#FFFFFF"/><Setter Property="CornerRadius" Value="17"/>
+      <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#E6E8ED"/>
+      <Setter Property="Padding" Value="21,19"/><Setter Property="Margin" Value="0,0,0,15"/>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <DockPanel Background="Transparent" LastChildFill="True">
+              <Border x:Name="Track" DockPanel.Dock="Right" Width="34" Height="20" Background="#CCD0D8" CornerRadius="10">
+                <Ellipse x:Name="Dot" HorizontalAlignment="Left" Margin="3" Width="14" Height="14" Fill="#FFFFFF"/>
+              </Border>
+              <ContentPresenter VerticalAlignment="Center" Margin="0,0,8,0" RecognizesAccessKey="True"/>
+            </DockPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{StaticResource Accent}"/>
+                <Setter TargetName="Dot" Property="Fill" Value="#FFFFFF"/>
+                <Setter TargetName="Dot" Property="HorizontalAlignment" Value="Right"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Track" Property="Opacity" Value="0.7"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="IsMoveToPointEnabled" Value="True"/>
+      <Setter Property="IsSnapToTickEnabled" Value="True"/><Setter Property="TickFrequency" Value="1"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Background="Transparent">
+              <Border Background="#E1E4EB" Height="4" CornerRadius="2"/>
+              <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="{x:Static Slider.DecreaseLarge}">
+                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
+                      <Border Background="{StaticResource Accent}" Height="4" CornerRadius="2"/>
+                    </ControlTemplate></RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb><Thumb Width="16" Height="16" Cursor="Hand">
+                  <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Stroke="{StaticResource Accent}" StrokeThickness="3.5" Fill="White"/></ControlTemplate></Thumb.Template>
+                </Thumb></Track.Thumb>
+                <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static Slider.IncreaseLarge}">
+                  <RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent" Height="16"/>
+                  </ControlTemplate></RepeatButton.Template>
+                </RepeatButton></Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="8"/><Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+              <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                <Border Background="#D3D6DD" CornerRadius="3" Width="5" HorizontalAlignment="Center" Margin="1"/>
+              </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Segment" TargetType="Button" BasedOn="{StaticResource Ghost}"/>
+    <Style x:Key="Preset" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="Padding" Value="1,6"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Margin" Value="2,0"/>
+    </Style>
+    <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="Padding" Value="11,5"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Plate" CornerRadius="15" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <Grid>
+                <Border x:Name="Hover" Background="#66799E" Opacity="0" CornerRadius="15"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".09"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".16"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Plate" Property="BorderBrush" Value="#426EEA"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Heart" TargetType="Button" BasedOn="{StaticResource Chip}">
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="Padding" Value="0"/><Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style x:Key="Tile" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="TileRoot" Background="Transparent" CornerRadius="13">
+              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Top"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TileRoot" Property="Background" Value="#EAEFF8"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="TileRoot" Property="Background" Value="#DFE6FF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Grid Background="#F7F7F8">
+    <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Border Grid.Row="0" Background="#F7F7F8">
+      <DockPanel Margin="25,0,8,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button Name="Exit" Content="&#xE7E8;" Style="{StaticResource Glyph}" FontSize="14" ToolTip="退出程序并释放壁纸" AutomationProperties.Name="退出程序"/>
+          <Border Margin="8,0" Width="1" Height="16" Background="#DCDEE4"/>
+          <Button Name="Min" Content="&#xE921;" Style="{StaticResource Glyph}" FontSize="12" Width="40" ToolTip="最小化" AutomationProperties.Name="最小化"/>
+          <Button Name="Max" Content="&#xE922;" Style="{StaticResource Glyph}" FontSize="12" Width="40" ToolTip="最大化或还原" AutomationProperties.Name="最大化或还原"/>
+          <Button Name="Close" Content="&#xE8BB;" Style="{StaticResource Glyph}" FontSize="13" Width="40" ToolTip="关闭窗口" AutomationProperties.Name="关闭窗口"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Viewbox Width="26" Height="26">
+            <Canvas Width="32" Height="32">
+              <Path Fill="#8CA5FF" Data="M1,13 Q1,10 4,9 L17,3 Q21,1 21,5 L21,19 Q21,22 18,23 L5,29 Q1,31 1,27 Z"/>
+              <Path Fill="#3159DA" Data="M10,13 Q10,10 13,9 L26,3 Q30,1 30,5 L30,19 Q30,22 27,23 L14,29 Q10,31 10,27 Z"/>
+              <Path Fill="#172E80" Data="M10,23 Q16,15 21,15 L21,19 Q21,22 18,23 L10,27 Z"/>
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="LumaPane" Margin="9,0,0,1" FontSize="20" FontWeight="SemiBold"/>
+          <Border Margin="17,0" Width="1" Height="16" Background="#DCDDE2"/>
+          <Ellipse Name="EngineDot" Width="7" Height="7" Fill="#98A2B1" Margin="0,1,8,0"/>
+          <TextBlock Name="EngineLabel" Text="正在连接" FontWeight="SemiBold" Foreground="#525762" FontSize="12.5"/>
+          <TextBlock Name="EngineDetail" Text="正在扫描本地壁纸" Margin="12,1,0,0" FontSize="12" Foreground="{StaticResource Quiet}"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <DockPanel Grid.Row="1" Margin="22,3,25,17">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Name="Pause" Style="{StaticResource Ghost}" Margin="0,0,10,0" Height="38" ToolTip="暂停或恢复全部背景">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Name="PauseGlyph" Text="&#xE769;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,8,0"/>
+            <TextBlock Name="PauseLabel" Text="暂停全部"/>
+          </StackPanel>
+        </Button>
+        <Button Name="Preferences" Style="{StaticResource Chip}" BorderThickness="1" Height="38" Padding="13,0" ToolTip="管理客户端插件、引擎和播放设置">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Margin="0,0,8,0"/>
+            <TextBlock Text="客户端插件"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal">
+        <StackPanel Name="NavApps" Orientation="Horizontal"/>
+        <Border Background="#DDDFE4" Height="23" Width="1" Margin="7,0,10,0"/>
+        <StackPanel Name="NavTerminal" Orientation="Horizontal"/>
+      </StackPanel>
+    </DockPanel>
+    <Grid Grid.Row="2">
+      <Grid Name="Browser" Margin="26,0,24,18">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="69*"/><ColumnDefinition Width="31*" MinWidth="302" MaxWidth="364"/></Grid.ColumnDefinitions>
+        <Grid Margin="0,5,5,0">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <DockPanel Margin="2,0,28,0">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="0,0,18,0">
+              <TextBlock Text="壁纸库" FontWeight="SemiBold" FontSize="25"/>
+              <Border CornerRadius="10" Background="#E9EBF0" Padding="9,2" VerticalAlignment="Center" Margin="11,5,0,0">
+                <TextBlock Name="Total" Text="0" Foreground="#575E6C" FontWeight="SemiBold" FontSize="13"/>
+              </Border>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="9,0,0,0">
+              <Button Name="Extra" Style="{StaticResource Glyph}" Content="&#xE8B7;" Width="36" Height="36" FontSize="16" ToolTip="添加目录" AutomationProperties.Name="添加目录"/>
+              <Button Name="Reload" Style="{StaticResource Glyph}" Content="&#xE72C;" Width="36" Height="36" FontSize="16" ToolTip="重新扫描壁纸库  F5" AutomationProperties.Name="重新扫描"/>
+            </StackPanel>
+            <Border MaxWidth="490" Background="White" BorderBrush="#E0E2E8" BorderThickness="1" CornerRadius="11" Height="39" HorizontalAlignment="Stretch">
+              <DockPanel Margin="13,0,5,0">
+                <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#727985" Margin="0,0,9,0" FontSize="15"/>
+                <Button Name="ClearSearch" DockPanel.Dock="Right" Content="&#xE711;" Visibility="Collapsed" Style="{StaticResource Glyph}" ToolTip="清空搜索" AutomationProperties.Name="清空搜索"/>
+                <Grid>
+                  <TextBlock Name="Placeholder" Text="搜索壁纸名称或创意工坊 ID" Margin="3,0,0,0" Foreground="#818591" IsHitTestVisible="False"/>
+                  <TextBox Name="Search" Background="Transparent" Foreground="{StaticResource Ink}" CaretBrush="{StaticResource Accent}" BorderThickness="0"
+                    VerticalContentAlignment="Center" FontSize="13" MaxLength="160" AutomationProperties.Name="搜索壁纸"/>
+                </Grid>
+              </DockPanel>
+            </Border>
+          </DockPanel>
+          <DockPanel Grid.Row="1" Margin="3,14,28,15">
+            <Button Name="Random" Style="{StaticResource Glyph}" DockPanel.Dock="Right" Content="&#xE8B1;" ToolTip="随机选一张" AutomationProperties.Name="随机选一张"/>
+            <Button Name="Desktop" Style="{StaticResource Chip}" Padding="12,6" DockPanel.Dock="Right" Margin="0,0,5,0" ToolTip="定位 Wallpaper Engine 为当前用户保存的桌面壁纸">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="0,1,7,0"/>
+                <TextBlock Text="桌面同款"/>
+              </StackPanel>
+            </Button>
+            <WrapPanel Name="Filters" VerticalAlignment="Center"/>
+          </DockPanel>
+          <Grid Grid.Row="2">
+            <ScrollViewer Name="CardsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+              <WrapPanel Name="Cards" Orientation="Horizontal" VerticalAlignment="Top"/>
+            </ScrollViewer>
+            <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="315">
+              <TextBlock Text="&#xEB9F;" FontSize="32" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#9DA6B8" TextAlignment="Center" Margin="0,0,0,15"/>
+              <TextBlock Name="EmptyTitle" Text="正在整理壁纸库…" FontSize="17" FontWeight="SemiBold" TextAlignment="Center"/>
+              <TextBlock Name="EmptyDetail" Style="{StaticResource Hint}" Margin="0,9,0,0" TextAlignment="Center"/>
+              <Button Name="EmptyAction" Content="重新扫描" Margin="0,15,0,0" HorizontalAlignment="Center" Visibility="Collapsed"/>
+            </StackPanel>
+          </Grid>
+          <DockPanel Grid.Row="3" Margin="4,10,28,0" MinHeight="30">
+            <StackPanel Name="PageButtons" DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button Name="Prev" Style="{StaticResource Glyph}" Content="&#xE76B;" ToolTip="上一页" AutomationProperties.Name="上一页"/>
+              <TextBlock Name="PageNumber" Margin="9,0" Foreground="{StaticResource Soft}"/>
+              <Button Name="Next" Style="{StaticResource Glyph}" Content="&#xE76C;" ToolTip="下一页" AutomationProperties.Name="下一页"/>
+            </StackPanel>
+            <TextBlock Name="Counts" Foreground="{StaticResource Quiet}" FontSize="12"/>
+          </DockPanel>
+        </Grid>
+        <Border Grid.Column="1" Background="White" BorderBrush="#E5E6EB" BorderThickness="1" CornerRadius="20">
+          <DockPanel Margin="19,17,19,11">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,9,0,0">
+              <Button Name="Apply" Style="{StaticResource Action}" Content="应用到 Codex"/>
+              <UniformGrid Columns="2" Margin="0,6,0,0">
+                <Button Name="All" Content="同步到三端" Style="{StaticResource Ghost}" ToolTip="将选中的壁纸复制到三个桌面客户端"/>
+                <Button Name="Reset" Content="恢复默认" Style="{StaticResource Ghost}" ToolTip="移除当前应用的壁纸效果"/>
+              </UniformGrid>
+            </StackPanel>
+            <ScrollViewer Name="InspectorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+              <StackPanel Margin="0,0,2,0">
+                <DockPanel Margin="1,0,0,14">
+                  <Button Name="Launch" DockPanel.Dock="Right" Content="打开应用" Style="{StaticResource Ghost}" Padding="10,7" FontSize="12.5" Foreground="#3458CC" VerticalAlignment="Center"/>
+                  <Border Name="CurrentIcon" Margin="0,0,11,0"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Name="AppName" FontSize="16" FontWeight="SemiBold" Text="Codex"/>
+                    <TextBlock Name="AppState" Margin="0,1,0,0" Style="{StaticResource Hint}"/>
+                  </StackPanel>
+                </DockPanel>
+                <Border Name="DemoFrame" Height="170" Background="#171A21" CornerRadius="12">
+                  <Grid>
+                    <TextBlock Name="PreviewEmpty" Text="暂无封面" Foreground="#D8DBE6" HorizontalAlignment="Center"/>
+                    <Grid Name="LayerDemo" Visibility="Collapsed" Panel.ZIndex="1" IsHitTestVisible="False">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions><RowDefinition Height="26"/><RowDefinition/></Grid.RowDefinitions>
+                      <Border Name="LayerSide" Grid.RowSpan="2" CornerRadius="12,0,0,12"/>
+                      <StackPanel Grid.RowSpan="2" Margin="9,17,9,0">
+                        <Border Name="LayerLine" Height="5" Margin="0,0,0,16" CornerRadius="2"/>
+                        <Border Height="12" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="4" Opacity=".48"/>
+                        <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,11,4,0"/>
+                        <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,11,10,0"/>
+                      </StackPanel>
+                      <Border Grid.Column="1" Grid.ColumnSpan="2" Name="LayerTopbar" CornerRadius="0,12,0,0"/>
+                      <Border Grid.Column="1" Grid.Row="1" Name="LayerCenter" CornerRadius="0,0,12,0"/>
+                      <Grid Grid.Column="2" Grid.Row="1" Name="LayerTools" Width="44" Visibility="Collapsed">
+                        <Border Name="LayerToolsFill" CornerRadius="0,0,12,0"/>
+                        <StackPanel Margin="8,9,8,0">
+                          <TextBlock Text="工具" Name="LayerToolsLabel" HorizontalAlignment="Center" FontSize="11.5"
+                              Foreground="{Binding Foreground, ElementName=SampleTitle}" FontWeight="SemiBold"/>
+                          <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,10,0,0"/>
+                          <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,7,7,0"/>
+                          <Border Height="4" Background="{Binding Background, ElementName=LayerLine}" CornerRadius="2" Margin="0,7,3,0"/>
+                        </StackPanel>
+                      </Grid>
+                      <Border Grid.Column="1" Grid.Row="1" Name="LayerBubble" Margin="0,0,11,45" Width="78" Height="18"
+                          HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="9">
+                        <Border Background="{Binding Background, ElementName=LayerLine}" Height="4" CornerRadius="2" Margin="11,0"/>
+                      </Border>
+                      <Border Grid.Column="1" Grid.Row="1" Name="LayerInput" Margin="11,0,11,10" Padding="11,6" CornerRadius="9" VerticalAlignment="Bottom">
+                        <DockPanel>
+                          <TextBlock Name="LayerIcon" Text="&#xE74A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" DockPanel.Dock="Right"/>
+                          <TextBlock Name="LayerPlus" Text="＋" FontSize="14" HorizontalAlignment="Left"/>
+                        </DockPanel>
+                      </Border>
+                    </Grid>
+                    <Grid Name="RegionDemo" Visibility="Collapsed" Panel.ZIndex="1" IsHitTestVisible="False" ClipToBounds="True"
+                        TextElement.Foreground="{Binding Foreground, ElementName=SampleTitle}">
+                      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                      <Border Name="RegionSideFill" Grid.RowSpan="3"/>
+                      <Border Name="RegionTopFill" Grid.Column="1"/>
+                      <Border Name="RegionCenterFill" Grid.Column="1" Grid.Row="1"/>
+                      <Border Name="RegionBottomFill" Grid.Column="1" Grid.Row="2"/>
+                      <Viewbox Name="RegionSideLabel" Grid.RowSpan="3" StretchDirection="DownOnly"><TextBlock Text="侧栏" FontSize="12"/></Viewbox>
+                      <Viewbox Name="RegionTopLabel" Grid.Column="1" StretchDirection="DownOnly"><TextBlock Text="顶部栏" FontSize="11"/></Viewbox>
+                      <Viewbox Grid.Column="1" Grid.Row="1" StretchDirection="DownOnly"><TextBlock Text="主区" FontWeight="SemiBold" FontSize="15"/></Viewbox>
+                      <Viewbox Name="RegionBottomLabel" Grid.Column="1" Grid.Row="2" StretchDirection="DownOnly"><TextBlock Text="底部输入区" FontSize="12"/></Viewbox>
+                    </Grid>
+                    <StackPanel Name="Sample" Margin="18,20,16,14" VerticalAlignment="Top">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="6" Height="6" Fill="#C9D0DA"/>
+                        <Ellipse Width="6" Height="6" Fill="#9EA8B6" Margin="5,0"/>
+                        <Ellipse Width="6" Height="6" Fill="#768496"/>
+                      </StackPanel>
+                      <TextBlock Name="SampleTitle" Margin="0,19,0,0" FontSize="16" FontWeight="SemiBold" Text="今天想做什么？"/>
+                      <TextBlock Name="SampleBody" FontFamily="Cascadia Mono, Consolas" Margin="0,7,0,0" FontSize="13"/>
+                    </StackPanel>
+                    <Border Name="DemoArt" CornerRadius="12" IsHitTestVisible="False"/>
+                  </Grid>
+                </Border>
+                <DockPanel Margin="0,7,0,0">
+                  <Button Name="DemoMode" DockPanel.Dock="Right" Style="{StaticResource Ghost}" FontSize="12" Padding="9,6"
+                     ToolTip="点击切换封面、浅色和深色预览" AutomationProperties.Name="切换预览方式">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Name="ModeIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="0,1,6,0"/>
+                      <TextBlock Name="ModeText"/>
+                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Text="&#xE895;" Margin="7,1,0,0"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Name="Live" Style="{StaticResource Ghost}" Padding="10,6" HorizontalAlignment="Left" Background="#EDF1FF"
+                    Foreground="#3153C7" FontSize="12" AutomationProperties.Name="动态预览" ToolTip="用 Wallpaper Engine 实时播放此项目，可能包含声音">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Name="LiveGlyph" Text="&#xE768;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="0,0,6,0"/>
+                      <TextBlock Name="LiveLabel" Text="动态预览"/>
+                    </StackPanel>
+                  </Button>
+                </DockPanel>
+                <TextBlock Name="SelectedTitle" FontWeight="SemiBold" FontSize="17" Margin="0,11,0,0" Text="选择一张壁纸"/>
+                <TextBlock Name="SelectedKind" Margin="0,3,0,0" Style="{StaticResource Hint}"/>
+                <TextBlock Name="SelectedWarning" TextWrapping="Wrap" Foreground="#99600E" FontSize="12" Margin="0,5,0,0" Visibility="Collapsed"/>
+                <Border Height="1" Background="#EBECF0" Margin="0,14,0,11"/>
+                <StackPanel Name="LayerRow" Visibility="Collapsed" Margin="0,0,0,10">
+                  <DockPanel>
+                    <Button Name="LayerStart" DockPanel.Dock="Right" Content="分层启动" Background="#EDF1FF" Foreground="#3153C7" FontSize="12" Padding="11,6"
+                        ToolTip="在新的客户端进程中添加本机背景图层，不读取聊天或截图。请先从托盘退出对应应用。"/>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="页面分层" FontWeight="SemiBold"/>
+                      <TextBlock Name="LayerInfo" Style="{StaticResource Hint}" FontSize="11.8" Text="背景放在文字下方"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <StackPanel Name="LayerOptions" Visibility="Collapsed" Margin="0,9,0,0">
+                    <DockPanel Margin="0,2,0,6">
+                      <TextBlock Name="LayerRateValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+                      <TextBlock Text="动态壁纸帧率上限" Style="{StaticResource Label}"/>
+                    </DockPanel>
+                    <Border CornerRadius="10" Background="#F1F2F5" Padding="3" Margin="0,0,0,8"
+                        ToolTip="帧率越高，资源占用通常越高。实际帧率取决于壁纸和设备性能。">
+                      <UniformGrid Name="LayerRates" Columns="5"/>
+                    </Border>
+                    <StackPanel Name="LayerLevels"/>
+                    <DockPanel Margin="0,1,0,1">
+                      <Button Name="LayerStop" Content="改用兼容模式" DockPanel.Dock="Right" Style="{StaticResource Ghost}" FontSize="12" Padding="6,4"/>
+                      <Button Name="LayerClassic" Content="恢复分层预设" HorizontalAlignment="Left" Style="{StaticResource Ghost}" FontSize="12" Padding="3,4" Foreground="#3153C7"/>
+                    </DockPanel>
+                  </StackPanel>
+                </StackPanel>
+                <DockPanel Name="BaseRow" Margin="0,0,0,11">
+                  <Button Name="RevokeBase" DockPanel.Dock="Right" Padding="5,3" Margin="8,0,0,0" Style="{StaticResource Ghost}" FontSize="12" Content="撤销授权" ToolTip="停止处理本客户端的窗口画面，今后需重新允许"/>
+                  <CheckBox Name="BaseMode" Content="壁纸打底" FontWeight="SemiBold" ToolTip="在本机显卡上区分窗口底色和文字，按界面底色的不透明度显示壁纸"/>
+                </DockPanel>
+                <StackPanel Name="BaseOptions" Visibility="Collapsed">
+                  <CheckBox Name="FastBase" Content="流畅打底 · 60 帧" Margin="0,0,0,10"
+                      ToolTip="动态壁纸以每秒 60 帧为目标，实际帧率取决于壁纸和设备。共享同一壁纸时按较高频率取帧，耗电会增加。"/>
+                  <CheckBox Name="BaseRegions" Content="分区调节" Margin="0,0,0,11"
+                      ToolTip="按窗口比例分别调节主区、左侧栏、顶部栏和底部输入区。关闭后全窗口使用主区设置。"/>
+                  <DockPanel>
+                    <TextBlock Name="PanelLevel" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock Name="PanelCaption" Text="界面底色不透明度" Style="{StaticResource Label}"/>
+                  </DockPanel>
+                  <Slider Name="PanelOpacity" Minimum="0" Maximum="100" Value="20" Margin="0,3,0,7" SmallChange="1" LargeChange="5"
+                     ToolTip="向左减少底色、显出壁纸。向右保留更多原界面底色" AutomationProperties.Name="界面底色不透明度"/>
+                  <UniformGrid Columns="4" Margin="-2,-3,-2,8">
+                    <Button Name="Bare" Content="0%" Style="{StaticResource Preset}" ToolTip="空白区域显示完整壁纸"/>
+                    <Button Name="ClearGlass" Content="20%" Style="{StaticResource Preset}" ToolTip="少量底色"/>
+                    <Button Name="SoftGlass" Content="45%" Style="{StaticResource Preset}" ToolTip="保留更多界面底色"/>
+                    <Button Name="Solid" Content="100%" Style="{StaticResource Preset}" ToolTip="完全保留原界面，释放壁纸资源"/>
+                  </UniformGrid>
+                  <TextBlock Name="PanelHint" Style="{StaticResource Hint}" Margin="0,0,0,11"/>
+                  <StackPanel Name="RegionOptions" Visibility="Collapsed" Margin="0,0,0,10">
+                    <StackPanel Name="RegionLevels"/>
+                    <Expander Name="RegionBounds" Header="区域边界" Margin="0,5,0,0" IsExpanded="False">
+                      <StackPanel>
+                        <TextBlock Text="按窗口比例划分。左侧栏占满全高，右侧再分顶部和底部。设为 0 可取消该区。" Style="{StaticResource Hint}" Margin="0,5,0,4"/>
+                        <StackPanel Name="RegionSizes"/>
+                      </StackPanel>
+                    </Expander>
+                    <Button Name="RegionReset" Content="恢复分区预设" HorizontalAlignment="Left" Style="{StaticResource Ghost}"
+                        FontSize="12" Padding="3,4" Margin="0,3,0,0" Foreground="#3153C7" ToolTip="还原四区底色和区域边界，保留壁纸柔化及深色界面设置"/>
+                  </StackPanel>
+                  <DockPanel>
+                    <TextBlock Name="SoftnessLevel" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+                    <TextBlock Text="壁纸柔化" Style="{StaticResource Label}"/>
+                  </DockPanel>
+                  <Slider Name="Softness" Minimum="0" Maximum="12" Value="3" Margin="0,3,0,8" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True"
+                     ToolTip="只柔化壁纸细节，设为 0 可保留原始清晰度" AutomationProperties.Name="壁纸柔化像素"/>
+                  <CheckBox Name="DarkBase" Content="深色界面" Margin="0,0,0,12" ToolTip="应用为深色模式时打开，识别深色底和浅色文字"/>
+                </StackPanel>
+                <StackPanel Name="OverlayOptions">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Name="Level" Width="52" TextAlignment="Right" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="15"/>
+                  <TextBlock Text="壁纸不透明度" Style="{StaticResource Label}"/>
+                </DockPanel>
+                <Slider Name="OpacityControl" Minimum="0" Maximum="85" SmallChange="1" LargeChange="5" ToolTip="向右拖动使壁纸更明显，0% 隐藏，方向键可逐级微调" Value="18" Margin="0,3,0,7" AutomationProperties.Name="壁纸不透明度"/>
+                <UniformGrid Columns="4" Margin="-2,-3,-2,12">
+                  <Button Name="Gentle" Content="轻柔 10%" Style="{StaticResource Preset}" ToolTip="保留更多文字对比度"/>
+                  <Button Name="Standard" Content="标准 18%" Style="{StaticResource Preset}" ToolTip="适合深色客户端"/>
+                  <Button Name="Vivid" Content="醒目 36%" Style="{StaticResource Preset}" ToolTip="适合浅色客户端"/>
+                  <Button Name="Rich" Content="浓郁 52%" Style="{StaticResource Preset}" ToolTip="在浅色底上突出壁纸，可能减弱文字对比度"/>
+                </UniformGrid>
+                <TextBlock Name="HighStrength" Text="不透明度较高，可能影响小字的可读性。" Style="{StaticResource Hint}" Foreground="#99600E" Margin="0,0,0,8" Visibility="Collapsed"/>
+                </StackPanel>
+                <DockPanel>
+                  <TextBlock Text="画面布局" Style="{StaticResource Label}" Margin="0,0,10,0"/>
+                  <Border CornerRadius="10" Background="#F1F2F5" Padding="3">
+                    <UniformGrid Name="Fits" Columns="3"/>
+                  </Border>
+                </DockPanel>
+                <DockPanel Name="LightRow" Margin="0,12,0,0">
+                  <Button Name="LightingAll" DockPanel.Dock="Right" Content="三端开启" Style="{StaticResource Ghost}" Padding="7,3" FontSize="12" Margin="7,0,0,0" Foreground="{StaticResource Accent}" ToolTip="只切换三个桌面客户端的浅色增强，保留各自壁纸和不透明度"/>
+                  <CheckBox Name="LightBoost" Content="浅色增强" ToolTip="增强白底上的色彩，减少亮部对文字的影响。需要额外的 GPU 资源，不支持时使用普通模式。"/>
+                </DockPanel>
+                <CheckBox Name="FocusOnly" Content="仅在应用处于前台时显示" Margin="0,12,0,0"/>
+                <CheckBox Name="Still" Content="改用静态封面" Margin="0,14,0,0" ToolTip="仅显示封面，无需额外的引擎渲染窗口"/>
+                <Button Name="Export" Margin="0,12,0,0" Content="导出 Antigravity 静态主题" Visibility="Collapsed"/>
+                <TextBlock Name="Current" Margin="0,12,0,0" Style="{StaticResource Hint}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
+      <Grid Name="SettingsPage" Visibility="Collapsed" Margin="29,0,23,16">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <DockPanel Margin="0,0,10,16">
+          <Button DockPanel.Dock="Right" Name="Back" Content="返回壁纸库" Style="{StaticResource Ghost}" Foreground="#3159DA"/>
+          <TextBlock Text="客户端插件与设置" FontSize="24" FontWeight="SemiBold"/>
+        </DockPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="0,0,10,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.12*"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <StackPanel>
+              <Border Style="{StaticResource Row}">
+                <StackPanel>
+                  <DockPanel>
+                    <Button Name="ConnectAll" DockPanel.Dock="Right" Content="一键接入三端" Height="37" FontSize="13" Padding="15,4" Style="{StaticResource Action}"/>
+                    <Button Name="CheckPlugins" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Content="&#xE72C;" ToolTip="刷新安装状态" AutomationProperties.Name="刷新安装状态" Margin="0,0,7,0"/>
+                    <TextBlock Text="客户端插件" FontSize="17" FontWeight="SemiBold"/>
+                  </DockPanel>
+                  <TextBlock Style="{StaticResource Hint}" Text="在客户端内浏览壁纸、调整强度和切换背景。安装后请重启对应客户端。" Margin="0,10,0,2"/>
+                  <StackPanel Name="Plugins"/>
+                  <TextBlock Name="PluginResult" Foreground="#3458CC" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Row}">
+                <StackPanel>
+                  <TextBlock Text="播放与窗口" FontSize="17" FontWeight="SemiBold"/>
+                  <DockPanel Margin="0,17,0,0">
+                    <TextBlock Text="渲染分辨率" FontWeight="SemiBold" Margin="0,0,16,0"/>
+                    <Border CornerRadius="10" Background="#F1F2F5" Padding="3" MaxWidth="280" HorizontalAlignment="Right">
+                      <UniformGrid Name="Qualities" Columns="3"/>
+                    </Border>
+                  </DockPanel>
+                  <TextBlock Text="同一动态项目只渲染一次。切换分辨率后会重新加载。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
+                  <CheckBox Name="SaveEnergy" Content="最小化 6 秒后释放闲置的渲染窗口" Margin="0,19,0,0"/>
+                  <CheckBox Name="Tray" Content="关闭主窗口时保留在系统托盘" Margin="0,15,0,0"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <Border Style="{StaticResource Row}">
+                <StackPanel>
+                  <TextBlock Text="Wallpaper Engine" FontSize="17" FontWeight="SemiBold"/>
+                  <TextBlock Name="EnginePath" Margin="0,9,0,12" Foreground="{StaticResource Soft}" FontSize="12.5" TextWrapping="Wrap"/>
+                  <StackPanel Orientation="Horizontal">
+                    <Button Name="BrowseEngine" Content="选择程序" Margin="0,0,8,0"/>
+                    <Button Name="AutoEngine" Content="自动检测" Style="{StaticResource Ghost}"/>
+                  </StackPanel>
+                  <Border Height="1" Background="#EAEBEF" Margin="0,19,0,17"/>
+                  <DockPanel>
+                    <Button Name="AddRoot" DockPanel.Dock="Right" Content="添加目录" Margin="12,0,0,0" VerticalAlignment="Top"/>
+                    <StackPanel>
+                      <TextBlock Text="额外的壁纸库" FontWeight="SemiBold" FontSize="14"/>
+                      <TextBlock Style="{StaticResource Hint}" Text="自动查找创意工坊、内置和个人项目。也可添加包含 project.json 的文件夹。" Margin="0,5,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <StackPanel Name="Roots"/>
+                  <TextBlock Name="ScanErrors" Margin="0,6,0,0" Style="{StaticResource Hint}" Foreground="#975414"/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Row}">
+                <StackPanel>
+                  <TextBlock Text="关于背景显示" FontSize="15" FontWeight="SemiBold"/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,9,0,0" Text="页面分层可让 Codex 和 Antigravity 把壁纸放在文字下方，需单独确认启动。Claude 可选择壁纸打底，授权后只在本机显卡上识别界面底色。"/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="置顶窗口会隐藏背景。网页项目可能联网，动态壁纸可能播放声音。退出 LumaPane 可停止所有效果。"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Margin="4,3,0,12" Text="LumaPane   0.2.0    ·    Windows 10 / 11    ·    非官方独立工具" Style="{StaticResource Hint}"/>
+              <Button Name="Ofl" Content="Google Sans 字体许可" Style="{StaticResource Ghost}" Padding="4,4" Foreground="#3159DA" HorizontalAlignment="Left" FontSize="12"/>
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </Grid>
+      <Border Name="Toast" CornerRadius="12" Background="#F021242C" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+        Padding="19,12" Margin="14,0,14,65" Visibility="Collapsed" MaxWidth="475" IsHitTestVisible="False">
+        <TextBlock Name="ToastText" TextWrapping="Wrap" LineHeight="20" Foreground="White"/>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,98 @@
+/* LumaPane supplies an inert canvas as the first child of the body.
+   Let the native theme show through it. Only the canvas is filtered. */
+:root[data-lumapane] body > canvas#lumapane-wall {
+    display: var(--lp-ag-display, none) !important;
+    position: fixed !important;
+    inset: calc(-1 * var(--lp-bleed, 0px)) !important;
+    z-index: -1 !important;
+    width: calc(100% + 2 * var(--lp-bleed, 0px)) !important;
+    height: calc(100% + 2 * var(--lp-bleed, 0px)) !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: var(--lp-fit, cover) !important;
+    object-position: center !important;
+    opacity: calc(100% - clamp(0%, var(--lp-dim, 14%), 100%)) !important;
+    filter: blur(clamp(0px, var(--lp-blur, 0px), 64px)) !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    -webkit-app-region: no-drag !important;
+}
+
+/* The navigation can be collapsed. Use the desktop workspace itself as the
+   positive signal, leaving the canvas inert throughout onboarding. */
+:root[data-lumapane]:not(:has(.onboarding-shell)) body:has(> #root .agy-shell) {
+    --lp-ag-display: block;
+    --lp-ag-paper: #fff;
+    --lp-ag-pane: #f7f7f9;
+    --lp-ag-card: #f1f2f5;
+    --lp-chat-fill: color-mix(in srgb, var(--lp-ag-paper) clamp(0%, var(--lp-main, 64%), 100%), transparent);
+    --lp-header-fill: color-mix(in srgb, var(--lp-ag-paper) clamp(0%, var(--lp-topbar, 38%), 100%), transparent);
+    --lp-sidebar-fill: color-mix(in srgb, var(--lp-ag-pane) clamp(0%, var(--lp-panel, 76%), 100%), transparent);
+    --lp-message-fill: color-mix(in srgb, var(--lp-ag-card) clamp(0%, var(--lp-composer, var(--lp-bubble, 54%)), 100%), transparent);
+    isolation: isolate !important;
+    background-color: var(--lp-ag-paper) !important;
+    background-image: none !important;
+}
+
+:root[data-lumapane]:not(:has(.onboarding-shell)) body.dark:has(> #root .agy-shell) {
+    --lp-ag-paper: #070708;
+    --lp-ag-pane: #111114;
+    --lp-ag-card: #202024;
+}
+
+/* The theme wrapper and both shells each carry a separate coat of paint. */
+:root[data-lumapane]:not(:has(.onboarding-shell)) body > #root:has(.agy-shell),
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root > :has(> .agy-shell),
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root:has(.agy-shell) :is(.light, .dark):has(.agy-shell, .agy-inset-shell),
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root .agy-shell,
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root .agy-shell .agy-inset-shell {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root .agy-shell .bg-sidebar[role="navigation"]:not(
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]) *
+) {
+    background-color: var(--lp-sidebar-fill) !important;
+}
+
+/* A draggable header immediately precedes the conversation. Only the
+   background is painted, leaving hit regions and native buttons alone. */
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root .agy-shell [data-main-content-header]:not(
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]),
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]) *
+) {
+    background-color: var(--lp-header-fill) !important;
+    background-image: none !important;
+}
+
+/* The inset shell and the main body have different native backgrounds.
+   Leave modal backdrops, menus and consent prompts to the client. */
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root .agy-shell [data-main-content-body]:not(
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]),
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]) *
+) {
+    background-color: var(--lp-chat-fill) !important;
+}
+
+/* A solid outer fill would otherwise show through the inner input card.
+   Retain native borders, focus rings, controls and text selection. */
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root .agy-shell .surface-composer.bg-card-border:has(
+    .surface-composer-card.bg-card[data-chat-mention-drop-target],
+    .surface-composer-card.bg-card [contenteditable="true"]
+):not(
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]),
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]) *
+) {
+    background-color: transparent !important;
+}
+
+:root[data-lumapane]:not(:has(.onboarding-shell)) #root .agy-shell .surface-composer .surface-composer-card.bg-card:is(
+    [data-chat-mention-drop-target],
+    :has([contenteditable="true"])
+):not(
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]),
+    :is(dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [popover], [role="alert"], [role="menu"], [role="listbox"]) *
+) {
+    background-color: var(--lp-message-fill) !important;
+}

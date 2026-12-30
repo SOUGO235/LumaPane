@@ -1,0 +1,153 @@
+# 更新日志 · Changelog
+
+[简体中文](#zh-cn) · [English](#en)
+
+<a id="zh-cn"></a>
+
+## 0.2.0 · Windows 私有预览
+
+### 三个内置插件
+
+- 桌面伴侣新增 **客户端插件 → 一键接入三端**，也可逐个安装、检查、更新或卸载。插件按当前用户安装，保留客户端程序文件。遇到同名冲突或未知改动时停止操作。
+- **Claude Code** 在桌面版 Code 标签页或本机终端输入 `/lumapane` 打开面板。终端可用数字键选图，跳过封面传输。
+- **Antigravity** 可从桌面 App 的 **Plugins → LumaPane** 或侧栏加号打开。**Codex** 可在新会话中请求调用 `open_lumapane`。内嵌面板需要客户端支持 MCP Apps，也可直接使用桌面伴侣。
+- 三个面板均支持搜索、筛选、收藏、调整布局和不透明度、清除当前背景及暂停或恢复全部背景。选中已启用的壁纸时，不透明度调整实时生效。全局暂停期间只保存选择和调整。
+- 客户端图标取自本机安装的应用。桌面伴侣和网页面板内嵌 Google Sans，Claude Code 面板使用宿主字体。
+
+### 实验功能 · 页面分层
+
+- **Codex 和 Antigravity 桌面版** 可在本次启动的主页面内把壁纸放在文字下方。先保存工作并从托盘彻底退出目标客户端，再到桌面伴侣点 **分层启动**。每次都需明确确认。只有桌面伴侣启动并连接成功后，对应插件才显示页面控件。
+- 新增工作区识别。仅在识别到支持的主工作区时向页面传送图像，其他状态显示 **等待进入客户端工作区**。Antigravity 的引导页面不接收壁纸。
+- 可分别调节 **壁纸遮罩 28%**、**会话区底色 18%**、**侧栏底色 56%**、**顶部栏底色 38%**、**输入框底色 54%** 和 **壁纸柔化 3 px**。仅 Codex 另有 **用户气泡底色 54%** 和 **工具面板底色 56%**，不影响回复。旧配置沿用原来的气泡值作为初始输入框底色。遮罩调到 100% 可隐藏壁纸。柔化范围为 0–16 px。
+- 动态壁纸帧率上限可选 **15、24、30、45 或 60 fps**，默认 **30 fps**。实际帧率取决于壁纸源、编码和页面绘制速度。**恢复分层预设** 同时重置外观和帧率上限。
+- **断开分层** 会移除临时样式并保留参数，下一次仍需手动启动。**改用兼容模式** 可恢复窗口合成。连接失败时可彻底退出目标客户端后重试。Claude Code 和终端不支持页面分层。
+- 分层通过匿名调试管道连接由 LumaPane 启动的已签名客户端。接口具备访问会话的能力。分层只传入本机壁纸、设置页面样式并检查效果，不读取聊天、截取客户端画面或开放调试端口。
+- Antigravity 额外核验回环端口归属，仅接受本次启动的主进程或同一安装目录下的直接子进程 `language_server.exe`。签名检查和启动使用同一份安装。辅助程序的 Google 签名无法验证时，警告框默认选择 **否**。不确定原因时请取消。
+
+### Claude Code · 原生柔光
+
+- 桌面版 Code 标签页的本机会话新增 **原生柔光 · 封面配色**。从静态封面在本机采样 20 × 12 个颜色，生成抽象玻璃渐变，不显示原图或实时壁纸。**用户消息** 和 **Claude 回复** 可分别调节底色，默认各 45%。**玻璃底色** 独立调节，默认 42%。
+- 柔光与 Claude 窗口背景互斥。先清除窗口背景，点 **从封面取色** 预览，选择 **取消** 或 **确认替换主题**。确认后会覆盖当前会话的主题样式和声音。**停用柔光** 不会自动恢复其他 Mod 的主题。无法确认归属时可结束本次会话。
+
+### 三种兼容模式
+
+| 模式 | 显示效果与控件 |
+| --- | --- |
+| **普通** | 通过 Windows 桌面窗口管理器（DWM）叠加壁纸，文字也会参与混色。无需捕获客户端画面。 |
+| **浅色增强** | 仅处理 LumaPane 打开的壁纸窗口或静态封面，改善白底上的色彩和深色文字对比度。**三端开启** 和 **三端关闭** 只切换增强，保留各端壁纸和不透明度。增强不可用时回退到普通模式。 |
+| **壁纸打底** | 在已授权客户端的窗口画面中识别底色，尽量保留文字和按钮。新增 **深色界面** 选项。处理失败时隐藏壁纸，方便阅读。 |
+
+- **普通和浅色增强** 可调节 **壁纸不透明度**（0%–85%），提供轻柔 10%、标准 18%、醒目 36%、浓郁 52% 四档。首次使用 Claude 桌面版默认 36%，其他目标默认 18%，保留已有设置。超过 40% 会提示小字可能变淡。调到 0% 隐藏壁纸并释放该目标的渲染资源。
+- **壁纸打底** 单独调节 **界面底色不透明度**（0%–100%），提供 0%、20%、45%、100% 四档，默认 20%。数值越低，壁纸越明显。桌面伴侣新增独立的 GPU **壁纸柔化**，范围为 0–12 px，默认 3 px。
+- 新增 **流畅打底 · 60 帧**，可将动态壁纸打底的目标帧率从默认约 30 帧/秒提高到 60 帧/秒。共用同一张动态壁纸的打底窗口按较高档位取帧，可能增加 GPU 占用和耗电。静态封面不会触发高速刷新。
+- 三个桌面客户端均可在 **分区调节** 中手动设置左侧栏宽度，以及主区顶部和底部的高度，默认分别为窗口的 24%、8% 和 18%。边界按比例计算，不跟踪实际控件。主区、左侧栏、顶部和底部的不透明度默认分别为 20%、56%、38% 和 54%。所有有效区域都为 100% 时，程序释放该目标的打底资源。
+
+### 窗口授权与隐私
+
+- 壁纸打底默认关闭，仅支持三个桌面客户端。首次使用需在桌面伴侣右侧点 **壁纸打底**，分别确认各客户端的窗口捕获权限，适用于该客户端当前和之后打开的匹配主窗口。
+- 在桌面伴侣中授权并开启 **分区调节** 后，刷新 Codex、Antigravity 的 MCP 面板或 Claude 桌面版 Code 标签页里的 `/lumapane` 面板。三个面板均可独立调节主区、侧栏、顶部栏和输入区的底色不透明度（0%–100%），支持预调和播放中调整。旧版主机只支持主区，请同步更新桌面伴侣和插件。
+- 授权、分区开关、边界和流畅打底开关由桌面伴侣管理。授权后，插件可切换打底和调整底色。**同步到三端** 保留独立的打底模式和授权。在桌面伴侣点 **撤销授权** 可停止处理并阻止插件再次开启。自动从备份恢复设置后需重新授权。
+- 撤销时先停止捕获，再写入按客户端区分的撤销标记和主设置。加载设置、启动捕获和定期检查窗口时都会复核标记。主设置写入失败会重试。若两处都无法写入，退出前会再次提示，重启后旧授权可能恢复。
+- 打底通过 Windows.Graphics.Capture 在本机 GPU 上处理壁纸画面和指定客户端的整个窗口。LumaPane 不保存或上传捕获画面。系统可能显示捕获边框。**处理敏感内容或共享屏幕前请关闭打底，缩到托盘仍会继续运行。**
+
+### 壁纸库与终端
+
+- 扫描 Steam 库、已下载的创意工坊项目、引擎自带壁纸和手动添加的目录。新增桌面同款筛选、动态预览、静态封面和 Antigravity 静态主题导出。
+- 通过 Wallpaper Engine 独立窗口播放场景、视频、网页和兼容预设。网页项目及依赖网页的预设可能联网或发声，每次启动后需在本机确认。应用程序类壁纸不会被执行。
+- 客户端分别保存壁纸、布局、静态模式和聚焦设置。终端需在发起绑定后 10 秒内手动切换到目标窗口。该窗口的所有标签页共用背景，终端不支持壁纸打底。
+
+### 性能与恢复
+
+- 插件启动后台服务时延迟加载图库、字体和控件。插件预览图缓存同时限制数量和总字节数。
+- 页面分层以 1280 × 720 的 JPEG 帧传输动态壁纸。两个客户端共用播放窗口时，编码器按较高的帧率上限工作，各端按自己的上限取最新画面，避免积压。要降低共享编码负载，可同时调低两端的帧率上限，或改用静态封面。
+- 动态预览和多个客户端复用相同项目的播放窗口。快速换图时合并待发请求、取消过期任务，并回收已启动的旧窗口。
+- 根据显示模式调整窗口跟踪频率，无绑定图层时停止高频检查。连续调整窗口大小时减少重复分配，最小化后释放闲置的捕获缓冲区。
+- 默认在目标持续不可见约六秒后释放闲置渲染窗口，保留其他目标仍在使用的共享资源。支持在暂停、清除、退出及异常退出后回收专属播放窗口。
+
+### 已知边界
+
+- 页面分层仅针对连接到的主页面。客户端更新可能导致部分样式失效，其他窗口和嵌入页面不保证跟随。
+- 三种兼容模式在 Windows 桌面上合成画面，独立于客户端的原生背景。打底根据像素颜色识别界面，滚动或移动窗口时可能短暂延迟，接近底色的图块也可能被误识别。
+- 浅色增强和壁纸打底都会增加 GPU 占用，建议先用 **720p**。实际效果受 Wallpaper Engine 版本、壁纸依赖和显卡驱动影响。
+- 置顶窗口、远程会话和部分客户端版本可能无法显示效果或内置面板。
+
+请参阅[使用指南](docs/使用指南.md)和[安全与隐私说明](SECURITY.md#zh-cn)。
+
+### 致谢
+
+页面分层的设计思路参考了 [XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism)（[GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)）。LumaPane 独立实现了页面样式和壁纸传输，未复用该项目的代码。
+
+<a id="en"></a>
+
+## 0.2.0 · Windows private preview
+
+### Three bundled plugins
+
+- In **客户端插件** (Client plugins), install all three plugins together or install, check, update and remove each one individually. Per-user installation preserves client binaries and stops on naming conflicts or unexpected modifications.
+- **Claude Code** opens a panel with `/lumapane` in the desktop Code tab or a local terminal. Terminals support number keys and skip cover transfers.
+- **Antigravity** offers **Plugins → LumaPane** and a sidebar plus menu in the desktop app. In **Codex**, ask a new session to call `open_lumapane`. Embedded panels require MCP Apps support. The standalone desktop app also works on its own.
+- All three panels support search, filters, favorites, layout, opacity, clearing a background and pausing or resuming all backgrounds. Opacity changes apply live to the selected active wallpaper. While paused, the app saves changes for later.
+- Client icons come from local installations. The desktop app and web panels bundle Google Sans. The Claude Code panel uses its host font.
+
+### Experimental page layers
+
+- **Codex and Antigravity desktop** can display wallpaper beneath the text of the main page. Save your work, quit the client from the tray and choose **分层启动** (Launch with page layers) in LumaPane. Each launch requires confirmation. The plugin shows layer controls only during a connection initiated by the desktop app.
+- Image delivery starts when LumaPane recognizes a supported main workspace. Otherwise it displays **等待进入客户端工作区** (Waiting for the client workspace). Antigravity onboarding pages receive no wallpaper.
+- Independent defaults are **28% wallpaper shade**, **18% conversation background**, **56% sidebar**, **38% top bar**, **54% composer** and **3 px wallpaper blur**. Only Codex offers separate controls for **user message bubbles at 54%** and the **right tool pane at 56%**. Replies are unaffected. Existing profiles use the former bubble value as the initial composer setting. A 100% shade hides the wallpaper. Blur ranges from 0 to 16 px.
+- Live frame rate caps are **15, 24, 30, 45 or 60 fps**. The default is **30 fps**. The source, encoder and page renderer limit the actual rate. **恢复分层预设** resets both appearance and the cap.
+- **断开分层** (Disconnect layers) removes temporary styles and keeps settings for the next manual launch. **改用兼容模式** (Switch to compatibility mode) restores window compositing. If connection fails, fully quit the client before retrying. Claude Code and terminals do not support page layers.
+- LumaPane connects to a signed client it starts through an anonymous debugging pipe. The interface can access session content. LumaPane sends wallpaper images, applies styles and checks the result without reading chats, capturing client screenshots or opening a debugging port.
+- Antigravity also checks the loopback port owner. It must be the new main process or its direct child `language_server.exe` in the same installation. Signature checks and launch use the same installation. If the helper's Google signature cannot be verified, the warning defaults to **No**. Cancel if you are unsure why.
+
+### Claude Code native glow
+
+- Local sessions in the desktop Code tab can sample a 20 × 12 grid of cover colors to create an abstract glass gradient. The effect displays neither the source image nor a live wallpaper. The backgrounds of **user messages** and **Claude replies** each default to 45% and can be adjusted separately. **Glass background** defaults to 42%.
+- Clear the Claude window background first. Preview with **从封面取色** (Sample cover colors), then cancel or confirm theme replacement. Confirmation replaces the current session's styles and sounds. Stopping glow cannot automatically restore another Mod's theme. End the session if ownership is unclear.
+
+### Three compatibility modes
+
+| Mode | Effect and controls |
+| --- | --- |
+| **Standard** | Desktop Window Manager (DWM) blends wallpaper over the window, including text. It requires no client capture. |
+| **Light theme enhancement** | Processes only LumaPane's wallpaper window or a static cover to improve color and dark text contrast on light backgrounds. Enable or disable it across all three clients while preserving each wallpaper and opacity. It falls back to standard mode when unavailable. |
+| **Wallpaper underlay** | Detects background colors in the permitted client's window to preserve text and controls. Includes a dark theme option. A processing failure hides the wallpaper for readability. |
+
+- **Standard and light theme enhancement** support 0%–85% wallpaper opacity, with presets of 10%, 18%, 36% and 52%. New Claude Desktop profiles default to 36%, other targets to 18%. Existing settings remain intact. A warning above 40% flags reduced contrast for small text. At 0% the app hides the wallpaper and releases that target's rendering resources.
+- **Underlay** has its own 0%–100% background opacity control with presets of 0%, 20%, 45% and 100%. The default is 20%. Lower values reveal more wallpaper. Separate GPU wallpaper blur ranges from 0 to 12 px and defaults to 3 px.
+- **流畅打底 · 60 帧** (Smooth underlay) raises the live underlay target from about 30 fps to 60 fps. Underlay windows sharing the same live wallpaper use the higher rate, which can increase GPU use and power consumption. Static covers do not trigger high-rate refresh.
+- **Region controls** in the desktop app let all three clients set the left sidebar width and the heights of the top and bottom bands in the main area. Defaults are 24%, 8% and 18% of the window dimensions. Boundaries use manual percentages without tracking controls. Main, sidebar, top and bottom opacity default to 20%, 56%, 38% and 54% respectively. When all active regions reach 100%, the app releases underlay resources for that target.
+
+### Window access and privacy
+
+- Underlay is off by default and supports only the three desktop clients. Grant window capture access separately for each in the desktop app. Access covers matching main windows open now or later.
+- After you grant access and enable **分区调节** in the companion, refresh the MCP panel in Codex or Antigravity, or `/lumapane` in Claude Desktop’s Code tab. All three panels now support separate 0%–100% opacity for the main area, sidebar, top bar and input area, both before applying a wallpaper and during playback. Older hosts support only the main area. Update both the companion and the plugin.
+- Only the companion can manage access, toggle region controls or smooth underlay, and change boundaries. Plugins can switch underlay and adjust opacity after permission is granted. Syncing wallpapers across clients preserves individual modes and grants. **撤销授权** (Revoke access) stops processing and blocks plugin reactivation. Automatic backup recovery clears prior grants.
+- Revocation stops capture before writing a per-client marker and the main settings. LumaPane checks markers on settings load, capture startup and periodic window checks. It retries a failed settings write. If both writes fail, the app warns again before exit because an old grant may return after restart.
+- Underlay uses Windows.Graphics.Capture and the local GPU to process wallpaper and the entire selected client window. LumaPane never saves or uploads captured client frames. Windows may show a capture border. **Disable underlay before handling sensitive content or sharing your screen. It can keep running in the tray.**
+
+### Library and terminals
+
+- Scan Steam libraries, downloaded Workshop projects, built-in wallpapers and manually added directories. Filter by current desktop wallpaper, preview live content, use static covers or export a static Antigravity theme.
+- Wallpaper Engine plays scenes, video, web projects and compatible presets in separate windows. Web content and dependent presets may access the network or play sound and require local confirmation each session. Application wallpapers are blocked.
+- Clients store separate wallpaper, layout, static and focus settings. After starting a terminal binding, switch to the target window within 10 seconds. All tabs in the window share the background. Terminals cannot use underlay.
+
+### Performance and recovery
+
+- Background startup from a plugin defers library, font and control loading. The plugin thumbnail cache limits both item count and total bytes.
+- Page layers stream live wallpaper as 1280 × 720 JPEG frames. When two clients share a playback window, the encoder uses the higher frame rate cap. Each client takes the latest frame at its own rate without building a queue. Lower both caps or use a static cover to reduce the shared encoding load.
+- Live preview and clients can share playback windows for the same project. Rapid changes combine pending requests, cancel outdated work and reclaim old windows.
+- Window tracking adapts to the display mode and stops frequent checks when no layers are bound. Resizing reuses buffers where possible. Minimizing releases idle capture buffers.
+- By default, the app releases idle rendering windows after a target stays hidden for about six seconds, preserving resources still in use elsewhere. It can reclaim dedicated playback windows after pause, clear, exit or an unexpected shutdown.
+
+### Known limits
+
+- Page layers target the connected main page. Client changes may break styling. Other windows and embedded pages may look different.
+- Compatibility modes composite on the Windows desktop independently of client backgrounds. Underlay relies on pixel colors. Scrolling or moving the window may introduce a brief delay, and graphics close to the background color can be misclassified.
+- Light theme enhancement and underlay increase GPU load. Start at **720p**. Results depend on the Wallpaper Engine version, project dependencies and graphics drivers.
+- Always-on-top windows, remote sessions and some client versions may prevent effects or embedded panels from appearing.
+
+See the [English overview](README.en.md) and [Security and privacy](SECURITY.md#en).
+
+### Acknowledgments
+
+[XiGuaOhh/codex-prism](https://github.com/XiGuaOhh/codex-prism) ([GPL-3.0](https://github.com/XiGuaOhh/codex-prism/blob/main/LICENSE)) inspired the page layer design. LumaPane implements styling and wallpaper delivery independently and uses no code from that project.

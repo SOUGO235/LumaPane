@@ -1,0 +1,1009 @@
+import { expect, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'lumapane', component: 'Pane', requestId: 'lumapane',
+  viewport: { columns: 110, rows: 40 },
+  props: {
+    title: 'LumaPane', isFocused: true, bodyColumns: 68, placement: 'inline',
+    scroll: { offset: 0, bodyRows: 24 }, view: {}
+  }
+} as const
+
+const ID = 'ab'.repeat(32)
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQI12P4//8/AwAI/AL+IzmNAAAAAElFTkSuQmCC'
+// Synthetic 2 x 2 PNG. Keep the local app icon out of the source tree.
+const BRAND = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGO4WR7+/05FxH8GEAHiAABfKQqjeQ5kagAAAABJRU5ErkJggg=='
+const ITEM = {
+  id: ID, title: '山间云', kind: 'scene', png: PNG, favorite: false, desktop: true,
+  canPlay: true, web: false, reason: ''
+}
+const STATUS = {
+  ok: true, message: '', engine: true, enabled: false, active: '', paused: false,
+  strength: 18, fit: 'cover', still: false, focusOnly: false, lightBoost: false,
+  baseAllowed: false, baseMode: false, baseRegions: false, panelOpacity: 20, darkBase: false
+}
+const PAGE = { ...STATUS, page: 0, pages: 2, total: 7, items: [ITEM] }
+const REGIONS = { regionSide: 56, regionTop: 38, regionBottom: 54 }
+
+function reply(data: unknown) {
+  return { value: {
+    exitCode: 0, stdout: JSON.stringify(data) + '\r\n', stderr: '',
+    isStdoutTruncated: false, isStderrTruncated: false
+  } }
+}
+
+test('register only at startup, query only on /lumapane, Desktop cards and full controls', async ($, on) => {
+  let command = '', pane = '', closed = '', favorite = false, enabled = false, paused = false
+  const requests: any[] = []
+  const launches: any[] = []
+  on('session.start', () => ({ cwd: '/test' }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('command.register', ($, e) => { command = e.name; return { value: undefined } })
+  on('ui.open', ($, e) => { pane = e.title; return { value: { isPlaced: true } } })
+  on('ui.close', ($, e) => { closed = e.id; return { value: undefined } })
+  on('process.run', ($, e) => {
+    launches.push([e.argv, e.init.timeoutMs, Object.keys(e.init).sort()])
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'favorite') favorite = !favorite
+    if (req.action === 'apply') enabled = true
+    if (req.action === 'clear') enabled = false
+    if (req.action === 'pause') paused = true
+    if (req.action === 'resume') paused = false
+    const status = { ...STATUS, enabled, active: enabled ? ID : '', paused }
+    return req.action === 'library' ? reply({ ...PAGE, ...status, page: req.page, items: [{ ...ITEM, favorite }] }) : reply(status)
+  })
+
+  await $.session.start({ cwd: '/test', surface: null, isInteractive: false })
+  expect(command).toBe('lumapane')
+  expect(requests).toEqual([])
+  const result = await $.command.run({ command: 'lumapane', args: '' })
+  expect(result.text).toBeUndefined()
+  expect(result.context).toBeUndefined()
+  expect(pane).toBe('LumaPane')
+  expect(requests).toEqual([{ action: 'library', target: 'claude', query: '', page: 0, count: 6, kind: 'all' }])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Image' })).toBeDefined()
+  expect(await ui.find({ key: 'apply' })).toBeUndefined()
+  const query = '山间 "云" & | $(test) 😀'
+  await ui.input({ key: 'search', text: query })
+  await ui.select({ key: 'kind', value: 'scene' })
+  await ui.press({ key: 'next' })
+  expect(requests[3]).toEqual({ action: 'library', target: 'claude', query, page: 1, count: 6, kind: 'scene' })
+  await ui.press({ key: 'prev' })
+  await ui.press({ key: 'pick-1' })
+  await ui.input({ key: 'strength', text: '32' })
+  await ui.press({ key: 'more' })
+  await ui.select({ key: 'fit', value: 'contain' })
+  await ui.press({ key: 'focus' })
+  await ui.press({ key: 'favorite' })
+  expect(requests[5]).toEqual({ action: 'favorite', target: 'claude', id: ID })
+  expect(requests[6]).toEqual({ action: 'library', target: 'claude', query, page: 0, count: 6, kind: 'scene' })
+  await ui.press({ key: 'apply' })
+  expect(requests[7]).toEqual({
+    action: 'apply', target: 'claude', id: ID,
+    strength: 34, fit: 'contain', still: false, focusOnly: true, lightBoost: false
+  })
+  await ui.press({ key: 'pause' })
+  await ui.press({ key: 'resume' })
+  await ui.press({ key: 'clear' })
+  expect(requests.slice(8)).toEqual([
+    { action: 'pause', target: 'claude' }, { action: 'resume', target: 'claude' }, { action: 'clear', target: 'claude' }
+  ])
+  await ui.press({ key: 'close' })
+  expect(closed).toBe('lumapane')
+  for (const [argv, timeout, keys] of launches) {
+    expect(argv.length).toBe(3)
+    expect(argv[0].endsWith('/bin/LumaPane.exe')).toBe(true)
+    expect(argv.slice(1)).toEqual(['--native', 'claude'])
+    expect(timeout).toBe(15000)
+    expect(keys).toEqual(['stdin', 'timeoutMs'])
+  }
+  await ui.unmount()
+})
+
+test('terminal default, keyboard rows, Web consent hint, opacity bounds and target switch', async ($, on) => {
+  const requests: any[] = []
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    return reply(req.action === 'library'
+      ? { ...PAGE, items: [{ ...ITEM, png: '', hasCover: true, web: true, kind: 'web' }] }
+      : STATUS)
+  })
+  await $.command.run({ command: 'lumapane', args: 'ignored' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 30 } })
+  expect(requests[0]).toEqual({
+    action: 'library', target: 'terminal', query: '', page: 0, count: 6, kind: 'all', thumbnails: false
+  })
+  expect(await ui.find({ type: 'Image' })).toBeUndefined()
+  await ui.press({ key: 'pick-1' })
+  expect(await ui.find({ type: 'Text', text: /10 秒内切到目标终端.*已绑定时沿用原窗口/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /网页壁纸/ })).toBeDefined()
+  expect((await ui.find({ key: 'opacity-52' }))?.text).toBe('浓郁 52%')
+  await ui.press({ key: 'opacity-52' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('52')
+  expect(await ui.find({ type: 'Text', text: /小字可能变淡/ })).toBeDefined()
+  expect(requests.length).toBe(1)
+  await ui.input({ key: 'strength', text: '86' })
+  expect(await ui.find({ type: 'Text', text: /壁纸不透明度需为/ })).toBeDefined()
+  await ui.input({ key: 'strength', text: '2' })
+  await ui.press({ key: 'less' })
+  await ui.press({ key: 'apply' })
+  expect(requests[1]).toEqual({
+    action: 'apply', target: 'terminal', id: ID, strength: 0, fit: 'cover', still: false, focusOnly: false, lightBoost: false
+  })
+  await ui.select({ key: 'target', value: 'claude' })
+  expect(requests[2].target).toBe('claude')
+  await ui.select({ key: 'kind', value: 'star' })
+  expect(requests[3].kind).toBe('star')
+  await ui.press({ key: 'reset' })
+  expect(requests[4].kind).toBe('all')
+  await ui.input({ key: 'search', text: '云' })
+  await ui.press({ key: 'next' })
+  await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'pick-1' })
+  await ui.press({ key: 'favorite' })
+  expect(requests[8]).toEqual({ action: 'favorite', target: 'claude', id: ID })
+  expect(requests[9].action).toBe('library')
+  for (const req of requests.filter(req => req.action === 'library')) expect(req.thumbnails).toBe(false)
+  await ui.unmount()
+})
+
+test('desktop renders the local brand PNG independently of covers and target selection', async ($, on) => {
+  const requests: any[] = []
+  let brand = BRAND
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const request = JSON.parse(e.init.stdin)
+    requests.push(request)
+    return reply({ ...PAGE, brand })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const images = await ui.findAll({ type: 'Image' })
+  expect(images.length).toBe(2)
+  expect(images[0].props.alt).toBe('Claude')
+  expect(images[0].props.source).toEqual({ png: BRAND })
+  expect(images[1].props.source).toEqual({ png: PNG })
+  await ui.select({ key: 'target', value: 'terminal' })
+  expect(requests[1]).toEqual({ action: 'library', target: 'terminal', query: '', page: 0, count: 6, kind: 'all' })
+  expect((await ui.findAll({ type: 'Image' }))[0].props.source).toEqual({ png: BRAND })
+  brand = 'file:///invalid-local-logo.png'
+  await ui.press({ key: 'refresh' })
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(1)
+  expect((await ui.find({ type: 'Image' }))?.props.source).toEqual({ png: PNG })
+  brand = BRAND + 'x'.repeat(40000)
+  await ui.press({ key: 'refresh' })
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(1)
+  await ui.unmount()
+})
+
+test('invalid revisions, blocked wallpaper, malformed replies and oversized search cannot launch playback', async ($, on) => {
+  let runs = 0
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', () => {
+    runs++
+    if (runs === 1) return reply({ ...PAGE, items: [
+      { ...ITEM, id: 'not-a-revision' }, { ...ITEM, title: 'C:\\private\\file', canPlay: false, reason: '不可播放' }
+    ] })
+    if (runs === 2) return reply({ ok: false, message: '请刷新后重试。' })
+    return { value: { exitCode: 1, stdout: 'invalid', stderr: 'private shell error' } }
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'pick-2' })).toBeUndefined()
+  await ui.press({ key: 'pick-1' })
+  expect(await ui.find({ type: 'Text', text: '不可播放' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /private/ })).toBeUndefined()
+  expect(await ui.find({ key: 'apply' })).toBeUndefined()
+  await ui.input({ key: 'search', text: 'a'.repeat(161) })
+  expect(runs).toBe(1)
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: '请刷新后重试。' })).toBeDefined()
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /无法连接/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /private/ })).toBeUndefined()
+  expect(await ui.find({ key: 'apply' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('headless invocations never open a library or launch a process', async ($, on) => {
+  on('session.surfaces', () => ({ value: [] }))
+  const result = await $.command.run({ command: 'lumapane', args: '' })
+  expect(result.text.includes('本机')).toBe(true)
+})
+
+test('paused apply saves without resuming, and a saved choice does not assert playback', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, engine: false, enabled: true, active: ID, paused: true }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'resume') {
+      status.paused = false
+      status.message = '已恢复播放。'
+    }
+    return reply(req.action === 'library' ? { ...PAGE, ...status } : status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ key: 'apply' }))?.text).toBe('保存选择')
+  expect(await ui.find({ type: 'Text', text: /暂停期间只保存选择/ })).toBeDefined()
+  await ui.input({ key: 'strength', kind: 'change', text: '86' })
+  await ui.press({ key: 'apply' })
+  expect(requests.length).toBe(1)
+  await ui.input({ key: 'strength', kind: 'change', text: '85' })
+  await ui.press({ key: 'apply' })
+  expect(requests[1].strength).toBe(85)
+  expect(requests.map(req => req.action)).toEqual(['library', 'apply'])
+  expect(await ui.find({ key: 'resume' })).toBeDefined()
+  await ui.press({ key: 'resume' })
+  expect(requests[2]).toEqual({ action: 'resume', target: 'claude' })
+  expect(await ui.find({ type: 'Text', text: '已选择' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Wallpaper Engine 未运行/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '已解除全部暂停。' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /正在播放|已恢复播放|已应用/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('six desktop cards, missing cover, removing the last favorite and an empty search', async ($, on) => {
+  const items = Array.from({ length: 6 }, (_, i) => ({
+    ...ITEM, id: String(i).repeat(64), favorite: i === 5, png: i ? PNG : '', title: '壁纸 ' + i
+  }))
+  let favorite = true
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'favorite') {
+      favorite = false
+      return reply(STATUS)
+    }
+    const list = req.kind === 'star' ? (favorite ? [items[5]] : []) : items
+    return reply({ ...PAGE, pages: 1, items: list, total: list.length })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(5)
+  expect(await ui.find({ type: 'Text', text: '暂无封面' })).toBeDefined()
+  expect(await ui.find({ key: 'pick-6' })).toBeDefined()
+  await ui.select({ key: 'kind', value: 'star' })
+  await ui.press({ key: 'pick-1' })
+  expect((await ui.find({ key: 'favorite' }))?.text).toBe('取消收藏')
+  await ui.press({ key: 'favorite' })
+  expect(await ui.find({ key: 'apply' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /没有匹配/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('an unplaced panel and an unrelated pane never query local data', async ($, on) => {
+  let runs = 0
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('ui.open', () => ({ value: { isPlaced: false, reason: 'narrow' } }))
+  on('process.run', () => { runs++; return reply(PAGE) })
+  await $.command.run({ command: 'lumapane', args: '' })
+  expect(runs).toBe(0)
+  const ui = await $.ui.mount({ ...PANE, requestId: 'other-pane', surface: 'terminal' })
+  expect(await ui.find({ key: 'search' })).toBeUndefined()
+  expect(runs).toBe(0)
+  await ui.unmount()
+})
+
+test('current desktop project updates only opacity, does not resume or switch wallpapers', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, strength: 36, active: ID, enabled: true, paused: true }
+  const other = { ...ITEM, id: 'cd'.repeat(32), title: '另一张' }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'library') return reply({ ...PAGE, ...status, items: [ITEM, other] })
+    if (req.action === 'opacity') status.strength = req.strength
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('36')
+  expect((await ui.find({ key: 'strength' }))?.props.label).toBe('壁纸不透明度 (%)')
+  for (const value of [10, 18, 36, 52]) {
+    await ui.press({ key: 'opacity-' + value })
+    expect((await ui.find({ key: 'strength' }))?.props.value).toBe(String(value))
+  }
+  expect(await ui.find({ type: 'Text', text: /小字可能变淡/ })).toBeDefined()
+  await ui.press({ key: 'more' })
+  await ui.press({ key: 'less' })
+  await ui.input({ key: 'strength', text: '40' })
+  expect(await ui.find({ type: 'Text', text: /小字可能变淡/ })).toBeUndefined()
+  await ui.input({ key: 'strength', text: '41' })
+  expect(await ui.find({ type: 'Text', text: /小字可能变淡/ })).toBeDefined()
+  await ui.input({ key: 'strength', text: '0' })
+  expect(await ui.find({ type: 'Text', text: /渲染资源已释放/ })).toBeDefined()
+  for (const text of ['86', '-1', '2.5', ' ', '1e1']) await ui.input({ key: 'strength', text })
+  expect(requests.slice(1)).toEqual([10, 18, 36, 52, 54, 52, 40, 41, 0].map(strength => ({
+    action: 'opacity', target: 'claude', id: ID, strength
+  })))
+  expect(await ui.find({ key: 'resume' })).toBeDefined()
+  await ui.press({ key: 'pick-2' })
+  await ui.press({ key: 'opacity-36' })
+  await ui.input({ key: 'strength', text: '85' })
+  await ui.press({ key: 'more' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('85')
+  expect(requests.length).toBe(10)
+  await ui.press({ key: 'pick-1' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('0')
+  await ui.press({ key: 'pick-2' })
+  await ui.press({ key: 'opacity-18' })
+  await ui.press({ key: 'apply' })
+  expect(requests[10]).toEqual({
+    action: 'apply', target: 'claude', id: other.id, strength: 18, fit: 'cover', still: false, focusOnly: false, lightBoost: false
+  })
+  await ui.unmount()
+})
+
+test('terminal opacity errors keep the saved selection, disabled projects are drafts only', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, strength: 18, active: ID, enabled: true }
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'library') return reply({ ...PAGE, ...status, items: [{ ...ITEM, png: '', hasCover: true }] })
+    if (req.action === 'opacity') {
+      if (req.strength === 85) return reply({ ok: false, message: '项目已变化。' })
+      status.strength = req.strength
+    }
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('18')
+  await ui.input({ key: 'strength', text: '85' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('18')
+  expect(await ui.find({ type: 'Text', text: '项目已变化。' })).toBeDefined()
+  await ui.press({ key: 'opacity-10' })
+  expect(requests[2]).toEqual({ action: 'opacity', target: 'terminal', id: ID, strength: 10 })
+  status.enabled = false
+  await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'opacity-36' })
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('36')
+  expect(requests.map(req => req.action)).toEqual(['library', 'opacity', 'opacity', 'library'])
+  await ui.unmount()
+})
+
+test('light boost is opt-in, independent of opacity, and cannot bring back a cleared wallpaper', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, enabled: true, active: ID, strength: 52, paused: true }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    if (req.action === 'lighting') status.lightBoost = req.lightBoost
+    if (req.action === 'opacity') status.strength = req.strength
+    if (req.action === 'clear') { status.enabled = false; status.active = '' }
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 关')
+  expect(await ui.find({ type: 'Text', text: /白色界面.*深色文字.*GPU.*普通叠加/ })).toBeDefined()
+  await ui.press({ key: 'lighting' })
+  expect(requests[1]).toEqual({ action: 'lighting', target: 'claude', id: ID, lightBoost: true })
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 开')
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('52')
+  await ui.press({ key: 'opacity-36' })
+  expect(requests[2]).toEqual({ action: 'opacity', target: 'claude', id: ID, strength: 36 })
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 开')
+  await ui.press({ key: 'lighting' })
+  expect(requests[3]).toEqual({ action: 'lighting', target: 'claude', id: ID, lightBoost: false })
+  expect(await ui.find({ key: 'resume' })).toBeDefined()
+  await ui.press({ key: 'clear' })
+  await ui.press({ key: 'lighting' })
+  expect(requests.map(req => req.action)).toEqual(['library', 'lighting', 'opacity', 'lighting', 'clear'])
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 开')
+  expect(await ui.find({ type: 'Text', text: /当前为预调值/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('terminal keeps light boost as a draft until apply and reports a rejected live change', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS }
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    if (req.action === 'apply') { status.enabled = true; status.active = req.id; status.lightBoost = req.lightBoost }
+    if (req.action === 'lighting') return reply({ ok: false, message: '当前项目已变更。' })
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 28 } })
+  await ui.press({ key: 'pick-1' })
+  await ui.press({ key: 'lighting' })
+  expect(requests.length).toBe(1)
+  await ui.press({ key: 'apply' })
+  expect(requests[1]).toEqual({
+    action: 'apply', target: 'terminal', id: ID, strength: 18, fit: 'cover',
+    still: false, focusOnly: false, lightBoost: true
+  })
+  await ui.press({ key: 'refresh' })
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 开')
+  await ui.press({ key: 'lighting' })
+  expect(requests[3]).toEqual({ action: 'lighting', target: 'terminal', id: ID, lightBoost: false })
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 开')
+  expect(await ui.find({ type: 'Text', text: '当前项目已变更。' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('near-simultaneous opacity and lighting requests are serialized', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, enabled: true, active: ID }
+  let pending = 0, peak = 0
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', async ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    requests.push(req)
+    peak = Math.max(peak, ++pending)
+    await Promise.resolve()
+    if (req.action === 'opacity') status.strength = req.strength
+    if (req.action === 'lighting') status.lightBoost = req.lightBoost
+    pending--
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await Promise.all([ui.press({ key: 'opacity-52' }), ui.press({ key: 'lighting' })])
+  expect(peak).toBe(1)
+  expect(requests).toEqual([
+    { action: 'opacity', target: 'claude', id: ID, strength: 52 },
+    { action: 'lighting', target: 'claude', id: ID, lightBoost: true }
+  ])
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('52')
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 开')
+  await ui.unmount()
+})
+
+test('a clear observed in an opacity reply cancels a concurrent live lighting edit', async ($, on) => {
+  const actions: string[] = []
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', async ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    actions.push(req.action)
+    if (req.action === 'library') return reply({ ...PAGE, enabled: true, active: ID })
+    await Promise.resolve()
+    return reply({ ...STATUS, enabled: false, active: '', strength: 52 })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await Promise.all([ui.press({ key: 'opacity-52' }), ui.press({ key: 'lighting' })])
+  expect(actions).toEqual(['library', 'opacity'])
+  expect(await ui.find({ key: 'clear' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('base controls require a host grant, preview locally and apply authorized values together', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, strength: 36 }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    if (req.action === 'apply') Object.assign(status, {
+      enabled: true, active: req.id, baseMode: req.baseMode, panelOpacity: req.panelOpacity, darkBase: req.darkBase
+    })
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 32 } })
+  await ui.press({ key: 'pick-1' })
+  expect(await ui.find({ type: 'Text', text: /桌面版允许/ })).toBeDefined()
+  expect(await ui.find({ key: 'baseMode' })).toBeUndefined()
+  expect(await ui.find({ key: 'panelOpacity' })).toBeUndefined()
+  expect(await ui.find({ key: 'darkBase' })).toBeUndefined()
+  expect(requests.length).toBe(1)
+  await ui.press({ key: 'open' })
+  expect(requests[1]).toEqual({ action: 'open', target: 'claude' })
+  expect(await ui.find({ key: 'baseMode' })).toBeUndefined()
+  status.baseAllowed = true
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ key: 'open' })).toBeUndefined()
+  expect((await ui.find({ key: 'baseMode' }))?.text).toBe('壁纸打底 · 关')
+  expect(await ui.find({ type: 'Text', text: /显卡.*不保存.*上传.*捕获边框/ })).toBeDefined()
+  await ui.press({ key: 'baseMode' })
+  expect((await ui.find({ key: 'panelOpacity' }))?.props.value).toBe('20')
+  expect((await ui.find({ key: 'panelOpacity' }))?.props.label).toBe('界面底色不透明度 (%)')
+  expect(await ui.find({ key: 'lighting' })).toBeUndefined()
+  expect(await ui.find({ key: 'strength' })).toBeUndefined()
+  expect(await ui.find({ key: 'opacity-52' })).toBeUndefined()
+  expect((await ui.find({ key: 'panel-0' }))?.text).toBe('0% 纯壁纸')
+  expect((await ui.find({ key: 'panel-100' }))?.text).toBe('100% 原界面')
+  await ui.press({ key: 'panel-45' })
+  await ui.press({ key: 'darkBase' })
+  expect((await ui.find({ key: 'darkBase' }))?.text).toBe('深色客户端 · 开')
+  await ui.input({ key: 'panelOpacity', kind: 'change', text: '101' })
+  await ui.press({ key: 'apply' })
+  expect(await ui.find({ type: 'Text', text: /底色不透明度需为/ })).toBeDefined()
+  expect(requests.length).toBe(3)
+  await ui.input({ key: 'panelOpacity', kind: 'change', text: '63' })
+  await ui.press({ key: 'apply' })
+  expect(requests[3]).toEqual({
+    action: 'apply', target: 'claude', id: ID, strength: 36, fit: 'cover',
+    still: false, focusOnly: false, lightBoost: false, baseMode: true, panelOpacity: 63, darkBase: true
+  })
+  status.baseAllowed = false
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ key: 'open' })).toBeDefined()
+  expect(await ui.find({ key: 'baseMode' })).toBeUndefined()
+  expect(await ui.find({ key: 'panelOpacity' })).toBeUndefined()
+  expect(await ui.find({ key: 'strength' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('active desktop base edits use only base fields, never resume, and restore normal controls', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, enabled: true, active: ID, paused: true, strength: 52, lightBoost: true, baseAllowed: true }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    requests.push(req)
+    if (req.action === 'base') Object.assign(status, {
+      baseMode: req.baseMode, panelOpacity: req.panelOpacity, darkBase: req.darkBase
+    })
+    if (req.action === 'clear') Object.assign(status, { enabled: false, active: '' })
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'baseMode' })
+  await ui.press({ key: 'darkBase' })
+  for (const value of [0, 20, 45, 100]) {
+    await ui.press({ key: 'panel-' + value })
+    expect((await ui.find({ key: 'panelOpacity' }))?.props.value).toBe(String(value))
+  }
+  await ui.input({ key: 'panelOpacity', text: '8' })
+  for (const text of ['101', '999', '1.5', '-1', '', '1e1']) await ui.input({ key: 'panelOpacity', text })
+  expect(requests.length).toBe(7)
+  await ui.press({ key: 'baseMode' })
+  expect(requests).toEqual([
+    [true, 20, false], [true, 20, true], [true, 0, true], [true, 20, true],
+    [true, 45, true], [true, 100, true], [true, 8, true], [false, 8, true]
+  ].map(([baseMode, panelOpacity, darkBase]) => ({
+    action: 'base', target: 'claude', id: ID, baseMode, panelOpacity, darkBase
+  })))
+  expect(await ui.find({ key: 'resume' })).toBeDefined()
+  expect((await ui.find({ key: 'strength' }))?.props.value).toBe('52')
+  expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 开')
+  expect(await ui.find({ key: 'darkBase' })).toBeUndefined()
+  await ui.press({ key: 'clear' })
+  await ui.press({ key: 'baseMode' })
+  await ui.press({ key: 'panel-0' })
+  expect(requests.length).toBe(9)
+  expect(requests[8]).toEqual({ action: 'clear', target: 'claude' })
+  await ui.unmount()
+})
+
+test('returning to the live wallpaper discards draft edits on filters and clicks', async ($, on) => {
+  const writes: any[] = []
+  const alternate = { ...ITEM, id: '79'.repeat(32), kind: 'video', title: '其他项目' }
+  const status = { ...STATUS, enabled: true, active: ID, strength: 36 }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') {
+      const items = req.kind === 'scene' ? [ITEM] : [ITEM, alternate]
+      return reply({ ...PAGE, ...status, pages: 1, total: items.length, items })
+    }
+    writes.push(req)
+    if (req.action === 'opacity') status.strength = req.strength
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  for (const choice of ['click', 'filter']) {
+    await ui.press({ key: 'pick-2' })
+    await ui.press({ key: 'opacity-10' })
+    await ui.select({ key: 'fit', value: 'contain' })
+    await ui.press({ key: 'focus' })
+    await ui.press({ key: 'lighting' })
+    await ui.input({ key: 'strength', kind: 'change', text: '7' })
+    if (choice === 'click') await ui.press({ key: 'pick-1' })
+    else await ui.select({ key: 'kind', value: 'scene' })
+    expect((await ui.find({ key: 'strength' }))?.props.value).toBe('36')
+    expect((await ui.find({ key: 'fit' }))?.props.value).toBe('cover')
+    expect((await ui.find({ key: 'focus' }))?.text).toBe('始终显示')
+    expect((await ui.find({ key: 'lighting' }))?.text).toBe('浅色增强 · 关')
+  }
+  expect(writes.length).toBe(0)
+  await ui.press({ key: 'more' })
+  expect(writes).toEqual([{ action: 'opacity', target: 'claude', id: ID, strength: 38 }])
+  await ui.unmount()
+})
+
+test('neither a terminal target nor a terminal UI sends or shows base controls', async ($, on) => {
+  const requests: any[] = []
+  let surface: 'desktop' | 'terminal' = 'desktop'
+  on('session.surfaces', () => ({ value: [surface] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    return reply({ ...PAGE, ...REGIONS, enabled: true, active: ID, baseAllowed: true, baseMode: true,
+      baseRegions: true, baseHidden: false, panelOpacity: 45, darkBase: true })
+  })
+  for (const view of ['desktop', 'terminal'] as const) {
+    surface = view
+    await $.command.run({ command: 'lumapane', args: '' })
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await ui.select({ key: 'target', value: surface === 'desktop' ? 'terminal' : 'claude' })
+    await ui.press({ key: 'pick-1' })
+    for (const key of ['open', 'baseMode', 'baseArea', 'panelOpacity', 'darkBase']) expect(await ui.find({ key })).toBeUndefined()
+    if (surface === 'terminal') {
+      for (const key of ['strength', 'lighting', 'opacity-52']) expect(await ui.find({ key })).toBeUndefined()
+      expect(await ui.find({ type: 'Text', text: /Claude 桌面已启用壁纸打底/ })).toBeDefined()
+    } else {
+      expect(await ui.find({ key: 'strength' })).toBeDefined()
+      expect(await ui.find({ key: 'lighting' })).toBeDefined()
+    }
+    await ui.press({ key: 'apply' })
+    await ui.unmount()
+  }
+  expect(requests.filter(r => r.action === 'apply').map(r => r.target)).toEqual(['terminal', 'claude'])
+  expect(requests.find(r => r.action === 'apply' && r.target === 'claude')).toEqual({
+    action: 'apply', target: 'claude', id: ID, still: false, fit: 'cover', focusOnly: false
+  })
+  expect(requests.some(r => r.action === 'base' || 'baseMode' in r || 'panelOpacity' in r || 'darkBase' in r)).toBe(false)
+  expect(requests.some(r => Object.keys(REGIONS).some(key => key in r))).toBe(false)
+})
+
+const GLOW_SITE = {
+  plugin: 'lumapane', component: 'Backdrop', requestId: 'backdrop', surface: 'desktop',
+  viewport: PANE.viewport, props: { plugin: 'lumapane', scene: 'lumapane-soft-glow', glass: { blur: 14, opacity: 0.42 } }
+} as const
+const PALETTE = { ok: true, colors: Array.from({length: 240}, (_, i) => i < 120 ? '#1d496a' : '#F4ADA6') }
+
+test('desktop glow needs an explicit palette preview and confirmation, and clears only a verified scene', async ($, on) => {
+  const requests: any[] = [], themes: any[] = []
+  let clears = 0
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    return reply(req.action === 'palette' ? PALETTE : req.action === 'status' ? STATUS : PAGE)
+  })
+  on('theme.set', ($, theme) => { themes.push(theme); return { value: { isDrawn: true, requestId: 'backdrop' } } })
+  on('theme.clear', () => { clears++; return { value: { isDrawn: false, reason: 'cleared' } } })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'pick-1' })
+  expect((await ui.find({ key: 'glow-sample' }))?.text).toBe('从封面取色')
+  expect(requests.length).toBe(1)
+  await ui.press({ key: 'glow-sample' })
+  expect(requests[1]).toEqual({ action: 'palette', target: 'claude', id: ID })
+  expect(await ui.find({ type: 'Text', text: /无法自动还原/ })).toBeDefined()
+  expect(await ui.find({ type: 'Svg' })).toBeDefined()
+  await ui.press({ key: 'glow-cancel' })
+  expect(themes.length).toBe(0)
+  await ui.press({ key: 'glow-sample' })
+  await ui.press({ key: 'glow-confirm' })
+  expect(requests[3]).toEqual({ action: 'status', target: 'claude' })
+  expect(themes.length).toBe(1)
+  expect(themes[0].backdrop).toEqual({ scene: 'lumapane-soft-glow', glass: { blur: 14, opacity: 0.42 } })
+  expect(themes[0].style.UserMessage.backgroundColor).toBe('rgba(161,143,130,0.45)')
+  expect(await ui.find({ key: 'glow-stop' })).toBeUndefined()
+  expect(await ui.find({ key: 'apply' })).toBeUndefined()
+  const layer = await $.ui.mount(GLOW_SITE)
+  const svg = await layer.find({ type: 'Svg' })
+  expect(svg?.props.alt).toBe('原生柔光 · 封面配色')
+  const source = String(svg?.props.source)
+  expect(source.split('<radialGradient ').length - 1).toBe(15)
+  expect(source.includes('#1d496a')).toBe(true)
+  expect(source.includes('#f4ada6')).toBe(true)
+  expect(/data:|href=|base64|file:|<image|<script|foreignObject/i.test(source)).toBe(false)
+  expect(source.length < 5000).toBe(true)
+  expect((await ui.find({ key: 'glow-user' }))?.props.label).toBe('用户消息')
+  expect((await ui.find({ key: 'glow-reply' }))?.props.label).toBe('Claude 回复')
+  expect((await ui.find({ key: 'glow-glass' }))?.props.label).toBe('玻璃底色')
+  await ui.select({ key: 'glow-user', value: '20' })
+  await ui.select({ key: 'glow-reply', value: '70' })
+  await ui.select({ key: 'glow-glass', value: '0' })
+  await ui.select({ key: 'glow-glass', value: '100' })
+  await ui.select({ key: 'glow-user', value: '0' })
+  await ui.select({ key: 'glow-reply', value: '100' })
+  const levels = [[0.45,0.45,0.42], [0.2,0.45,0.42], [0.2,0.7,0.42], [0.2,0.7,0],
+    [0.2,0.7,1], [0,0.7,1], [0,1,1]]
+  expect(themes.length).toBe(levels.length)
+  for (const [index, [user, assistant, glass]] of levels.entries()) {
+    const theme = themes[index]
+    expect(theme.style.UserMessage.backgroundColor).toBe('rgba(161,143,130,' + user + ')')
+    expect(theme.style.AssistantMessage.backgroundColor).toBe('rgba(140,149,160,' + assistant + ')')
+    expect(theme.backdrop).toEqual({ scene: 'lumapane-soft-glow', glass: { blur: 14, opacity: glass } })
+  }
+  await $.command.run({ command: 'lumapane', args: '' })
+  expect((await ui.find({ key: 'glow-user' }))?.props.value).toBe('0')
+  expect((await ui.find({ key: 'glow-reply' }))?.props.value).toBe('100')
+  expect((await ui.find({ key: 'glow-glass' }))?.props.value).toBe('100')
+  expect(clears).toBe(0)
+  await layer.unmount()
+  await ui.press({ key: 'glow-stop' })
+  expect(clears).toBe(1)
+  expect(await ui.find({ key: 'glow-stop' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('invalid swatches, URL markup, activation conflicts and a later enabled window cannot set a theme', async ($, on) => {
+  let response: any
+  let sets = 0
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('theme.set', () => { sets++; return { value: { isDrawn: true, requestId: 'backdrop' } } })
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'palette') return reply(response)
+    if (req.action === 'status') return reply({ ...STATUS, enabled: true, active: ID })
+    return reply(PAGE)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'pick-1' })
+  for (const bad of [
+    { ok: false, message: '没有封面' }, { ok: true, colors: PALETTE.colors.slice(1) },
+    ...['file:/x', 'data:image/png;base64,a', '<image/>', '#FFFFFF00', '#123', 1].map(c =>
+      ({ ok: true, colors: [c, ...PALETTE.colors.slice(1)] }))
+  ]) {
+    response = bad
+    await ui.press({ key: 'glow-sample' })
+    expect(await ui.find({ key: 'glow-confirm' })).toBeUndefined()
+    expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+  }
+  response = PALETTE
+  await ui.press({ key: 'glow-sample' })
+  await ui.press({ key: 'glow-confirm' })
+  expect(sets).toBe(0)
+  expect(await ui.find({ key: 'glow-sample' })).toBeUndefined()
+  expect(await ui.find({ key: 'clear' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('an overlapping theme from another mod takes precedence and disables our clear', {
+  plugins: [{
+    name: 'other-theme',
+    register(on) {
+      on('command.run', { command: 'other-theme' }, async $ => {
+        await $.theme.set({ backdrop: { color: '#123456' } })
+        return {}
+      })
+    }
+  }]
+}, async ($, on) => {
+  let clears = 0, sets = 0
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => reply(JSON.parse(e.init.stdin).action === 'palette' ? PALETTE : PAGE))
+  on('theme.set', () => { sets++; return { value: { isDrawn: true, requestId: 'backdrop' } } })
+  on('theme.clear', () => { clears++; return { value: { isDrawn: false, reason: 'cleared' } } })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'pick-1' })
+  await ui.press({ key: 'glow-sample' })
+  await ui.press({ key: 'glow-confirm' })
+  const layer = await $.ui.mount(GLOW_SITE)
+  expect(await ui.find({ key: 'glow-stop' })).toBeDefined()
+  await layer.unmount()
+  await $.command.run({ command: 'other-theme', args: '' })
+  expect(sets).toBe(2)
+  expect(clears).toBe(0)
+  expect(await ui.find({ key: 'glow-stop' })).toBeUndefined()
+  expect(await ui.find({ key: 'glow-sample' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /已有其他主题/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('no native glow controls in a terminal UI or on a terminal target', async ($, on) => {
+  let surface: 'terminal' | 'desktop' = 'terminal'
+  const requests: string[] = []
+  on('session.surfaces', () => ({ value: [surface] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    requests.push(JSON.parse(e.init.stdin).action)
+    return reply(PAGE)
+  })
+  for (const view of ['terminal', 'desktop'] as const) {
+    surface = view
+    await $.command.run({ command: 'lumapane', args: '' })
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await ui.select({ key: 'target', value: surface === 'terminal' ? 'claude' : 'terminal' })
+    await ui.press({ key: 'pick-1' })
+    expect(await ui.find({ key: 'glow-sample' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /原生柔光/ })).toBeUndefined()
+    await ui.unmount()
+  }
+  expect(requests.every(action => action === 'library')).toBe(true)
+})
+
+test('GPU regional mode labels only the main area, keeps the base request strict and links to desktop on demand', async ($, on) => {
+  const requests: any[] = []
+  const status = { ...STATUS, enabled: true, active: ID, baseAllowed: true, baseMode: true, baseRegions: true }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    requests.push(req)
+    if (req.action === 'base') status.panelOpacity = req.panelOpacity
+    return reply(req.action === 'library' ? { ...PAGE, ...status } : status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 32 } })
+  expect((await ui.find({ key: 'panelOpacity' }))?.props.label).toBe('主区不透明度 (%)')
+  expect(await ui.find({ key: 'baseArea' })).toBeUndefined()
+  expect((await ui.find({ key: 'panel-100' }))?.text).toBe('100% 主区原色')
+  expect(await ui.find({ type: 'Text', text: /其他区域请在 LumaPane 桌面版调节/ })).toBeDefined()
+  await ui.input({ key: 'panelOpacity', text: '102' })
+  expect(await ui.find({ type: 'Text', text: /主区不透明度需为/ })).toBeDefined()
+  await ui.press({ key: 'panel-100' })
+  expect(await ui.find({ type: 'Text', text: '已隐藏' })).toBeUndefined()
+  expect(requests[1]).toEqual({ action: 'base', target: 'claude', id: ID, baseMode: true, panelOpacity: 100, darkBase: false })
+  await ui.press({ key: 'open-regions' })
+  expect(requests[2]).toEqual({ action: 'open', target: 'claude' })
+  // Older hosts omit baseHidden. New hosts account for the area and opacity
+  // of every region before declaring the complete underlay hidden.
+  Object.assign(status, { baseHidden: true })
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: '已隐藏' })).toBeDefined()
+  Object.assign(status, { baseHidden: false })
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: '已隐藏' })).toBeUndefined()
+  status.baseRegions = false
+  await ui.press({ key: 'refresh' })
+  expect((await ui.find({ key: 'panelOpacity' }))?.props.label).toBe('界面底色不透明度 (%)')
+  expect(await ui.find({ type: 'Text', text: '已隐藏' })).toBeDefined()
+  expect(await ui.find({ key: 'open-regions' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('desktop underlay edits all four regions live, preserves other levels and never grants access', async ($, on) => {
+  const writes: any[] = []
+  const status = { ...STATUS, ...REGIONS, enabled: true, active: ID, paused: true,
+    baseAllowed: true, baseMode: true, baseRegions: true }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status })
+    writes.push(req)
+    Object.assign(status, req)
+    return reply(status)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 32 } })
+  expect((await ui.find({ key: 'baseArea' }))?.props.value).toBe('panelOpacity')
+  expect(await ui.find({ type: 'Text', text: '侧栏 56%' })).toBeDefined()
+  await ui.select({ key: 'baseArea', value: 'regionSide' })
+  expect((await ui.find({ key: 'regionSide' }))?.props.label).toBe('侧栏不透明度 (%)')
+  for (const text of ['101', '-1', '3.5', '1e2', '', '1000']) await ui.input({ key: 'regionSide', text })
+  await ui.input({ key: 'regionSide', kind: 'change', text: '999' })
+  await ui.select({ key: 'baseArea', value: 'regionTop' })
+  expect(await ui.find({ type: 'Text', text: /侧栏不透明度需为/ })).toBeDefined()
+  expect((await ui.find({ key: 'baseArea' }))?.props.value).toBe('regionSide')
+  expect(writes.length).toBe(0)
+  await ui.press({ key: 'panel-0' })
+  await ui.select({ key: 'baseArea', value: 'regionTop' })
+  expect((await ui.find({ key: 'panel-100' }))?.text).toBe('100% 顶部栏原色')
+  await ui.input({ key: 'regionTop', text: '100' })
+  await ui.select({ key: 'baseArea', value: 'regionBottom' })
+  await ui.input({ key: 'regionBottom', kind: 'change', text: '77' })
+  await ui.press({ key: 'darkBase' })
+  await ui.select({ key: 'baseArea', value: 'panelOpacity' })
+  await ui.input({ key: 'panelOpacity', kind: 'change', text: '8' })
+  await ui.select({ key: 'baseArea', value: 'regionSide' })
+  expect((await ui.find({ key: 'regionSide' }))?.props.value).toBe('0')
+  expect(await ui.find({ key: 'resume' })).toBeDefined()
+  await ui.press({ key: 'baseMode' })
+  expect(await ui.find({ key: 'baseArea' })).toBeUndefined()
+  await ui.press({ key: 'baseMode' })
+  const base = { action: 'base', target: 'claude', id: ID, baseMode: true, darkBase: false, panelOpacity: 20 }
+  const side = { ...base, ...REGIONS, regionSide: 0 }
+  const top = { ...side, regionTop: 100 }
+  const bottom = { ...top, regionBottom: 77, darkBase: true }
+  const main = { ...bottom, panelOpacity: 8 }
+  expect(writes).toEqual([side, top, bottom, main,
+    { ...base, baseMode: false, panelOpacity: 8, darkBase: true }, main])
+  await ui.unmount()
+})
+
+test('region drafts stay on their own card and apply together, including an unsubmitted input', async ($, on) => {
+  const writes: any[] = []
+  const status = { ...STATUS, ...REGIONS, enabled: true, active: ID, baseAllowed: true, baseRegions: true }
+  const second = { ...ITEM, id: 'a7'.repeat(32) }
+  const third = { ...ITEM, id: 'e4'.repeat(32) }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...status, items: [ITEM, second, third] })
+    writes.push(req)
+    return reply({ ...status, ...req, active: req.id })
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'pick-2' })
+  await ui.press({ key: 'baseMode' })
+  await ui.select({ key: 'baseArea', value: 'regionSide' })
+  await ui.input({ key: 'regionSide', text: '99' })
+  await ui.press({ key: 'pick-3' })
+  expect(await ui.find({ key: 'baseArea' })).toBeUndefined()
+  await ui.press({ key: 'baseMode' })
+  await ui.select({ key: 'baseArea', value: 'regionSide' })
+  expect((await ui.find({ key: 'regionSide' }))?.props.value).toBe('56')
+  await ui.input({ key: 'regionSide', kind: 'change', text: '27' })
+  await ui.select({ key: 'baseArea', value: 'regionTop' })
+  await ui.press({ key: 'panel-45' })
+  await ui.select({ key: 'baseArea', value: 'regionBottom' })
+  await ui.input({ key: 'regionBottom', kind: 'change', text: '101' })
+  await ui.press({ key: 'apply' })
+  expect(await ui.find({ type: 'Text', text: /输入区不透明度需为/ })).toBeDefined()
+  expect(writes.length).toBe(0)
+  await ui.input({ key: 'regionBottom', kind: 'change', text: '100' })
+  await ui.press({ key: 'apply' })
+  expect(writes).toEqual([{
+    action: 'apply', target: 'claude', id: third.id, strength: 18, lightBoost: false, still: false, fit: 'cover',
+    focusOnly: false, baseMode: true, panelOpacity: 20, darkBase: false, regionSide: 27, regionTop: 45, regionBottom: 100
+  }])
+  await ui.unmount()
+})
+
+test('partial, invalid, disabled or revoked region settings never escape into a request', async ($, on) => {
+  const writes: any[] = []
+  const status = { ...STATUS, enabled: true, active: ID, baseAllowed: true, baseMode: true, baseRegions: true }
+  let source: any = { ...status, ...REGIONS }
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', ($, e) => {
+    const req = JSON.parse(e.init.stdin)
+    if (req.action === 'library') return reply({ ...PAGE, ...source })
+    writes.push(req)
+    return reply(source)
+  })
+  await $.command.run({ command: 'lumapane', args: '' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.select({ key: 'baseArea', value: 'regionBottom' })
+  for (const malformed of [{ regionBottom: undefined }, { regionTop: -1 }, { regionSide: 101 },
+    { regionTop: 3.2 }, { regionSide: '42' }, { regionBottom: null }, { baseRegions: false }]) {
+    source = { ...status, ...REGIONS, ...malformed }
+    await ui.press({ key: 'refresh' })
+    expect(await ui.find({ key: 'baseArea' })).toBeUndefined()
+    expect(await ui.find({ key: 'panelOpacity' })).toBeDefined()
+    await ui.press({ key: 'panel-45' })
+    expect(writes[writes.length - 1]).toEqual({
+      action: 'base', target: 'claude', id: ID, baseMode: true, panelOpacity: 45, darkBase: false
+    })
+  }
+  source = { ...status, ...REGIONS, baseAllowed: false }
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ key: 'baseMode' })).toBeUndefined()
+  await ui.press({ key: 'apply' })
+  expect(writes[writes.length - 1]).toEqual({
+    action: 'apply', target: 'claude', id: ID, strength: 18, lightBoost: false, still: false, fit: 'cover', focusOnly: false
+  })
+  await ui.unmount()
+})

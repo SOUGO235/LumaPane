@@ -1,0 +1,110 @@
+# LumaPane for Claude Code
+
+[中文](#中文) · [English](#english)
+
+## 中文
+
+在 Windows 本机 Claude Code 终端或 Claude 桌面端的 **Code** 标签页中输入 `/lumapane`，即可打开原生面板。请先通过 LumaPane 的插件管理安装 Claude Code 客户端，再新建本地会话。远程 SSH、WSL 和无界面会话不在支持范围内。
+
+| 模式 | 支持范围 | 可调内容 |
+| --- | --- | --- |
+| 动态壁纸 | 本机 Claude 桌面或手动绑定的终端 | 壁纸不透明度、浅色增强、布局、聚焦显示 |
+| 壁纸打底 | 仅 Claude 桌面，需在 LumaPane 中授权 | 全窗口底色，或分别调节主区、侧栏、顶部栏、输入区 |
+| 原生柔光 · 封面配色 | 仅本机 Code 桌面会话 | 用户消息、Claude 回复、玻璃底色的不透明度 |
+
+### 选择和播放壁纸
+
+1. 启动 Wallpaper Engine。在面板顶部选择“Claude 桌面”或“终端窗口”。默认目标与当前客户端一致。输入关键词并回车，可按类型、收藏或桌面在用状态筛选。每页最多六项。桌面端点选封面，终端用数字键选择，终端浏览会跳过图标和封面传输。
+2. 用加减按钮微调“壁纸不透明度”，或输入 0 至 85 的整数并回车。快捷档为轻柔 10%、标准 18%、醒目 36%、浓郁 52%。Claude 桌面首次默认 36%，终端首次默认 18%。0% 会隐藏壁纸并释放渲染资源，超过 40% 可能让小字变淡。
+3. 白色界面可以开启“浅色增强”以保持深色文字清晰。此项默认关闭，可独立调节。开启后可能增加 GPU 占用，设备不支持时会回到普通叠加。调整当前已启用项目的不透明度或浅色增强会立即更新该目标，并保留全局暂停状态。其他项目先在面板预调。
+4. 选择填满、完整或拉伸布局，按需切换仅聚焦时显示，然后点“应用动态壁纸”。不支持动态播放的项目会显示原因。“已选择”表示已保存选择，实际播放还取决于 Wallpaper Engine 和窗口状态。
+5. 网页壁纸可能运行脚本并访问网络。请核对项目后决定是否允许。首次绑定终端时按提示在 10 秒内手动切到目标窗口，已绑定时沿用原窗口。完成后点“刷新”。
+6. “暂停全部”和“恢复全部”影响所有 LumaPane 目标。暂停期间点“保存选择”不会恢复播放，需手动点“恢复全部”。“清除当前窗口背景”仅清除所选目标的背景。按 Esc 或点“关闭”收起面板。
+
+### 壁纸打底与分区
+
+在桌面端 Code 标签页选“Claude 桌面”。首次使用时点“打开桌面版”，在 LumaPane 中允许壁纸打底，再回到面板点“刷新”。该模式默认关闭。开启后，界面底色控件会替代普通壁纸不透明度和浅色增强。Claude 使用深色主题时打开“深色客户端”。
+
+未启用分区时，“界面底色不透明度”控制全窗口，默认保留 20% 底色。输入 0 至 100 的整数并回车，或点 0%、20%、45%、100% 快捷档。0% 让底色区域透出壁纸，100% 保留原界面。
+
+要单独调节各区，在桌面伴侣勾选 **分区调节**，回到桌面版 `/lumapane` 点 **刷新**，选中壁纸并确认打底已开启。用 **调节区域** 选择主区、侧栏、顶部栏或输入区，再输入 0 至 100 的整数或点快捷档。四项默认分别为 20%、56%、38%、54%。正在播放的壁纸点 **更新** 即生效，其他壁纸可先 **预调** 再应用。只有桌面伴侣能管理授权、开关分区或流畅打底、调整区域边界。如果分区后只显示主区，请一并更新桌面伴侣和插件。
+
+终端窗口不支持打底。在终端运行 Claude Code 时，可以为已开启打底的 Claude 桌面选择壁纸。切换打底和调整底色请在桌面端操作。
+
+在桌面伴侣的 **壁纸打底** 下勾选 **流畅打底 · 60 帧**，可将动态壁纸的取帧目标从默认约 30 帧/秒提高到 60 帧/秒。共用同一张动态壁纸的打底窗口按较高档位取帧，可能增加 GPU 占用和耗电。实际帧率取决于壁纸和设备。静态封面不会触发高速刷新。
+
+打底由本机 LumaPane 宿主使用显卡处理目标窗口画面中的底色。它不保存或上传画面，Windows 可能显示捕获边框。关闭打底后可继续使用普通叠加控件。
+
+### 原生柔光与分区不透明度
+
+1. 在桌面端 Code 标签页选“Claude 桌面”。先清除该目标的窗口背景，选择有封面的壁纸，在“原生柔光 · 封面配色”下点“从封面取色”。本机会将封面配色简化成矢量渐变。效果仅使用颜色，不显示原图或动态画面。
+2. 查看预览后点“确认替换主题”或“取消”。**Code 会话只有一个共享主题。确认会替换原主题的背景、消息样式和声音等设置，停用后无法自动还原。** Claude 没有提供完整的当前主题查询或历史记录。插件检测到其他主题时会停止接管。
+3. Claude 确认本插件的背景后，可在“分区不透明度”下分别调整三项。用户消息和 Claude 回复各自可选 0%、20%、45%、70%、100%，默认各 45%。玻璃底色可选 0%、20%、42%、70%、100%，默认 42%。玻璃底色控制整个会话面板的底色，无法单独指定原生侧栏。客户端可能为保证可读性而保留自己的颜色。
+4. 点“停用柔光”后再应用动态壁纸。只有当前会话确认背景属于本插件时才提供停用按钮。若无法确认归属，结束该会话即可。柔光不修改系统主题、客户端文件或终端外观。
+
+### 安装内容与隐私
+
+LumaPane 将 `.claude-plugin/plugin.json`、`hooks/hooks.json`、`hooks/register.js` 和配套的 `bin/LumaPane.exe` 安装到 `%CLAUDE_CONFIG_DIR%\skills\lumapane`。默认位置为 `%USERPROFILE%\.claude\skills\lumapane`。请通过 LumaPane 管理和移除插件。单独复制脚本无法读取壁纸库。
+
+会话启动时仅注册命令。面板调用固定的本地宿主 `bin/LumaPane.exe --native claude`，通过 UTF-8 JSON 标准输入输出交换搜索词、项目标识、显示参数、标题、缩略图、颜色值和状态。插件不读取聊天内容，不请求模型，也不联网。面板内容可能被同一会话的其他客户端或已授权的第三方 Mod 观察。Wallpaper Engine 和网页项目的联网行为独立于插件。
+
+面板字体由 Claude 或终端决定，[原生文本接口](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts#L19934-L19972) 无法为面板单独指定 Google Sans。请使用支持 [Mods](https://code.claude.com/docs/en/plugins/mods/overview) 的本地版本。原生柔光需要支持[对话样式和背景](https://code.claude.com/docs/en/plugins/mods/interface#combine-a-style-with-colors-or-a-backdrop)的 Code 引擎，建议 2.1.329 或更新版本。下方开发测试使用模拟宿主，无需接触真实窗口。
+
+## English
+
+Open `/lumapane` in a local Claude Code terminal or the **Code** tab in Claude Desktop on Windows. Install the Claude Code client through LumaPane’s plugin manager and start a new local session. SSH, WSL and headless sessions are unsupported.
+
+| Mode | Where it works | Controls |
+| --- | --- | --- |
+| Live wallpaper | Claude Desktop or a manually bound terminal | Wallpaper opacity, light boost, fit and focus |
+| Wallpaper underlay | Claude Desktop with explicit permission in LumaPane | Whole-window background opacity or separate values for the main area, sidebar, top bar and input area |
+| Native glow | A local desktop Code session | Separate opacity for user messages, Claude replies and panel glass |
+
+### Choose and play a wallpaper
+
+1. Start Wallpaper Engine. The target initially matches your client. Select Claude Desktop or a terminal, enter search terms and press Enter. Filter by type, favorites or the current desktop selection. Each page contains up to six items. Click a cover on desktop or use a number key in the terminal. Terminal browsing skips icons and thumbnails.
+2. Use the step buttons or enter an integer from 0 to 85 for wallpaper opacity. Presets are 10%, 18%, 36% and 52%. New Claude Desktop profiles start at 36% and terminal profiles at 18%. Zero hides the wallpaper and releases rendering resources. Values over 40% can make small text harder to read.
+3. Light boost is off by default. It helps dark text remain readable on white interfaces. It can increase GPU use and falls back to ordinary compositing on unsupported systems. Changes to opacity and light boost take effect immediately on the enabled wallpaper without changing the global pause state. Edits to other projects are staged until you apply them.
+4. Choose cover, contain or stretch, adjust the focus-only option and select **应用动态壁纸** to apply. The panel explains why an unsupported project cannot play. A saved selection still needs Wallpaper Engine and a matching window for playback.
+5. Web wallpapers can run scripts and access the network. Review the project before confirming. For the first terminal binding, switch to the intended window within ten seconds of the prompt. Subsequent changes reuse the bound terminal. Refresh the panel after confirmation.
+6. Pause and resume affect all LumaPane targets. Saving a choice while paused leaves playback paused until you resume. Clearing a background affects only the selected target. Close the panel with Esc or the close button.
+
+### GPU underlay and regions
+
+In the local Code tab, choose Claude Desktop. Select **打开桌面版**, grant permission for **壁纸打底** in LumaPane and refresh the panel. Underlay is off by default. Turning it on replaces wallpaper opacity and light boost with interface opacity. Enable **深色客户端** when Claude uses a dark theme.
+
+With regions off, **界面底色不透明度** controls the entire window and retains 20% of its background by default. Enter a whole number from 0 to 100 and press Enter, or use the 0%, 20%, 45% and 100% presets. Zero exposes the wallpaper in the affected area. At 100% the original background is visible.
+
+For individual regions, check **分区调节** in the companion. Return to `/lumapane` in Claude Desktop, select **刷新** (Refresh), choose a wallpaper and make sure underlay is on. Under **调节区域** (Choose region), select the main area, sidebar, top bar or input area, then enter an integer from 0 to 100 or pick a preset. The four defaults are 20%, 56%, 38% and 54% respectively. Use **更新** (Update) to adjust the playing wallpaper immediately or **预调** (Set in advance) before applying another wallpaper. Only the companion can manage access, toggle region controls or smooth underlay, and change boundaries. If you still see only the main area after enabling regions, update both the companion and the plugin.
+
+Terminal windows cannot use underlay. From Claude Code in a terminal, you can still select a wallpaper for Claude Desktop while its underlay is active. Use the desktop interface to toggle underlay or adjust its background opacity.
+
+In the companion, enable **流畅打底 · 60 帧** (Smooth underlay) under **壁纸打底** to raise the live wallpaper target from about 30 fps to 60 fps. Underlay windows sharing the same live wallpaper use the higher rate, which can increase GPU use and power consumption. Actual playback depends on the source and hardware. Static covers do not trigger high-rate refresh.
+
+The local companion uses the GPU to process the target window’s background. It does not save or upload captured frames. Windows may display a capture border. Disable underlay to return to ordinary compositing.
+
+### Native glow and opacity controls
+
+1. Choose Claude Desktop in a local Code session. Clear the window background for that target. Select a project with a cover, then choose **从封面取色** under **原生柔光 · 封面配色**. LumaPane creates a vector gradient from the cover’s colors. It shows neither the original image nor live playback.
+2. Review the preview. Choose **确认替换主题** to confirm, or **取消** to cancel. **A Code session has one shared theme. Confirming replaces the previous backdrop, message styles and sounds. Turning glow off cannot restore the previous theme.** Claude provides no complete theme ownership query or history. LumaPane steps aside when it detects another theme.
+3. After Claude confirms the scene, adjust **用户消息** for user messages and **Claude 回复** for replies independently. Each offers 0%, 20%, 45%, 70% and 100%, with 45% as the default. **玻璃底色** sets panel glass opacity to 0%, 20%, 42%, 70% or 100%, initially 42%. It affects the session panels together. Independent sidebar opacity is unavailable. Claude can retain its own colors for readability.
+4. Use **停用柔光** before switching to a live wallpaper. The button appears only after Claude identifies the current scene as LumaPane’s. If the scene cannot be verified, end the session. Glow leaves the system theme, client files and terminal appearance unchanged.
+
+### Installation and privacy
+
+LumaPane installs `.claude-plugin/plugin.json`, `hooks/hooks.json`, `hooks/register.js` and the matching `bin/LumaPane.exe` in `%CLAUDE_CONFIG_DIR%\skills\lumapane`, normally `%USERPROFILE%\.claude\skills\lumapane`. Manage or remove the client through LumaPane. The scripts need the matching local companion to read the wallpaper library.
+
+At session startup the mod only registers its command. The panel calls the fixed local executable `bin/LumaPane.exe --native claude` and exchanges UTF-8 JSON over standard input and output. This includes search terms, project IDs, display settings, titles, thumbnails, color values and status. The mod does not read chats, request a model or use the network. Other clients in the same session and authorized third-party mods may observe the panel. Wallpaper Engine and web projects have their own network behavior.
+
+Claude or the terminal controls the panel font. The [native text API](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts#L19934-L19972) cannot select Google Sans for this panel. Use a current local version supporting [Mods](https://code.claude.com/docs/en/plugins/mods/overview). Native glow requires [message styles and backdrops](https://code.claude.com/docs/en/plugins/mods/interface#combine-a-style-with-colors-or-a-backdrop) in the embedded Code engine, preferably 2.1.329 or newer.
+
+## 开发验证 / Development checks
+
+在本目录运行以下命令。测试使用合成数据和模拟宿主，验证插件交互和主题参数。桌面实际绘制效果需单独核对。
+
+Run these commands in this directory. The [official test kit](https://code.claude.com/docs/en/plugins/mods/test) uses synthetic fixtures and stubbed host calls to check the controls and theme arguments. Actual desktop rendering requires a separate visual check. Tested with Claude Code CLI 2.1.356.
+
+```powershell
+claude plugin validate --strict .
+claude plugin test .
+```

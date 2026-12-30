@@ -1,0 +1,165 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Runtime.InteropServices;
+
+namespace LumaPane
+{
+    // Only the GPU sees the selected client's surface. The output contains
+    // wallpaper colors and a coverage mask. No desktop capture, CPU staging
+    // surface, OCR, image encoding or transport is involved.
+    internal sealed class BaseView : IDisposable
+    {
+        private readonly IntPtr destination;
+        private readonly TargetWindow target;
+        private readonly Profile profile;
+        private readonly LightLayer layer;
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private WallpaperFrames mask;
+        private LightSwap output;
+        private IntPtr retained;
+        private Size imageSize, viewSize;
+        private Size expected;
+        private Rectangle lastWallpaper, lastClient;
+        private BaseRegionLayout lastRegions;
+        private bool dark;
+        private int lastFrame, lastSoftness;
+        private long waiting;
+        internal int Draws { get; private set; }
+
+        internal BaseView(IntPtr hwnd, TargetWindow window, Profile permission, LightLayer source)
+        {
+            if (hwnd == IntPtr.Zero || source == null || permission == null || !permission.UseBase ||
+                window == null || !PluginApi.Host(window.App) || !Targets.CanMask(window))
+                throw new InvalidOperationException("未授权此客户端，或窗口身份未通过验证。");
+            destination = hwnd;
+            target = window;
+            profile = permission;
+            layer = source;
+            mask = WallpaperFrames.ForMask(window.Handle, layer.Gpu.Device);
+            if (!Targets.Alive(window) || !permission.UseBase)
+            {
+                Dispose();
+                throw new InvalidOperationException("目标已关闭或授权已撤销。");
+            }
+        }
+
+#if LUMAPANE_TESTS
+        // Test builds alone may supply a synthetic light/dark color chart.
+        internal BaseView(IntPtr hwnd, System.Windows.Forms.Form chart, Profile mode, LightLayer source)
+        {
+            int pid;
+            if (GetWindowThreadProcessId(chart.Handle, out pid) == 0 || pid != Process.GetCurrentProcess().Id)
+                throw new InvalidOperationException("Expected an in-process calibration fixture.");
+            destination = hwnd;
+            profile = mode;
+            layer = source;
+            mask = WallpaperFrames.ForMask(chart.Handle, layer.Gpu.Device);
+        }
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+#endif
+
+        private void DropTexture()
+        {
+            if (retained != IntPtr.Zero) Marshal.Release(retained);
+            retained = IntPtr.Zero;
+            imageSize = Size.Empty;
+        }
+
+        internal void Hide()
+        {
+            // A session is already capturing before its first frame. Close it
+            // immediately, even if no texture or swap chain has arrived yet.
+            Dispose();
+        }
+
+        internal BaseView ForDisplay(IntPtr hwnd)
+        {
+            if (!profile.UseBase || profile.Hidden || layer.Gpu == null || !layer.Ready ||
+                (target != null && (!profile.Enabled || target.Handle != hwnd))) return null;
+            if (mask != null) return this;
+
+            // A suspended view retains only its binding. Reuse the constructor's
+            // full identity and permission checks before starting a new session.
+            BaseView next;
+#if LUMAPANE_TESTS
+            if (target == null)
+            {
+                var chart = System.Windows.Forms.Control.FromHandle(hwnd) as System.Windows.Forms.Form;
+                if (chart == null || chart.IsDisposed) return null;
+                next = new BaseView(destination, chart, profile, layer);
+            }
+            else
+#endif
+                next = new BaseView(destination, target, profile, layer);
+            next.Draws = Draws;
+            return next;
+        }
+
+        internal bool Draw(Rectangle position, Rectangle frame, Rectangle imageCrop, Rectangle client = default(Rectangle))
+        {
+            if (mask == null || !profile.UseBase || profile.Hidden || layer.Gpu == null || !layer.Ready ||
+                (target != null && !Targets.Alive(target))) return false;
+            if (expected != frame.Size) { expected = frame.Size; waiting = clock.ElapsedMilliseconds; }
+            IntPtr texture = mask.TryGetTexture();
+            bool changed = texture != IntPtr.Zero;
+            if (changed)
+            {
+                DropTexture();
+                retained = texture;
+                imageSize = mask.FrameSize;
+            }
+            // Never stretch an old character mask over a resized or restored
+            // window. WGC maps to the DWM frame, not invisible resize margins.
+            if (retained == IntPtr.Zero || imageSize != frame.Size || mask.FrameSize != imageSize)
+            {
+                DropTexture();
+                if (clock.ElapsedMilliseconds - waiting > 3500)
+                    throw new TimeoutException("无法对齐客户端底色，壁纸已隐藏。");
+                return false;
+            }
+            waiting = clock.ElapsedMilliseconds;
+            var clientCrop = new Rectangle(position.X - frame.X, position.Y - frame.Y, position.Width, position.Height);
+            if (!new Rectangle(Point.Empty, imageSize).Contains(clientCrop)) return false;
+            BaseRegionLayout regions = default(BaseRegionLayout);
+            if (profile.BaseRegions)
+            {
+                // Overlay supplies the full client before contain-mode fitting.
+                // Store coordinates relative to the WGC surface so moving the
+                // window alone does not invalidate an unchanged still frame.
+                if (!frame.Contains(client) || !client.Contains(position)) return false;
+                client.Offset(-frame.X, -frame.Y);
+                regions = new BaseRegionLayout(client, profile.PanelOpacity, profile.RegionSide,
+                    profile.RegionTop, profile.RegionBottom, profile.SidePercent, profile.TopPercent, profile.BottomPercent);
+            }
+            if (!changed && output != null && viewSize == position.Size && lastClient == clientCrop &&
+                lastWallpaper == imageCrop && dark == profile.DarkBase && lastFrame == layer.Frames &&
+                lastSoftness == profile.Softness && lastRegions.Matches(regions)) return true;
+            if (output == null)
+                output = new LightSwap(destination, layer.Gpu.Device, position.Width, position.Height);
+            else if (viewSize != position.Size) output.Resize(position.Width, position.Height);
+            layer.Gpu.Painter.PaintBase(layer.Texture, retained, output.RenderTargetView,
+                imageCrop, layer.SurfaceSize, clientCrop, imageSize, position.Size, 1f, profile.DarkBase,
+                profile.Softness, regions);
+            output.Present();
+            viewSize = position.Size;
+            lastClient = clientCrop;
+            lastWallpaper = imageCrop;
+            dark = profile.DarkBase;
+            lastFrame = layer.Frames;
+            lastSoftness = profile.Softness;
+            lastRegions = regions;
+            Draws++;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            DropTexture();
+            if (mask != null) mask.Dispose();
+            mask = null;
+            if (output != null) output.Dispose();
+            output = null;
+        }
+    }
+}
