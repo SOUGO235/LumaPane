@@ -437,8 +437,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
         }
 
         private void DrawPass(IntPtr image, IntPtr clientView, IntPtr targetRenderView, Size dstSize,
-                              ref Uniforms data, IntPtr shader, IntPtr strokes = default(IntPtr),
-                              IntPtr controls = default(IntPtr), IntPtr surfaces = default(IntPtr))
+                              ref Uniforms data, IntPtr shader, IntPtr strokes = default(IntPtr))
         {
             try
             {
@@ -458,8 +457,6 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 setImages(context, 0, 1, ref image);
                 if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref clientView);
                 if (strokes != IntPtr.Zero) setImages(context, 2, 1, ref strokes);
-                if (controls != IntPtr.Zero) setImages(context, 3, 1, ref controls);
-                if (surfaces != IntPtr.Zero) setImages(context, 4, 1, ref surfaces);
                 draw(context, 3, 0);
             }
             finally
@@ -470,8 +467,6 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 setImages(context, 0, 1, ref empty);
                 if (clientView != IntPtr.Zero) setImages(context, 1, 1, ref empty);
                 if (strokes != IntPtr.Zero) setImages(context, 2, 1, ref empty);
-                if (controls != IntPtr.Zero) setImages(context, 3, 1, ref empty);
-                if (surfaces != IntPtr.Zero) setImages(context, 4, 1, ref empty);
                 setTargets(context, 0, ref empty, IntPtr.Zero);
                 setSamplers(context, 0, 1, ref empty);
                 setConstants(context, 0, 1, ref empty);
@@ -587,9 +582,7 @@ float4 RegionPixel(Interpolated input) : SV_Target {
             IntPtr code = IntPtr.Zero, errors = IntPtr.Zero;
             try
             {
-                byte[] text = Encoding.ASCII.GetBytes(
-                    entry == "InkPixel" || entry == "InkBlocks" || entry == "InkControls" ? InkShader :
-                    entry.StartsWith("Ink", StringComparison.Ordinal) ? SurfaceShader :
+                byte[] text = Encoding.ASCII.GetBytes(entry == "InkPixel" || entry == "InkBlocks" ? InkShader :
                     entry == "ReadingPixel" || entry == "FadePixel" ? ReadingShader : Shader);
                 int hr = compile(text, (UIntPtr)text.Length, null, IntPtr.Zero, IntPtr.Zero, entry, profile,
                     0x8000, 0, out code, out errors); // D3DCOMPILE_OPTIMIZATION_LEVEL3
@@ -614,12 +607,6 @@ float4 RegionPixel(Interpolated input) : SV_Target {
                 Release(ref constants);
                 Release(ref sampler);
                 Release(ref blockPixel);
-                Release(ref controlPixel);
-                Release(ref materialPixel);
-                Release(ref surfacePixel);
-                Release(ref bridgePixel);
-                Release(ref interiorPixel);
-                Release(ref edgePixel);
                 Release(ref inkPixel);
                 Release(ref readingPixel);
                 Release(ref fadePixel);

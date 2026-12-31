@@ -99,7 +99,6 @@ namespace LumaPane
                     "./assets/fonts/#Google Sans, Noto Sans SC, Microsoft YaHei UI, Segoe UI"),
                 Content = BuildUi()
             };
-            Program.SuspendHiddenLayout(window);
             TextOptions.SetTextFormattingMode(window, TextFormattingMode.Ideal);
             window.Deactivated += OnDeactivated;
             window.PreviewKeyDown += OnKeyDown;
