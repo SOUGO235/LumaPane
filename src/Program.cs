@@ -123,28 +123,8 @@ namespace LumaPane
                 var window = (Window)XamlReader.Load(stream);
                 window.FontFamily = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"),
                     "./assets/fonts/#Google Sans, Noto Sans SC, Microsoft YaHei UI, Segoe UI");
-                SuspendHiddenLayout(window);
                 return window;
             }
-        }
-
-        // Collapsing a WPF parent does not stop its descendants from
-        // scheduling their own Measure passes. Detach the existing tree
-        // while hidden. The window's name scope still resolves the controls,
-        // and reattaching the same instances presents the latest values.
-        internal static void SuspendHiddenLayout(Window window)
-        {
-            var root = (UIElement)window.Content;
-            Action update = () =>
-            {
-                if (window.IsVisible && window.WindowState != WindowState.Minimized)
-                {
-                    if (window.Content == null) window.Content = root;
-                }
-                else if (ReferenceEquals(window.Content, root)) window.Content = null;
-            };
-            window.IsVisibleChanged += (s, e) => update();
-            window.StateChanged += (s, e) => update();
         }
 
         private static IntPtr Receive(IntPtr hwnd, int m, IntPtr w, IntPtr l, ref bool handled)
